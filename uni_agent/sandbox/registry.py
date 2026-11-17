@@ -25,6 +25,7 @@ SANDBOX_MODULES: dict[str, str] = {
     "agent_dx": "uni_agent.sandbox.agent_dx",
     "agentkit": "uni_agent.sandbox.agentkit",
     "gke_agent_sandbox": "uni_agent.sandbox.gke",
+    "boxd": "uni_agent.sandbox.boxd",
 }
 
 
