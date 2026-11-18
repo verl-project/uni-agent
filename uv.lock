@@ -6374,7 +6374,7 @@ requires-dist = [
     { name = "aiohttp" },
     { name = "boxd", marker = "extra == 'boxd'", specifier = ">=0.3.2" },
     { name = "cachetools" },
-    { name = "e2b", marker = "extra == 'e2b'" },
+    { name = "e2b", marker = "extra == 'e2b'", specifier = ">=2.26,<3" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "hydra-core" },

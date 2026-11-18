@@ -32,7 +32,7 @@ dependencies = [
 
 [project.optional-dependencies]
 modal = ["modal"]
-e2b = ["e2b"]
+e2b = ["e2b>=2.26,<3"]
 boxd = ["boxd>=0.3.2"]
 vefaas = ["volcengine-python-sdk", "swe-rex"]
 gke = ["kubernetes", "k8s-agent-sandbox"]
