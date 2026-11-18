@@ -60,6 +60,17 @@ async def _ensure_template(
         raise TimeoutError(f"E2B template {name!r} is not ready within SANDBOX_STARTUP_TIMEOUT={timeout:g}s") from exc
 
 
+async def ensure_template(image: str, cpu_count: int = 2, memory_mb: int = 4096, proxy: str | None = None) -> str:
+    """Build the E2B template that ``E2BSandbox(image=...)`` uses, if it is not ready yet.
+
+    Returns the template name. Await it ahead of a run (for example from
+    ``examples/quickstart/sandbox/prebuild_e2b_templates.py``) so that sandbox
+    startup does not wait for first-time template builds. The defaults match
+    ``E2BSandbox``.
+    """
+    return await _ensure_template(image, cpu_count, memory_mb, proxy)
+
+
 # ponytail: attempts are shared per event loop only. Workers in other processes
 # may build the same name concurrently; E2B then rejects all but one alias
 # insert, and the loser waits for the winning build. An attempt keeps running
