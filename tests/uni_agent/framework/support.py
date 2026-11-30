@@ -58,6 +58,7 @@ async def _build_framework_with_agent_runners(
     reward_loop_worker_handles=None,
     n: int = 1,
     val_n: int = 1,
+    topk_log_probs: int = 0,
     log_dir: str | None = None,
     mask_unfinished_episode: bool = False,
     trajectory_postprocessor_fqn: str | None = None,
@@ -83,6 +84,7 @@ async def _build_framework_with_agent_runners(
                 "top_p": 0.8,
                 "top_k": 20,
                 "calculate_log_probs": True,
+                "topk_log_probs": topk_log_probs,
                 "val_kwargs": {
                     "n": val_n,
                     "temperature": 0,
