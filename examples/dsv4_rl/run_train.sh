@@ -159,6 +159,7 @@ ACTOR_CONFIG=(
     actor_rollout_ref.actor.ppo_mini_batch_size=$ppo_mini_batch_size
     actor_rollout_ref.actor.ppo_max_token_len_per_gpu=${actor_max_token_len_per_gpu}
     actor_rollout_ref.rollout.log_prob_max_token_len_per_gpu=${actor_max_token_len_per_gpu}
+    'actor_rollout_ref.actor.checkpoint.save_contents=[model,optimizer,extra,hf_model]'
 )
 
 ROLLOUT_CONFIG=(
@@ -242,6 +243,7 @@ TRAINER=(
     trainer.log_val_generations=100
     trainer.save_freq=$save_freq
     trainer.test_freq=$test_freq
+    trainer.max_actor_ckpt_to_keep=null
     "trainer.default_local_dir=$experiment_dir/ckpts"
     trainer.total_epochs=$total_epochs
     trainer.total_training_steps=$total_training_steps

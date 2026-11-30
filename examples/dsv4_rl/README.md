@@ -23,7 +23,7 @@ Verify the following infrastructure requirements before provisioning containers:
 Mount shared storage at identical absolute paths across **all 8 nodes** (examples below use `/data` for weights/datasets/outputs and `/workspace` for repositories):
 - `/data/models/DeepSeek-V4-Flash-0731`: model checkpoint (~156 GiB).
 - `/data/dataset/...`: offline DeepSWE v1.1 and MiMo V2.6 Harbor task directories plus generated Parquet files. **`prepare_data.py` embeds absolute `task_path`s inside the Parquet rows**, so every Ray node must mount the task directories at the exact same path.
-- `/data/outputs`: shared output root for agent trajectory logs and checkpoints. One full checkpoint (`model` + `optimizer` + `extra` across 64 ranks) is **~3.5 TiB**. Provision **≥8–10 TiB free space** and pass `trainer.max_actor_ckpt_to_keep=2` if storage is bounded (verl writes the new checkpoint before deleting the oldest retained one).
+- `/data/outputs`: shared output root for agent trajectory logs and checkpoints. By default `run_train.sh` saves `model`, `optimizer`, `extra`, and `hf_model` (`actor/huggingface/`) **every 10 steps** (`SAVE_FREQ=10`) and retains **all** saved checkpoints (`max_actor_ckpt_to_keep=null`). Each saved checkpoint is **~3.65 TiB** (~3.5 TiB sharded training state + ~156 GiB exported FP8/FP4 HuggingFace weights), so 50 checkpoints across 500 steps require **~180+ TiB** on shared storage *(if storage is bounded, pass `trainer.max_actor_ckpt_to_keep=<K>`, increase `SAVE_FREQ`, or override `'actor_rollout_ref.actor.checkpoint.save_contents=[hf_model]' trainer.resume_mode=disable` for ~156 GiB per checkpoint)*.
 
 ### Network & Self-Hosted E2B Connectivity
 1. **GPU node ↔ GPU node**: Containers run with `--network host --ipc host` so Ray (`6379` + worker ports), NCCL/RDMA, and vLLM collectives communicate directly.
@@ -260,7 +260,7 @@ docker exec -it verl-b200 ray status
 
 ### 5.2 Run a 1-step RL smoke test on 8 nodes (~15–25 min)
 
-Before starting the 500-step run, validate weight loading, vLLM rollout sync, dual-harness E2B execution, TileLang backward kernels, and checkpoint saving in 1 GRPO step (`train_batch_size=16` matches `dp_size = 64 / 4 = 16`):
+Before starting the 500-step run, validate weight loading, vLLM rollout sync, dual-harness E2B execution, and TileLang backward kernels in 1 GRPO step (`train_batch_size=16` matches `dp_size = 64 / 4 = 16`):
 
 ```bash
 docker exec -it verl-b200 bash -lc '
@@ -283,7 +283,7 @@ docker exec -it verl-b200 bash -lc '
     trainer.v1.colocate_async.num_warmup_batches=0 \
     trainer.total_training_steps=1 \
     trainer.total_epochs=1 \
-    trainer.save_freq=1 \
+    trainer.save_freq=-1 \
     ++actor_rollout_ref.rollout.custom.agent_framework.agent_runners.task.session_timeout_seconds=900
 '
 ```
@@ -291,8 +291,7 @@ docker exec -it verl-b200 bash -lc '
 Confirm the smoke test succeeded:
 - Step 1 completes with `step:1 - ... - actor/loss:... - actor/grad_norm:... - training/global_step:1`.
 - Trajectories are written under `/data/outputs/Uni-Agent-DeepSeek-V4/dsv4_flash_smoke/logs/step_1/`.
-- Checkpoint shards (`rank_0`..`rank_63`) are written under `/data/outputs/Uni-Agent-DeepSeek-V4/dsv4_flash_smoke/ckpts/global_step_1/`.
-- *(Remove the smoke checkpoint directory afterwards if disk space is tight.)*
+- *(Optional: change `trainer.save_freq=-1` to `trainer.save_freq=1` if you also want to verify checkpoint + `actor/huggingface/` export on shared storage.)*
 
 ### 5.3 Launch the full 8-node GRPO training run
 
@@ -313,7 +312,6 @@ docker exec -d -e RUN_TS="${RUN_TS}" verl-b200 bash -lc '
   export OUTPUT_DIR=/data/outputs
 
   exec bash /workspace/uni-agent/examples/dsv4_rl/run_train.sh \
-    trainer.max_actor_ckpt_to_keep=2 \
     > "/data/outputs/launcher_logs/dsv4_rl_${RUN_TS}.log" 2>&1
 '
 
@@ -322,14 +320,14 @@ echo "Tail logs with: tail -f /data/outputs/launcher_logs/dsv4_rl_${RUN_TS}.log"
 
 Outputs are organized under `$OUTPUT_DIR/$PROJECT_NAME/$EXP_NAME/` (default `/data/outputs/Uni-Agent-DeepSeek-V4/deepseek_v4_flash_exp/`):
 - `logs/`: per-step, per-session Harbor trial outputs (`harbor/result.json`, `harbor/trial.log`) and serialized token trajectories.
-- `ckpts/`: distributed VeOmni model + optimizer checkpoints saved every `SAVE_FREQ` (default `10`) steps.
+- `ckpts/`: all `global_step_<N>/` checkpoints saved every `SAVE_FREQ` (default `10`) steps, containing both distributed VeOmni `model` / `optimizer` / `extra` shards and ready-to-serve HuggingFace weights under `global_step_<N>/actor/huggingface/`.
 
 **Optional held-out validation**: validation is disabled by default (`TEST_FREQ=-1`). To evaluate on held-out DeepSWE v1.1 every 10 steps:
 
 ```bash
 VAL_FILE=/data/dataset/deepswe_v11_2harness.parquet \
 TEST_FREQ=10 \
-bash examples/dsv4_rl/run_train.sh trainer.max_actor_ckpt_to_keep=2
+bash examples/dsv4_rl/run_train.sh
 ```
 
 ---
