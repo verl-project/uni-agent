@@ -47,6 +47,7 @@ def _session(
     sampling_params: dict | None = None,
     enable_last_assistant_rollback: bool = False,
     coalesce_reserved_exact_requests: bool = True,
+    pass_through_message_history: bool = False,
     processor=None,
     vision_info_extractor=None,
     tool_parser_name: str | None = None,
@@ -66,6 +67,7 @@ def _session(
         sampling_params=sampling_params,
         enable_last_assistant_rollback=enable_last_assistant_rollback,
         coalesce_reserved_exact_requests=coalesce_reserved_exact_requests,
+        pass_through_message_history=pass_through_message_history,
     )
 
 
@@ -412,6 +414,68 @@ async def test_first_assistant_rollback_drops_chain_when_replacement_exceeds_cap
     assert state["rollback_count"] == 1
     assert state["rollback_dropped_trainable_tokens_total"] == len("FORMAT_ERROR")
     assert await session.finalize() == []
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize("keep_earlier_output", [False, True])
+async def test_repeated_rollback_at_capacity_keeps_only_trainable_prefixes(keep_earlier_output):
+    """An observation-only response prefix is not a trainable trajectory."""
+    initial_messages = [{"role": "user", "content": "start"}]
+    first_messages = list(initial_messages)
+    steps = []
+    if keep_earlier_output:
+        first_messages += [
+            {"role": "assistant", "content": "KEEP"},
+            {"role": "user", "content": "next"},
+        ]
+        steps.append(("KEEP", 7, 7))
+    rewrite_messages = [*first_messages, {"role": "user", "content": "retry one"}]
+    exhausted_messages = [*rewrite_messages, {"role": "user", "content": "retry two " * 8}]
+    total_capacity = _prompt_length(exhausted_messages) - 1
+    session = _session(
+        "repeated-rollback-capacity",
+        prompt_length=1,
+        response_length=total_capacity - 1,
+        sampling_params={"logprobs": True},
+        enable_last_assistant_rollback=True,
+    )
+    backend = _VersionedBackend(steps + [("FIRST", 8, 8), ("SECOND", 9, 9), ("SHOULD_NOT_RUN", 10, 10)])
+
+    if keep_earlier_output:
+        await _run(session, backend, initial_messages)
+    await _run(session, backend, first_messages)
+    await _run(session, backend, rewrite_messages)
+
+    [chain] = session.active_chains
+    # The earlier rollback left observation tokens before the latest output.
+    boundary = chain.last_assistant_start.response_ids_len
+    assert boundary > 0
+    assert 0 in chain.buffer.response_mask[:boundary]
+    assert any(chain.buffer.response_mask[:boundary]) is keep_earlier_output
+
+    outcome = await _run(session, backend, exhausted_messages)
+    assert outcome.finish_reason == "length"
+    assert backend.steps == [("SHOULD_NOT_RUN", 10, 10)]
+    state = session.snapshot_state()
+    assert state["active_chain_ids"] == []
+    assert state["rollback_count"] == 2
+    assert state["rollback_dropped_trainable_tokens_total"] == len("FIRSTSECOND")
+
+    trajectories = await session.finalize()
+    if not keep_earlier_output:
+        assert trajectories == []
+    else:
+        [trajectory] = trajectories
+        trainable_ids = [
+            token for token, mask in zip(trajectory.response_ids, trajectory.response_mask, strict=False) if mask
+        ]
+        assert trainable_ids == _ids("KEEP")
+        assert len(trajectory.response_ids) == len(trajectory.response_mask) == len(trajectory.response_logprobs)
+        assert trajectory.extra_fields["min_global_steps"] == 7
+        assert trajectory.extra_fields["max_global_steps"] == 7
+        assert trajectory.extra_fields["materialization_reason"] == "max_trajectory_length"
 
 
 @pytest.mark.cpu
@@ -2287,3 +2351,76 @@ async def test_image_requires_multimodal_processor_before_backend(role):
         await _run(session, backend, [{"role": "user", "content": "start"}, message])
     assert backend.calls == []
     assert await session.finalize() == []
+
+
+# ---------------------------------------------------------------------------
+# message_history pass-through (consumed by custom trajectory selection)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_message_history_is_not_materialized_by_default():
+    """The opt-in copy is off unless the session asked for it."""
+    session = _session("no-pass-through")
+    backend = SequencedBackend(["HELLO"])
+
+    await _run(session, backend, [HELPFUL_SYS, {"role": "user", "content": "hi"}])
+    [trajectory] = await session.finalize()
+
+    assert "message_history" not in trajectory.extra_fields
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_message_history_is_passed_through_at_finalize():
+    """Enabling it copies the chain's chat text onto the materialized trajectory."""
+    session = _session("pass-through-finalize", pass_through_message_history=True)
+    backend = SequencedBackend(["HELLO"])
+
+    await _run(session, backend, [HELPFUL_SYS, {"role": "user", "content": "hi"}])
+    [trajectory] = await session.finalize()
+
+    history = trajectory.extra_fields["message_history"]
+    assert [message["role"] for message in history] == ["system", "user", "assistant"]
+    assert [message["content"] for message in history] == ["You are helpful.", "hi", "HELLO"]
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_message_history_pass_through_covers_length_exhausted_chains():
+    """Chains closed mid-generation must carry their text too, not only finalize ones."""
+    main_first = [HELPFUL_SYS, {"role": "user", "content": "main"}]
+    subagent = [SUBAGENT_SYS, {"role": "user", "content": "sub"}]
+    session = _session(
+        "pass-through-length-exhausted",
+        prompt_length=max(_prompt_length(main_first), _prompt_length(subagent)),
+        response_length=len("MAIN1"),
+        pass_through_message_history=True,
+    )
+    backend = SequencedBackend(["MAIN1", "SUB"])
+    main_too_long = [
+        HELPFUL_SYS,
+        {"role": "user", "content": "main"},
+        {"role": "assistant", "content": "MAIN1"},
+        {"role": "user", "content": "too long"},
+    ]
+
+    await _run(session, backend, main_first)
+    await _run(session, backend, subagent)
+    await _run(session, backend, main_too_long)
+    trajectories = await session.finalize()
+
+    assert len(trajectories) == 2
+    exhausted = trajectories[1]
+    assert exhausted.extra_fields["materialization_reason"] == "max_trajectory_length"
+    assert [message["content"] for message in exhausted.extra_fields["message_history"]] == [
+        "You are helpful.",
+        "main",
+        "MAIN1",
+    ]
+    # The finalize-materialized sibling carries its own, different text.
+    assert trajectories[0].extra_fields["message_history"][0]["content"] == "You are a focused subagent."

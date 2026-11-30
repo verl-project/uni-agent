@@ -72,6 +72,7 @@ class MultiAgentGatewayManager(GatewayManager):
         role_policy_mapping: Mapping[str, str],
         sampling_params: Mapping[str, Mapping[str, Any]] | None = None,
         metadata: Mapping[str, Any] | None = None,
+        pass_through_message_history: bool = False,
     ) -> SessionGroupHandle:
         """Create one Gateway session for each role in a MAS session group.
 
@@ -84,6 +85,9 @@ class MultiAgentGatewayManager(GatewayManager):
             role_policy_mapping: Mapping from role names to policy names.
             sampling_params: Optional parameters keyed by policy name.
             metadata: Optional metadata copied to each role session.
+            pass_through_message_history: Whether each role session should copy
+                its chains' chat text onto materialized trajectories for a custom
+                select function.
 
         Raises:
             RuntimeError: If the manager has already been shut down.
@@ -136,13 +140,22 @@ class MultiAgentGatewayManager(GatewayManager):
                     },
                     sampling_params=dict(policy_sampling_params.get(role_session.policy_name, {})),
                     policy_name=role_session.policy_name,
+                    pass_through_message_history=pass_through_message_history,
                 )
                 role_base_urls[role_name] = handle.base_url
         except BaseException:
+            # Keep group state until the shielded abort finishes; abort_session()
+            # drops it when cleanup completes. Dropping in a finally here would
+            # race with the shield and can remove the only record of created roles.
             try:
                 await asyncio.shield(self.abort_session(session_group_id))
-            finally:
-                self._drop_group_state(session_group_id)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception(
+                    "Failed to abort partially-created group %s",
+                    session_group_id,
+                )
             raise
 
         return SessionGroupHandle(

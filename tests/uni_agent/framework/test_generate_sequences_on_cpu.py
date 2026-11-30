@@ -11,14 +11,21 @@ import numpy as np
 import pytest
 import torch
 
+from tests.uni_agent.framework.support import (
+    _async_noop_runner,
+    _build_framework_with_agent_runners,
+    _build_prompts,
+    _FakeGatewayManager,
+    _inline_runner_config,
+    _trajectory,
+)
 from tests.uni_agent.support import logging_runner
 from uni_agent.framework.framework import GatewayAgentFramework, _align_routed_experts
-from uni_agent.gateway.session import SessionHandle, Trajectory
+from uni_agent.gateway.session import Trajectory
 from uni_agent.tasks import TaskResult
 from verl.utils import tensordict_utils as tu
 
 _RUNNER_CALLS = []
-_TEST_INLINE_RUNNERS = {}
 _POSTPROCESSOR_CALLS = []
 _NOT_CALLABLE_POSTPROCESSOR = 42
 
@@ -90,87 +97,6 @@ class _ConfigRecordingClassRunner:
             }
         )
         return TaskResult()
-
-
-async def _async_noop_runner(**kwargs):
-    return None
-
-
-async def _inline_runner_proxy(*, runner_key, **kwargs):
-    runner = _TEST_INLINE_RUNNERS[runner_key]
-    return await runner(**kwargs)
-
-
-def _inline_runner_config(
-    runner,
-    *,
-    dispatch_mode: str = "inline_async",
-    trajectory_selection: str | None = None,
-) -> dict[str, object]:
-    runner_key = f"runner-{len(_TEST_INLINE_RUNNERS)}"
-    _TEST_INLINE_RUNNERS[runner_key] = runner
-    config = {
-        "runner_fqn": f"{__name__}._inline_runner_proxy",
-        "runner_kwargs": {"runner_key": runner_key},
-        "dispatch_mode": dispatch_mode,
-    }
-    if trajectory_selection is not None:
-        config["trajectory_selection"] = trajectory_selection
-    return config
-
-
-async def _build_framework_with_agent_runners(
-    *,
-    agent_runners: dict[str, dict[str, object]],
-    gateway_manager,
-    reward_loop_worker_handles=None,
-    n: int = 1,
-    val_n: int = 1,
-    log_dir: str | None = None,
-    mask_unfinished_episode: bool = False,
-    trajectory_postprocessor_fqn: str | None = None,
-    trajectory_postprocessor_kwargs: object | None = None,
-    reward_config: dict[str, object] | None = None,
-):
-    from omegaconf import OmegaConf
-
-    agent_framework_cfg: dict[str, object] = {
-        "agent_runners": agent_runners,
-        "mask_unfinished_episode": mask_unfinished_episode,
-    }
-    if log_dir is not None:
-        agent_framework_cfg["log_dir"] = log_dir
-    if trajectory_postprocessor_fqn is not None:
-        agent_framework_cfg["trajectory_postprocessor_fqn"] = trajectory_postprocessor_fqn
-    if trajectory_postprocessor_kwargs is not None:
-        agent_framework_cfg["trajectory_postprocessor_kwargs"] = trajectory_postprocessor_kwargs
-
-    config_dict: dict[str, object] = {
-        "actor_rollout_ref": {
-            "rollout": {
-                "n": n,
-                "temperature": 0.7,
-                "top_p": 0.8,
-                "top_k": 20,
-                "calculate_log_probs": True,
-                "val_kwargs": {
-                    "n": val_n,
-                    "temperature": 0,
-                    "top_p": 0.95,
-                    "top_k": -1,
-                },
-                "custom": {"agent_framework": agent_framework_cfg},
-            }
-        }
-    }
-    if reward_config is not None:
-        config_dict["reward"] = reward_config
-    config = OmegaConf.create(config_dict)
-    return GatewayAgentFramework.from_config(
-        config=config,
-        gateway_manager=gateway_manager,
-        reward_loop_worker_handles=reward_loop_worker_handles,
-    )
 
 
 @pytest.mark.cpu
@@ -404,123 +330,26 @@ def test_build_gateway_manager_rejects_invalid_allowed_request_sampling_keys(mon
         entry_module.build_gateway_manager(config=config, llm_client=object())
 
 
-class _FakeTransferQueue:
-    def __init__(self):
-        self.puts = []
-        self.batch_puts = []
-
-    async def async_kv_put(self, *, key, partition_id, tag):
-        self.puts.append({"key": key, "partition_id": partition_id, "tag": dict(tag)})
-
-    async def async_kv_batch_put(self, *, keys, fields, tags, partition_id):
-        self.batch_puts.append(
-            {
-                "keys": list(keys),
-                "fields": fields,
-                "tags": [dict(tag) for tag in tags],
-                "partition_id": partition_id,
-            }
-        )
+# Mirrors the session half of verl.trainer.ppo.v1.tq_schema, which the pinned VERL may not ship.
+_FAKE_SESSION_TQ_SCHEMA = types.SimpleNamespace(
+    SESSION_RUNNING="running",
+    SESSION_FINISHED="finished",
+    SESSION_FAILURE="failure",
+    session_key=lambda uid, session_id: f"{uid}_{session_id}",
+    session_tag=lambda status, session_id: {"is_session": True, "status": status, "session_id": session_id},
+)
 
 
 @pytest.fixture
-def fake_tq(monkeypatch):
+def session_tq_schema(fake_tq, monkeypatch):
     from uni_agent.framework import framework as framework_module
 
-    fake = _FakeTransferQueue()
-    monkeypatch.setattr(framework_module, "tq", fake)
-    return fake
+    monkeypatch.setattr(framework_module, "_session_tq_schema", lambda: _FAKE_SESSION_TQ_SCHEMA)
+    return _FAKE_SESSION_TQ_SCHEMA
 
 
-class _FakeGatewayManager:
-    """Fake runtime that matches session IDs by prefix (``session-sample-{sample}-rollout-{rollout}``)
-    to support the real uuid-suffixed IDs produced by the framework."""
-
-    def __init__(self, finalized_by_session_prefix: dict[str, list[Trajectory]]):
-        self._finalized_by_prefix = finalized_by_session_prefix
-        self.created_sessions = []
-        self.created_session_kwargs = []
-        self.finalized_sessions = []
-        self.aborted_sessions = []
-
-    def _lookup(self, session_id: str) -> list[Trajectory]:
-        for prefix, trajectories in self._finalized_by_prefix.items():
-            if session_id.startswith(prefix):
-                return trajectories
-        raise KeyError(f"No prefix match for session_id={session_id}")
-
-    async def create_session(self, session_id: str, **kwargs):
-        self.created_sessions.append(session_id)
-        self.created_session_kwargs.append(dict(kwargs))
-        return SessionHandle(
-            session_id=session_id,
-            base_url=f"http://fake/{session_id}/v1",
-        )
-
-    async def finalize_session(self, session_id: str):
-        self.finalized_sessions.append(session_id)
-        return self._lookup(session_id)
-
-    async def abort_session(self, session_id: str) -> None:
-        self.aborted_sessions.append(session_id)
-
-
-def _build_prompts(
-    count: int = 2,
-    *,
-    global_steps: int | None = 7,
-    validate: bool | None = None,
-    do_sample: bool | None = None,
-):
-    non_tensor_dict = {"global_steps": global_steps}
-    if validate is not None:
-        non_tensor_dict["validate"] = validate
-    tensor_dict = {
-        "raw_prompt": [[{"role": "user", "content": f"sample {i}"}] for i in range(count)],
-        "uid": [f"uid-{i}" for i in range(count)],
-        "data_source": ["deepeyes"] * count,
-        "reward_model": [{"ground_truth": f"answer-{i}"} for i in range(count)],
-        "extra_info": [{"index": i} for i in range(count)],
-        "tools_kwargs": [{"tool": i} for i in range(count)],
-        "agent_name": ["deepeyes"] * count,
-    }
-    if do_sample is not None:
-        tensor_dict["__do_sample__"] = [do_sample] * count
-    return tu.get_tensordict(
-        tensor_dict=tensor_dict,
-        non_tensor_dict=non_tensor_dict,
-    )
-
-
-def _trajectory(
-    *,
-    prompt_ids: list[int] | None = None,
-    response_ids: list[int] | None = None,
-    response_mask: list[int] | None = None,
-    response_logprobs: list[float] | None = None,
-    finished: bool | None = None,
-    reward_score: float | None = None,
-    reward_metrics: dict[str, object] | None = None,
-    num_turns: int = 2,
-    routed_experts: object | None = None,
-    extra_fields: dict[str, object] | None = None,
-):
-    prompt_ids = prompt_ids or [10, 11]
-    response_ids = response_ids or [20, 21]
-    response_mask = response_mask if response_mask is not None else [1] * len(response_ids)
-    return Trajectory(
-        prompt_ids=prompt_ids,
-        response_ids=response_ids,
-        response_mask=response_mask,
-        response_logprobs=response_logprobs,
-        finished=finished,
-        reward_score=reward_score,
-        reward_metrics=dict(reward_metrics or {}),
-        num_turns=num_turns,
-        routed_experts=routed_experts,
-        multi_modal_data={"images": ["raw-image-should-not-be-written"]},
-        extra_fields=dict(extra_fields or {}),
-    )
+def _session_puts(fake_tq):
+    return [put for put in fake_tq.puts if put["tag"].get("is_session")]
 
 
 def _install_fake_score(monkeypatch, *, score_from_sample_fields=None, default_score=1.0):
@@ -1274,13 +1103,14 @@ async def test_generate_sequences_writes_tq_schema_for_each_session(monkeypatch,
 
     await framework.generate_sequences(_build_prompts(count=1, global_steps=7))
 
-    assert fake_tq.batch_puts[0]["keys"] == ["uid-0_0_0"]
-    assert fake_tq.batch_puts[1]["keys"] == ["uid-0_1_0"]
+    # Each session writes its trajectories as soon as it finishes, so write order follows completion order.
+    batch_puts = sorted(fake_tq.batch_puts, key=lambda put: put["keys"])
+    assert [put["keys"] for put in batch_puts] == [["uid-0_0_0"], ["uid-0_1_0"]]
     assert fake_tq.puts == [
         {"key": "uid-0", "partition_id": "train", "tag": {"status": status}} for status in ("running", "finished")
     ]
 
-    first = fake_tq.batch_puts[0]
+    first = batch_puts[0]
     fields = first["fields"]
     assert first["partition_id"] == "train"
     tag = first["tags"][0]
@@ -1886,6 +1716,111 @@ async def test_generate_sequences_keeps_other_prompts_when_one_prompt_fails(fake
     assert all(session_id.startswith("session-sample-1-rollout-0-") for session_id in runtime.finalized_sessions)
 
 
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_generate_sequences_publishes_session_status_markers(fake_tq, session_tq_schema):
+    """Each session gets a running marker, then finished after its trajectories land in TQ or failure on error;
+    the prompt status stays terminal-last."""
+    runtime = _FakeGatewayManager(
+        {
+            "session-sample-0-rollout-0": [_trajectory()],
+            "session-sample-0-rollout-1": [_trajectory()],
+        }
+    )
+
+    async def agent_runner(*, session, **kwargs):
+        if session.session_id.startswith("session-sample-0-rollout-1-"):
+            raise RuntimeError("gateway failed once")
+        return TaskResult()
+
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(agent_runner)},
+        gateway_manager=runtime,
+        n=2,
+        val_n=2,
+    )
+
+    await framework.generate_sequences(_build_prompts(count=1, global_steps=8))
+
+    assert sorted(_session_puts(fake_tq), key=lambda put: (put["key"], put["tag"]["status"] != "running")) == [
+        {
+            "key": f"uid-0_{session_id}",
+            "partition_id": "train",
+            "tag": {"is_session": True, "status": status, "session_id": session_id},
+        }
+        for session_id, terminal in ((0, "finished"), (1, "failure"))
+        for status in ("running", terminal)
+    ]
+    events = fake_tq.events
+    assert events[0] == ("put", "uid-0", "running")
+    assert events[-1] == ("put", "uid-0", "finished")
+    assert events.index(("batch_put", ("uid-0_0_0",))) < events.index(("put", "uid-0_0", "finished"))
+    assert events.index(("put", "uid-0_1", "running")) < events.index(("put", "uid-0_1", "failure"))
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_generate_sequences_finishes_session_before_siblings_settle(fake_tq, session_tq_schema):
+    """A finished session releases its slot immediately instead of waiting for the rest of its prompt group."""
+    runtime = _FakeGatewayManager(
+        {
+            "session-sample-0-rollout-0": [_trajectory()],
+            "session-sample-0-rollout-1": [_trajectory()],
+        }
+    )
+    sibling_finished_while_running = asyncio.Event()
+
+    async def agent_runner(*, session, **kwargs):
+        if session.session_id.startswith("session-sample-0-rollout-1-"):
+            for _ in range(500):
+                if ("put", "uid-0_0", "finished") in fake_tq.events:
+                    sibling_finished_while_running.set()
+                    break
+                await asyncio.sleep(0.01)
+        return TaskResult()
+
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(agent_runner)},
+        gateway_manager=runtime,
+        n=2,
+        val_n=2,
+    )
+
+    await framework.generate_sequences(_build_prompts(count=1, global_steps=8))
+
+    assert sibling_finished_while_running.is_set()
+    assert ("put", "uid-0", "finished") not in fake_tq.events[: fake_tq.events.index(("put", "uid-0_1", "finished"))]
+    assert fake_tq.events[-1] == ("put", "uid-0", "finished")
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_generate_sequences_marks_empty_session_failed(fake_tq, session_tq_schema):
+    """A session filtered to no trajectories publishes a failure marker and writes no trajectory."""
+    runtime = _FakeGatewayManager({"session-sample-0-rollout-0": [_trajectory()]})
+
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(_async_noop_runner)},
+        gateway_manager=runtime,
+        trajectory_postprocessor_fqn=f"{__name__}._empty_trajectory_postprocessor",
+        n=1,
+        val_n=1,
+    )
+
+    with pytest.raises(RuntimeError, match="All rollouts failed at global_steps=9"):
+        await framework.generate_sequences(_build_prompts(count=1, global_steps=9, validate=True))
+
+    assert fake_tq.batch_puts == []
+    assert [(put["key"], put["partition_id"], put["tag"]["status"]) for put in _session_puts(fake_tq)] == [
+        ("uid-0_0", "val", "running"),
+        ("uid-0_0", "val", "failure"),
+    ]
+    assert fake_tq.events[-1] == ("put", "uid-0", "failure")
+
+
 # ---------------------------------------------------------------------------
 # _score_trajectories method-level tests
 # ---------------------------------------------------------------------------
@@ -2197,3 +2132,57 @@ async def test_runner_failure_aborts_session_without_finalizing(fake_tq):
 
     assert runtime.created_sessions == runtime.aborted_sessions
     assert runtime.finalized_sessions == []
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize("validate", [False, True])
+async def test_per_prompt_rollout_n_generates_only_requested_prefix(fake_tq, session_tq_schema, validate):
+    counts = [1, 3]
+    runtime = _FakeGatewayManager(
+        {f"session-sample-{i}-rollout-{j}": [_trajectory()] for i, count in enumerate(counts) for j in range(count)}
+    )
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(_async_noop_runner)},
+        gateway_manager=runtime,
+        n=8,
+        val_n=4,
+    )
+    prompts = _build_prompts(validate=validate)
+    tu.assign_non_tensor_stack(prompts, "__rollout_n__", counts)
+    await framework.generate_sequences(prompts)
+
+    assert len(runtime.created_sessions) == sum(counts)
+    assert {key for put in fake_tq.batch_puts for key in put["keys"]} == {
+        f"uid-{i}_{j}_0" for i, count in enumerate(counts) for j in range(count)
+    }
+    assert {put["key"] for put in _session_puts(fake_tq)} == {
+        f"uid-{i}_{j}" for i, count in enumerate(counts) for j in range(count)
+    }
+    assert all("__rollout_n__" not in put["fields"] for put in fake_tq.batch_puts)
+    assert list(tu.get(prompts, "__rollout_n__")) == counts
+    assert framework._rollout_config.n == 8
+    assert framework._rollout_config.val_kwargs.n == 4
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_prompt_failure_counts_requested_sessions(fake_tq, monkeypatch):
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(_async_noop_runner)},
+        gateway_manager=_FakeGatewayManager({}),
+        n=8,
+    )
+
+    async def fail_prompt(**kwargs):
+        assert "__rollout_n__" not in kwargs["sample_fields"]
+        raise RuntimeError("prompt setup failed")
+
+    monkeypatch.setattr(framework, "_run_prompt_rollouts", fail_prompt)
+    prompts = _build_prompts()
+    tu.assign_non_tensor_stack(prompts, "__rollout_n__", [1, 3])
+    stats = await framework._run_batch_rollouts(prompts, global_steps=7, partition_id="train", num_sessions=8)
+    assert stats["num_failed_sessions"] == 4
+    assert stats["num_failed_uids"] == 2

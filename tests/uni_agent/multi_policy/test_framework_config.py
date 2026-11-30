@@ -1,5 +1,6 @@
 """Configuration and routing contracts for MAS framework extension points."""
 
+import json
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -249,15 +250,16 @@ def test_omitted_dispatch_mode_uses_mainline_inline_default():
 
 @pytest.mark.cpu
 @pytest.mark.level0
-def test_selection_is_over_the_whole_session_group():
+@pytest.mark.asyncio
+async def test_selection_is_over_the_whole_session_group():
     from uni_agent.framework.framework import _select_session_trajectories
 
     trajectories = [
         Trajectory([1], [2], [1], extra_fields={"policy_name": "p1", "role": "planner"}),
         Trajectory([1], [2, 3], [1, 1], extra_fields={"policy_name": "p2", "role": "answerer"}),
     ]
-    assert _select_session_trajectories("group-1", trajectories, "all") == trajectories
-    selected = _select_session_trajectories("group-1", trajectories, "longest")
+    assert await _select_session_trajectories("group-1", trajectories, "all") == trajectories
+    selected = await _select_session_trajectories("group-1", trajectories, "longest")
     assert len(selected) == 1
     assert selected[0] is trajectories[1]
 
@@ -367,3 +369,85 @@ def test_shared_framework_parser_matches_parent_and_mas_factories(selection):
         assert framework._custom_reward_function_configured is True
         assert framework._trajectory_postprocessor is _reverse_trajectories
         assert framework._trajectory_postprocessor_kwargs == {"options": {"enabled": True}}
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_trajectory_dump_splits_agents(tmp_path):
+    # _dump_trajectories only uses base helpers, so no instance state is needed.
+    framework = MultiAgentGatewayFramework.__new__(MultiAgentGatewayFramework)
+    trajectories = [
+        Trajectory([1], [2], [1], extra_fields={"role": "planner"}),
+        Trajectory([1], [2, 3], [1, 1], extra_fields={"role": "answerer"}),
+        Trajectory([1], [4], [1], extra_fields={"role": "planner"}),
+        Trajectory([1], [5], [1], extra_fields={"role": "bad/role"}),
+        Trajectory([1], [6], [1], extra_fields={"role": "bad_role"}),
+        Trajectory([1], [7], [1], extra_fields={}),
+    ]
+
+    framework._dump_trajectories(tmp_path, "session-1", trajectories)
+
+    planner_dir = tmp_path / "agents" / "planner"
+    answerer_dir = tmp_path / "agents" / "answerer"
+    sanitized_dir = tmp_path / "agents" / "bad_role"
+    collision_dir = tmp_path / "agents" / "bad_role_2"
+    unknown_dir = tmp_path / "agents" / "unknown"
+    assert json.loads((planner_dir / "trajectory.json").read_text())["num_trajectories"] == 2
+    assert json.loads((answerer_dir / "trajectory.json").read_text())["num_trajectories"] == 1
+    assert json.loads((sanitized_dir / "trajectory.json").read_text())["num_trajectories"] == 1
+    assert json.loads((collision_dir / "trajectory.json").read_text())["num_trajectories"] == 1
+    assert json.loads((unknown_dir / "trajectory.json").read_text())["num_trajectories"] == 1
+    for directory in (planner_dir, answerer_dir, sanitized_dir, collision_dir, unknown_dir):
+        assert (directory / "trajectory.npz").exists()
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_trajectory_dump_splits_kept_and_dropped_by_agent(tmp_path):
+    # The base framework calls this hook with four positional arguments, and a
+    # custom selector can drop trajectories from any role. Both properties are
+    # part of the override's contract: keep the fourth parameter positional and
+    # write each role's dropped artifacts next to its kept ones.
+    framework = MultiAgentGatewayFramework.__new__(MultiAgentGatewayFramework)
+    kept = [
+        Trajectory([1], [2], [1], extra_fields={"role": "planner"}),
+        Trajectory([1], [2, 3], [1, 1], extra_fields={"role": "planner"}),
+        Trajectory([1], [4], [1], extra_fields={"role": "answerer"}),
+        Trajectory([1], [5], [1], extra_fields={"role": "bad_role"}),
+    ]
+    dropped = [
+        Trajectory([1], [6], [1], extra_fields={"role": "planner"}),
+        Trajectory([1], [7], [1], extra_fields={"role": "verifier"}),
+        # Sanitizes to bad_role; must not overwrite the kept role's directory.
+        Trajectory([1], [8], [1], extra_fields={"role": "bad/role"}),
+    ]
+
+    framework._dump_trajectories(tmp_path, "session-1", kept, dropped)
+
+    planner_dir = tmp_path / "agents" / "planner"
+    answerer_dir = tmp_path / "agents" / "answerer"
+    verifier_dir = tmp_path / "agents" / "verifier"
+    kept_collision_dir = tmp_path / "agents" / "bad_role"
+    dropped_collision_dir = tmp_path / "agents" / "bad_role_2"
+
+    assert json.loads((planner_dir / "trajectory.json").read_text())["num_trajectories"] == 2
+    assert json.loads((planner_dir / "dropped_trajectory.json").read_text())["num_trajectories"] == 1
+    assert json.loads((answerer_dir / "trajectory.json").read_text())["num_trajectories"] == 1
+    assert not (answerer_dir / "dropped_trajectory.json").exists()
+    # A role that only has dropped trajectories still gets its own directory.
+    assert json.loads((verifier_dir / "dropped_trajectory.json").read_text())["num_trajectories"] == 1
+    assert not (verifier_dir / "trajectory.json").exists()
+    assert json.loads((kept_collision_dir / "trajectory.json").read_text())["num_trajectories"] == 1
+    assert json.loads((dropped_collision_dir / "dropped_trajectory.json").read_text())["num_trajectories"] == 1
+    assert not (dropped_collision_dir / "trajectory.json").exists()
+
+    assert (planner_dir / "trajectory.npz").exists()
+    assert (planner_dir / "dropped_trajectory.npz").exists()
+    assert (answerer_dir / "trajectory.npz").exists()
+    assert not (answerer_dir / "dropped_trajectory.npz").exists()
+    assert not (verifier_dir / "trajectory.npz").exists()
+    assert (verifier_dir / "dropped_trajectory.npz").exists()
+    assert (kept_collision_dir / "trajectory.npz").exists()
+    assert not (kept_collision_dir / "dropped_trajectory.npz").exists()
+    assert not (dropped_collision_dir / "trajectory.npz").exists()
+    assert (dropped_collision_dir / "dropped_trajectory.npz").exists()

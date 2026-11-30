@@ -32,18 +32,109 @@ agent_aware_router/
    │    ├── base.py                  ← ReplicaInfo
    │    └── registry.py              ← config-type → runtime-strategy-class registry
    ├── store/                        ← singleton store
-   │    ├── data_store.py            ← metrics + sticky binding + active_sessions
+   │    ├── data_store.py            ← capability composition + compatibility facade
+   │    ├── inflight.py              ← dispatch accounting and pin lifecycle
+   │    ├── capabilities.py          ← metrics / KV / named request-state operations
+   │    ├── contracts.py             ← read interfaces for scoring and observation
    │    ├── kv_cache_store.py        ← prefix-hash chain + three-layer hit rate + in-flight pin book
    │    ├── per_replica_store.py / per_request_store.py
    ├── collectors/                   ← collect vLLM signals
    │    ├── collector.py/provider.py ← collector lifecycle
+   │    ├── sink.py/updater.py       ← typed application boundary + observation dispatch
    │    ├── parse/vllm/metrics.py  ← /metrics polling → dict
    │    ├── parse/vllm/kv.py, kv_event.py  ← kv-events zmq → incremental block state
    │    └── transport/{http,zmq,callback}.py
    ├── config/                       ← KVCAwareConfig + StrategyConfig
    ├── types/                        ← SlowCut / OverloadMode / Layer / MetricKey enums
-   └── insight/emitter.py            ← push to rl-insight → Prometheus → Grafana
+   └── insight/collector.py / emitter.py ← observe applied updates → rl-insight → Prometheus → Grafana
 ```
+
+### Collector application boundary
+
+`Collector` owns transport lifecycle and ordered parser dispatch. Its optional
+`sink` argument implements `UpdateSink`: one operation per typed update kind.
+Tests can inject a sink without constructing `DataStore`. The default
+`StoreUpdater` applies KV, metrics and sticky updates and forwards inflight
+facts to `DataStore.inflight`. DataStore composes four capabilities:
+
+- `metrics`: merged polling snapshots and signed metric increments.
+- `kv`: cache residency, block references, and acquire-time pin markers.
+- `requests`: sticky bindings, historical turn/prompt memos and the prefix-hash memo.
+- `inflight`: acquire/release transitions, active bookings and their accounting.
+
+`InflightParser` only decodes the callback into an `InflightUpdate` containing
+its action, replica, request ID and acquire prompt tokens. It receives no store
+context and emits no derived metric deltas or pin/booking commands. There is no
+contextual parser wrapper. DataStore resolves prefixes using its learned block
+size, allocates the next turn, reverses stale bookings and debits the acquire-time
+turn/prompt length on release. Direct DataStore callers use the same logic.
+`StoreUpdater` translates the returned applied effects into observer calls; it
+does not decide accounting amounts.
+
+DataStore resolves the new prefix before making any writes. It hashes all full
+blocks in linear time because the routing checkpoint assumes append-only prompts
+and a replacement may rewrite earlier tokens. The Balancer applies this booking
+before changing its drain counters or publishing the best-effort routing callbacks.
+Failed prefix resolution therefore leaves the old booking, pins and drain counts
+intact. The inflight capability serializes transitions across DataStore instances
+sharing the same process-local backing stores, so a replacement collector can
+release an outstanding booking. Observer failures are logged after accounting commits.
+
+The inflight capability keeps active dispatch bookings (replica, turn and prompt
+length) until release or re-acquire, independently of request memo LRU eviction
+and block markers. Duplicate/unknown releases are ignored, including releases
+from a stale replica after migration. Re-acquire reverses the old replica's count,
+tokens and turn contribution before charging the new dispatch, even without pinned
+blocks. Unpinning uses the acquire-time marker. A missing release retains the
+active booking until re-acquire or router process teardown. Historical turn counts
+and other optional request memos remain LRU-bounded.
+
+Callbacks carry no dispatch generation: a delayed release from an earlier turn
+on the *same* replica cannot be distinguished from the current turn's release.
+Callers must maintain acquire/release ordering for each request. Unattributed
+callbacks (`request_id=None`) release anonymous acquires in FIFO order on that
+replica. An unmatched anonymous release is ignored. Named acquires require the
+same request ID on release, including when both callback forms are used on one
+replica. If a replica is removed and re-added, late releases for earlier
+anonymous acquires do not debit its new drain count. Engine cache clearing and
+transport recovery preserve the active request pins and markers. The individual
+stores retain their locks, with no rollback across stores on arbitrary write
+failures.
+
+`CollectorObserver` receives successful applications and post-write metric
+values. It owns `WriteEvent` construction, metric emission and evidence-log
+windows; it only receives read interfaces. Router-recorded block totals are logged
+by the inflight observer, separately from the KV-event observer's tally. Metric
+names, labels and routing configuration are unchanged. Scoring likewise reads metrics/KV state through
+`RoutingState`; its only request write is the existing prefix-hash memo.
+
+Flat `DataStore` methods remain compatibility delegates. New production callers
+use the grouped capabilities and named request operations, rather than generic
+scratch keys. The underlying stores, shared singleton identity, request LRU
+lifetime for optional memos and cache algorithms are unchanged.
+
+The balancer's drain counter follows the same one-active-dispatch rule for named
+requests: a replacement acquire moves the count from the previous replica to the
+selected replica. Duplicate releases and releases naming a different replica do
+not decrement it. Removing a replica drops its drain counts and named assignments;
+later releases still reach collectors to clean up their outstanding bookings, but
+cannot debit unrelated requests if that replica is added again. Named callers
+must supply `request_id` on release. The legacy release without an ID remains
+count-only; it cannot identify or retire a named booking. Without a dispatch
+generation, a delayed release from an earlier turn on the same replica is still
+indistinguishable from the current release, so per-request ordering is required.
+
+### Optional vLLM cache metadata
+
+Before creating the verl server manager, a custom inference entry point can call `register_vllm_metadata_replica()` from `uni_agent.agent_aware_router.server`. The registered replica exposes `get_kv_cache_metadata()` on its server actor. Entry points using the default replica continue to use verl's original server.
+
+Install uni-agent in the engine environment so vLLM can discover the `uni_agent_native_hash` general plugin. Include that name in any explicit `VLLM_PLUGINS` allowlist. Before engine startup, the metadata server adds its opt-in flag (`UNI_AGENT_ENABLE_NATIVE_HASH_METADATA`) to `VLLM_RAY_EXTRA_ENV_VARS_TO_COPY` so Ray EngineCore actors receive it alongside any user-specified variables. The server exposes group metadata and reports optional native hash or allocation profiles separately when the engine supports them.
+
+Group discovery requires `EngineCore.get_kv_cache_group_metadata()`, available in vLLM 0.23.0, 0.29.0 and 0.33.0. If the installed engine lacks this method, as in stock vLLM 0.30.0, `get_kv_cache_metadata()` returns `status="unsupported"` with reason `group_metadata_method_unavailable` before issuing any engine queries. Otherwise, all three queries run concurrently with individual four-second timeouts. The response includes the results of the queries that succeed.
+
+`cache_config.enable_prefix_caching` reports the effective setting from EngineCore, or `null` when the engine value is unavailable. For prefix matching, `native_hash_config.unit` gives the number of tokens per hash and `native_hash_config.hit_alignment` gives the token multiple the engine can reuse. For capacity scoring, `cache_reservation_profile.capacity_blocks` gives the allocatable blocks in the shared device pool. If any group uses a separate host pool, `cache_reservation_profile` is `null`.
+
+Changes to `cache_config.hash_block_size` or `cache_config.prefix_match_unit` can invalidate a cached profile. Before reusing a profile after a partial refresh, consumers must also verify that the cache layout still matches.
 
 ## Routing decision flow
 

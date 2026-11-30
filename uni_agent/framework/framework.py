@@ -11,7 +11,7 @@ import random
 from collections.abc import Awaitable, Callable
 from copy import deepcopy
 from dataclasses import dataclass, replace
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 from uuid import uuid4
 
@@ -34,6 +34,13 @@ from verl.utils.transferqueue_utils import tq
 
 from .base import AgentFramework
 from .multi_modal_postprocess import compute_multi_modal_inputs, compute_position_ids
+from .trajectory_selection import (
+    TrajectorySelectFunction,
+    _CustomSelectFunction,
+    _load_select_function,
+    _parse_trajectory_selection,
+    _select_session_trajectories,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +55,7 @@ class _RunnerConfig:
     dispatch_mode: str
     max_concurrent_sessions: int
     trajectory_selection: str = "all"
+    custom_select_function: _CustomSelectFunction | None = None
     session_timeout_seconds: float | None = None
 
     def __post_init__(self) -> None:
@@ -59,6 +67,10 @@ class _RunnerConfig:
             raise ValueError(f"max_concurrent_sessions must be non-negative, got {self.max_concurrent_sessions}")
         if self.trajectory_selection not in {"all", "longest"}:
             raise ValueError(f"Unknown trajectory selection: {self.trajectory_selection}. Expected 'all' or 'longest'")
+        if self.custom_select_function is not None and not (
+            self.custom_select_function.path and self.custom_select_function.name
+        ):
+            raise ValueError("custom_select_function requires non-empty 'path' and 'name'")
         if self.session_timeout_seconds is not None and self.session_timeout_seconds <= 0:
             raise ValueError(f"session_timeout_seconds must be positive, got {self.session_timeout_seconds}")
 
@@ -78,7 +90,7 @@ class _RunnerConfig:
             runner_kwargs["tool_config"] = tool_config
         dispatch_mode = str(runner_cfg.get("dispatch_mode", "inline_async"))
         max_concurrent_sessions = int(runner_cfg.get("max_concurrent_sessions", 0) or 0)
-        trajectory_selection = str(runner_cfg.get("trajectory_selection", "all"))
+        trajectory_selection, custom_select_function = _parse_trajectory_selection(runner_name, runner_cfg)
         raw_timeout = runner_cfg.get("session_timeout_seconds")
         session_timeout_seconds = None if raw_timeout is None else float(raw_timeout)
         try:
@@ -88,6 +100,7 @@ class _RunnerConfig:
                 dispatch_mode=dispatch_mode,
                 max_concurrent_sessions=max_concurrent_sessions,
                 trajectory_selection=trajectory_selection,
+                custom_select_function=custom_select_function,
                 session_timeout_seconds=session_timeout_seconds,
             )
         except ValueError as exc:
@@ -140,34 +153,16 @@ def _short_failure_reason(error: BaseException) -> str:
     return f"{error.__class__.__name__}:{message}"[:512]
 
 
-def _select_session_trajectories(
-    session_id: str,
-    trajectories: list[Trajectory],
-    selection: str,
-) -> list[Trajectory]:
-    """Apply the runner's trajectory-retention policy before scoring and TQ writes."""
-    if selection == "all" or len(trajectories) <= 1:
-        return trajectories
-
-    index, trajectory = max(
-        enumerate(trajectories),
-        key=lambda item: (
-            sum(item[1].response_mask),
-            len(item[1].response_ids),
-            item[1].num_turns,
-            item[0],
-        ),
-    )
-    logger.info(
-        "session %s: selected longest trajectory index=%s model_tokens=%s response_tokens=%s turns=%s candidates=%s",
-        session_id,
-        index,
-        sum(trajectory.response_mask),
-        len(trajectory.response_ids),
-        trajectory.num_turns,
-        len(trajectories),
-    )
-    return [trajectory]
+@cache
+def _session_tq_schema():
+    """Return VERL's TransferQueue key/tag protocol if it supports per-session status markers."""
+    try:
+        from verl.trainer.ppo.v1 import tq_schema
+    except ImportError:
+        # Replay buffers that predate tq_schema treat every non-prompt key as a trajectory,
+        # so session markers must not be written for them.
+        return None
+    return tq_schema
 
 
 _TQ_NESTED_SEQUENCE_FIELDS = {
@@ -361,6 +356,16 @@ class GatewayAgentFramework(AgentFramework):
         self._mask_unfinished_episode = mask_unfinished_episode
         self._trajectory_postprocessor = trajectory_postprocessor
         self._trajectory_postprocessor_kwargs = trajectory_postprocessor_kwargs or {}
+        # Preloaded so a bad reference fails at start-up, and kept per runner so a
+        # multi-agent deployment can mix select functions.
+        self._select_functions: dict[str, TrajectorySelectFunction] = {}
+        for runner_name, runner_config in runner_registry.items():
+            if runner_config.custom_select_function is None:
+                continue
+            try:
+                self._select_functions[runner_name] = _load_select_function(runner_config.custom_select_function)
+            except (TypeError, ValueError) as exc:
+                raise type(exc)(f"agent_runners.{runner_name}: {exc}") from exc
 
     @classmethod
     def from_config(
@@ -531,6 +536,7 @@ class GatewayAgentFramework(AgentFramework):
         *,
         metadata: dict[str, object] | None = None,
         sampling_params: object = None,
+        pass_through_message_history: bool = False,
     ) -> object:
         """Create the session for one runner execution and return its handle.
 
@@ -538,11 +544,16 @@ class GatewayAgentFramework(AgentFramework):
         session group whose roles each own a Gateway session instead. Subclasses
         that return a different shape from ``_build_session_sampling_params``
         override this hook to consume it.
+
+        ``pass_through_message_history`` is set only for runners that configured a
+        select function; it asks the gateway to copy each chain's chat text onto
+        the materialized trajectory so the selector can read it.
         """
         return await self.gateway_manager.create_session(
             session_id,
             metadata=metadata,
             sampling_params=sampling_params,
+            pass_through_message_history=pass_through_message_history,
         )
 
     async def generate_sequences(self, prompts: TensorDict) -> None:
@@ -604,17 +615,21 @@ class GatewayAgentFramework(AgentFramework):
         if num_sessions <= 0:
             raise ValueError(f"num_sessions must be positive, got {num_sessions}")
 
-        # Batch layer: each sample/prompt owns its own group of rollout.n sessions.
+        # Consume the standard per-prompt repeat override before passing fields to runners/TQ.
+        samples = [self._extract_sample_fields(prompts=prompts, sample_index=i) for i in range(len(prompts))]
+        session_counts = [sample.pop("__rollout_n__", num_sessions) for sample in samples]
+
+        # Batch layer: each sample/prompt owns its own group of sessions (rollout.n by default).
         # Prompt tasks are isolated so one prompt failure does not drop the whole batch.
         tasks = []
         for sample_index in range(len(prompts)):
             tasks.append(
                 self._run_prompt_rollouts(
-                    sample_fields=self._extract_sample_fields(prompts=prompts, sample_index=sample_index),
+                    sample_fields=samples[sample_index],
                     sample_index=sample_index,
                     global_steps=global_steps,
                     partition_id=partition_id,
-                    num_sessions=num_sessions,
+                    num_sessions=session_counts[sample_index],
                 )
             )
         outcomes = await asyncio.gather(*tasks, return_exceptions=True)
@@ -629,9 +644,9 @@ class GatewayAgentFramework(AgentFramework):
             "num_failed_uids": 0,
             "failure_reasons": failure_reasons,
         }
-        for outcome in outcomes:
+        for count, outcome in zip(session_counts, outcomes, strict=True):
             if isinstance(outcome, Exception):
-                stats["num_failed_sessions"] += num_sessions
+                stats["num_failed_sessions"] += count
                 stats["num_failed_uids"] += 1
                 failure_reasons.append(_short_failure_reason(outcome))
                 continue
@@ -656,7 +671,7 @@ class GatewayAgentFramework(AgentFramework):
         partition_id: str,
         num_sessions: int,
     ) -> dict:
-        """Run ``rollout.n`` independent sessions for one prompt and persist their outputs."""
+        """Run the requested number of independent sessions for one prompt and persist their outputs."""
         uid = sample_fields.get("uid")
         if uid is None:
             raise ValueError("GatewayAgentFramework requires prompts['uid'] for TransferQueue output")
@@ -666,15 +681,17 @@ class GatewayAgentFramework(AgentFramework):
             sample_fields=sample_fields,
         )
 
-        # Prompt layer: rollout.n sessions race independently for the same uid.
+        # Prompt layer: the requested sessions race independently for the same uid.
         # Successful sessions are written to TQ; failed sessions only affect this uid's stats.
         await tq.async_kv_put(key=uid, partition_id=partition_id, tag={"status": "running"})
         tasks = [
-            self._run_agent_episode_with_concurrency_limit(
+            self._run_session_rollout(
+                uid=uid,
                 sample_fields=sample_fields,
                 sample_index=sample_index,
                 session_index=session_index,
                 global_steps=global_steps,
+                partition_id=partition_id,
                 sampling_params=sampling_params,
             )
             for session_index in range(num_sessions)
@@ -686,7 +703,7 @@ class GatewayAgentFramework(AgentFramework):
         success_outputs = 0
         unfinished_episodes = 0
         failure_reasons: list[str] = []
-        for session_index, outcome in enumerate(outcomes):
+        for outcome in outcomes:
             if isinstance(outcome, Exception):
                 failed_sessions += 1
                 failure_reasons.append(_short_failure_reason(outcome))
@@ -696,32 +713,12 @@ class GatewayAgentFramework(AgentFramework):
             if isinstance(outcome, BaseException):
                 raise outcome
 
-            trajectories, session_sample_fields = outcome
-            if not trajectories:
-                failed_sessions += 1
-                failure_reasons.append(f"empty trajectories for uid={uid} session_index={session_index}")
-                continue
-
-            try:
-                await self._write_session_trajectories_to_tq(
-                    uid=uid,
-                    session_index=session_index,
-                    trajectories=trajectories,
-                    sample_fields=session_sample_fields,
-                    global_steps=global_steps,
-                    partition_id=partition_id,
-                )
-            except Exception as e:
-                logger.exception(f"TQ write failed for uid={uid} session={session_index}: {e}")
-                failed_sessions += 1
-                failure_reasons.append(f"TQ write error: {e}")
-            else:
-                success_sessions += 1
-                success_outputs += len(trajectories)
-                # One session is one episode; its trajectories all carry the same
-                # session-level completion flag, so this counts episodes, not tokens.
-                if any(traj.finished is False for traj in trajectories):
-                    unfinished_episodes += 1
+            success_sessions += 1
+            success_outputs += len(outcome)
+            # One session is one episode; its trajectories all carry the same
+            # session-level completion flag, so this counts episodes, not tokens.
+            if any(traj.finished is False for traj in outcome):
+                unfinished_episodes += 1
 
         if success_sessions > 0:
             await tq.async_kv_put(key=uid, partition_id=partition_id, tag={"status": "finished"})
@@ -738,6 +735,62 @@ class GatewayAgentFramework(AgentFramework):
             "num_failed_uids": failed_uids,
             "failure_reasons": failure_reasons,
         }
+
+    async def _run_session_rollout(
+        self,
+        *,
+        uid: str,
+        sample_fields: dict[str, object],
+        sample_index: int,
+        session_index: int,
+        global_steps: int | None,
+        partition_id: str,
+        sampling_params: dict[str, object],
+    ) -> list[Trajectory]:
+        """Run one session, write its trajectories to TQ, then publish its terminal session status."""
+        schema = _session_tq_schema()
+        if schema is not None:
+            session_key = schema.session_key(uid, session_index)
+            await tq.async_kv_put(
+                key=session_key,
+                partition_id=partition_id,
+                tag=schema.session_tag(schema.SESSION_RUNNING, session_index),
+            )
+        try:
+            trajectories, session_sample_fields = await self._run_agent_episode_with_concurrency_limit(
+                sample_fields=sample_fields,
+                sample_index=sample_index,
+                session_index=session_index,
+                global_steps=global_steps,
+                sampling_params=sampling_params,
+            )
+            if not trajectories:
+                raise RuntimeError(f"empty trajectories for uid={uid} session_index={session_index}")
+            await self._write_session_trajectories_to_tq(
+                uid=uid,
+                session_index=session_index,
+                trajectories=trajectories,
+                sample_fields=session_sample_fields,
+                global_steps=global_steps,
+                partition_id=partition_id,
+            )
+        except Exception:
+            if schema is not None:
+                await tq.async_kv_put(
+                    key=session_key,
+                    partition_id=partition_id,
+                    tag=schema.session_tag(schema.SESSION_FAILURE, session_index),
+                )
+            raise
+
+        # Publish session completion only after all of its trajectory writes have finished.
+        if schema is not None:
+            await tq.async_kv_put(
+                key=session_key,
+                partition_id=partition_id,
+                tag=schema.session_tag(schema.SESSION_FINISHED, session_index),
+            )
+        return trajectories
 
     async def _run_agent_episode_with_concurrency_limit(
         self,
@@ -836,11 +889,14 @@ class GatewayAgentFramework(AgentFramework):
         tools_kwargs = sample_fields.get("tools_kwargs")
         tools_kwargs = dict(tools_kwargs or {})
         tools_kwargs["_trace_identity"] = trace_identity
+        # Runners without a function never load one and pay no message copy.
+        select_fn = self._select_functions.get(runner_name)
         async with _log_scope(parent_log):
             session = await self._create_session(
                 session_id,
                 metadata={"_trace_identity": trace_identity, "_log_dir": str(run_dir) if run_dir is not None else None},
                 sampling_params=dict(sampling_params),
+                pass_through_message_history=select_fn is not None,
             )
             logger.info(
                 "session %s start: runner=%s sample_index=%s session_index=%s global_steps=%s",
@@ -895,11 +951,22 @@ class GatewayAgentFramework(AgentFramework):
                         f"Agent runner {runner_name!r} must return TaskResult or None, got {type(task_result).__name__}"
                     )
                 session_trajectories = await self.gateway_manager.finalize_session(session_id)
-                session_trajectories = _select_session_trajectories(
+                # Audit only: the full list the policy chose from, so the dump can
+                # report what it discarded. Skipped entirely when logging is off.
+                audit_candidates = list(session_trajectories) if run_dir is not None else []
+                session_trajectories = await _select_session_trajectories(
                     session_id,
                     session_trajectories,
                     runner_config.trajectory_selection,
+                    select_fn=select_fn,
                 )
+                dropped_trajectories: list[Trajectory] = []
+                if audit_candidates:
+                    # Matched on chain_id, not id(): a select function may return copies.
+                    kept_chain_ids = {trajectory.chain_id for trajectory in session_trajectories}
+                    dropped_trajectories = [
+                        trajectory for trajectory in audit_candidates if trajectory.chain_id not in kept_chain_ids
+                    ]
             except asyncio.CancelledError:
                 # Parent shutdown/cancellation must not leave the Gateway route
                 # and actor-owned session live after the runner task is gone.
@@ -938,6 +1005,9 @@ class GatewayAgentFramework(AgentFramework):
                 session_trajectories = await self._apply_trajectory_postprocessor(session_trajectories, task_result)
 
             if not session_trajectories:
+                # A selector that dropped everything still leaves an audit trail.
+                if dropped_trajectories:
+                    await asyncio.to_thread(self._dump_trajectories, run_dir, session_id, [], dropped_trajectories)
                 session_trace.finish(
                     runner_name=runner_name,
                     status="empty",
@@ -970,7 +1040,13 @@ class GatewayAgentFramework(AgentFramework):
 
             self._log_trajectory_summary(session_id, result_trajectories)
             if run_dir is not None:
-                await asyncio.to_thread(self._dump_trajectories, run_dir, session_id, result_trajectories)
+                await asyncio.to_thread(
+                    self._dump_trajectories,
+                    run_dir,
+                    session_id,
+                    result_trajectories,
+                    dropped_trajectories,
+                )
             session_trace.finish(
                 runner_name=runner_name,
                 status="success",
@@ -1069,7 +1145,13 @@ class GatewayAgentFramework(AgentFramework):
                 )
         logger.info("\n".join(lines))
 
-    def _dump_trajectories(self, run_dir: Path, session_id: str, trajectories: list[Trajectory]) -> None:
+    def _dump_trajectories(
+        self,
+        run_dir: Path,
+        session_id: str,
+        trajectories: list[Trajectory],
+        dropped_trajectories: list[Trajectory] | None = None,
+    ) -> None:
         """Persist finalized trajectories next to ``task.log``.
 
         Split by cost: a small human-readable summary (reward, turns, lengths) is written
@@ -1078,33 +1160,49 @@ class GatewayAgentFramework(AgentFramework):
         (token ids repeat, the mask is runs of 0/1), so this is far smaller and faster than
         the old indented-JSON dump -- which matters most on a network / HDFS log_dir.
 
+        Discarded trajectories go to ``dropped_trajectory.*`` in the same shape, so a
+        chain the policy dropped stays inspectable.
+
         Runs off the event loop (caller wraps this in ``asyncio.to_thread``) and is
         best-effort: an IO / serialization error is logged but never aborts the rollout.
         """
         try:
             run_dir.mkdir(parents=True, exist_ok=True)
-            meta = {
-                "session_id": session_id,
-                "num_trajectories": len(trajectories),
-                "trajectories": [self._trajectory_meta(traj) for traj in trajectories],
-            }
-            (run_dir / "trajectory.json").write_text(
-                json.dumps(meta, ensure_ascii=False, separators=(",", ":"), default=_json_default),
-                encoding="utf-8",
-            )
-            arrays: dict[str, np.ndarray] = {}
-            for i, traj in enumerate(trajectories):
-                arrays[f"traj{i}_prompt_ids"] = np.asarray(traj.prompt_ids, dtype=np.int32)
-                arrays[f"traj{i}_response_ids"] = np.asarray(traj.response_ids, dtype=np.int32)
-                arrays[f"traj{i}_response_mask"] = np.asarray(traj.response_mask, dtype=np.int8)
-                if traj.response_logprobs is not None:
-                    arrays[f"traj{i}_response_logprobs"] = np.asarray(traj.response_logprobs, dtype=np.float32)
-
-            buf = io.BytesIO()
-            np.savez_compressed(buf, **arrays)
-            (run_dir / "trajectory.npz").write_bytes(buf.getvalue())
+            if trajectories:
+                self._write_trajectory_group(run_dir, session_id, "trajectory", trajectories)
+            if dropped_trajectories:
+                self._write_trajectory_group(run_dir, session_id, "dropped_trajectory", dropped_trajectories)
         except Exception:
             logger.exception("session %s: failed to write trajectory dump under %s", session_id, run_dir)
+
+    def _write_trajectory_group(
+        self,
+        run_dir: Path,
+        session_id: str,
+        stem: str,
+        trajectories: list[Trajectory],
+    ) -> None:
+        """Write one ``<stem>.json`` summary plus its ``<stem>.npz`` token arrays."""
+        meta = {
+            "session_id": session_id,
+            "num_trajectories": len(trajectories),
+            "trajectories": [self._trajectory_meta(traj) for traj in trajectories],
+        }
+        (run_dir / f"{stem}.json").write_text(
+            json.dumps(meta, ensure_ascii=False, separators=(",", ":"), default=_json_default),
+            encoding="utf-8",
+        )
+        arrays: dict[str, np.ndarray] = {}
+        for i, traj in enumerate(trajectories):
+            arrays[f"traj{i}_prompt_ids"] = np.asarray(traj.prompt_ids, dtype=np.int32)
+            arrays[f"traj{i}_response_ids"] = np.asarray(traj.response_ids, dtype=np.int32)
+            arrays[f"traj{i}_response_mask"] = np.asarray(traj.response_mask, dtype=np.int8)
+            if traj.response_logprobs is not None:
+                arrays[f"traj{i}_response_logprobs"] = np.asarray(traj.response_logprobs, dtype=np.float32)
+
+        buf = io.BytesIO()
+        np.savez_compressed(buf, **arrays)
+        (run_dir / f"{stem}.npz").write_bytes(buf.getvalue())
 
     def _trajectory_meta(self, traj: Trajectory) -> dict[str, object]:
         """Small, human-readable per-trajectory summary; the token arrays live in the npz."""

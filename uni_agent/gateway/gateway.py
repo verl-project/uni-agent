@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from collections.abc import Mapping
 from typing import Any
 
@@ -144,7 +145,7 @@ class _GatewayActor:
         self._sessions: dict[str, GatewaySession] = {}
         self._session_policies: dict[str, str] = {}
 
-        self._server_address = ray.util.get_node_ip_address().strip("[]")
+        self._server_address = os.getenv("UNI_AGENT_GATEWAY_BIND_ADDRESS") or ray.util.get_node_ip_address().strip("[]")
         self._server_port: int | None = None
         self._server_task: asyncio.Task[Any] | None = None
         self._server_base_url: str | None = None
@@ -385,6 +386,7 @@ class _GatewayActor:
         metadata: dict[str, Any] | None = None,
         sampling_params: dict[str, Any] | None = None,
         policy_name: str | None = None,
+        pass_through_message_history: bool = False,
     ) -> SessionHandle:
         """Create an actor-owned session and return its provider-compatible handle."""
         self._require_started()
@@ -412,6 +414,7 @@ class _GatewayActor:
             sampling_params=sampling_params,
             enable_last_assistant_rollback=config.enable_last_assistant_rollback,
             coalesce_reserved_exact_requests=config.coalesce_reserved_exact_requests,
+            pass_through_message_history=pass_through_message_history,
             metadata=metadata,
         )
         self._session_policies[session_id] = policy_name
