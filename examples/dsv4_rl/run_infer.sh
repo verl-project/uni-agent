@@ -12,31 +12,27 @@ cd "${REPO_ROOT}"
 
 DATASET="${DATASET:-deepswe_v11}"
 case "${DATASET}" in
-    deepswe_v11) DEFAULT_DATA_PATH="${REPO_ROOT}/data/deepswe_v11.parquet" ;;
-    mimo_v26) DEFAULT_DATA_PATH="${REPO_ROOT}/data/harbor_mimo-v26-rl-oss-code-terminal-harbor.parquet" ;;
+    deepswe_v11)
+        DEFAULT_DATA_PATH="/data/dataset/deepswe_v11.parquet"
+        [[ -f "${DEFAULT_DATA_PATH}" ]] || DEFAULT_DATA_PATH="${REPO_ROOT}/data/deepswe_v11.parquet"
+        ;;
+    mimo_v26)
+        DEFAULT_DATA_PATH="/data/dataset/harbor_mimo-v26-rl-oss-code-terminal-harbor.parquet"
+        [[ -f "${DEFAULT_DATA_PATH}" ]] || DEFAULT_DATA_PATH="${REPO_ROOT}/data/harbor_mimo-v26-rl-oss-code-terminal-harbor.parquet"
+        ;;
     *)
         echo "Unknown DATASET: ${DATASET}; choose deepswe_v11 or mimo_v26." >&2
         exit 2
         ;;
 esac
 
-# Use the installed verl, or an explicitly selected DeepSeek-V4 checkout.
-export PYTHONPATH="${REPO_ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
-if [[ -n "${VERL_ROOT:-}" ]]; then
-    if [[ ! -f "${VERL_ROOT}/verl/__init__.py" ]]; then
-        echo "VERL_ROOT must point to a verl checkout: ${VERL_ROOT}" >&2
-        exit 2
-    fi
-    VERL_ROOT="$(cd "${VERL_ROOT}" && pwd)"
-    export PYTHONPATH="${VERL_ROOT}:${PYTHONPATH}"
-fi
 # Keep Ray workers in the prepared environment instead of replaying uv's lockfile.
 export RAY_ENABLE_UV_RUN_RUNTIME_ENV=0
 export RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO=0
 
 for command in python harbor ray; do
     if ! command -v "${command}" >/dev/null 2>&1; then
-        echo "Missing ${command}; follow examples/dsv4_rl/README.md to prepare the environment." >&2
+        echo "Missing ${command}; run 'bash examples/dsv4_rl/setup_env.sh' to prepare the environment." >&2
         exit 2
     fi
 done
@@ -62,7 +58,7 @@ fi
 python - <<'PY'
 from importlib.metadata import PackageNotFoundError, version
 
-expected = {"TransferQueue": "0.1.11", "transformers": "5.16.0", "tokenizers": "0.23.1"}
+expected = {"transformers": "5.16.0", "tokenizers": "0.23.1"}
 for package, required in expected.items():
     try:
         actual = version(package)
@@ -71,8 +67,18 @@ for package, required in expected.items():
     if actual != required:
         raise SystemExit(
             f"Expected {package}=={required}, found {actual}. "
-            "Follow examples/dsv4_rl/README.md to prepare this Python environment."
+            "Run `bash examples/dsv4_rl/setup_env.sh` to prepare this Python environment."
         )
+
+try:
+    tq_actual = version("TransferQueue")
+except PackageNotFoundError:
+    tq_actual = "not installed"
+if tq_actual not in {"0.1.11", "0.1.12"}:
+    raise SystemExit(
+        f"Expected TransferQueue in (0.1.11, 0.1.12), found {tq_actual}. "
+        "Run `bash examples/dsv4_rl/setup_env.sh` to prepare this Python environment."
+    )
 PY
 
 mkdir -p "${OUTPUT_DIR}/${RUN_ID}/logs"

@@ -1,19 +1,29 @@
 #!/usr/bin/env bash
-# This script is a demo for GRPO training of DeepSeek-V4-Flash using VeOmniEngine.
+# GRPO training launcher for DeepSeek-V4-Flash-0731 with VeOmni + vLLM + Harbor (E2B).
 #
-# Environment:
-#   - transformers==5.9.0
-#   - vllm==0.24.0
-#   - veomni==0.1.12
+# Verified container & stack (prepare on every node via `bash examples/dsv4_rl/setup_env.sh`):
+#   - Image: verlai/verl:uv.cu130 (PyTorch 2.11.0+cu130, vLLM 0.24.0)
+#   - verl: https://github.com/verl-project/verl.git @ d577845e4e5c55bf8cebb57928e01552b271440c
+#   - VeOmni: https://github.com/ByteDance-Seed/VeOmni.git @ 19e3d3dd45c2a494152332541bc099b6ad86affc
+#   - transformers==5.16.0, tokenizers==0.23.1, tilelang==0.1.9, tile-kernels==1.0.0, TransferQueue==0.1.12
 
-set -xeuo pipefail
+set -euo pipefail
+
+# Keep Ray workers in the prepared environment instead of replaying uv's lockfile.
+export RAY_ENABLE_UV_RUN_RUNTIME_ENV=0
+export RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO=0
 
 # ---- user-adjustable ----
-trainer_nnodes=${NNODES:-16}
+trainer_nnodes=${NNODES:-8}
 n_gpus_per_node=${N_GPUS_PER_NODE:-8}
 
-project_name='Uni-Agent-DeepSeek-V4'
-exp_name='deepseek_v4_flash_exp'
+project_name=${PROJECT_NAME:-'Uni-Agent-DeepSeek-V4'}
+exp_name=${EXP_NAME:-'deepseek_v4_flash_exp'}
+logger=${LOGGER:-'[console,wandb]'}
+save_freq=${SAVE_FREQ:-10}
+test_freq=${TEST_FREQ:--1}
+total_epochs=${TOTAL_EPOCHS:-10}
+total_training_steps=${TOTAL_STEPS:-500}
 
 # ===================================== Algorithm =====================================
 adv_estimator=grpo
@@ -54,8 +64,12 @@ rollout_rs=null
 rollout_rs_threshold=null
 
 # ===================================== Data/Model =====================================
+: "${E2B_API_KEY:?Set E2B_API_KEY on every Ray node before starting Ray}"
+: "${E2B_API_URL:?Set E2B_API_URL on every Ray node before starting Ray}"
+: "${E2B_SANDBOX_URL:?Set E2B_SANDBOX_URL on every Ray node before starting Ray}"
 : "${MODEL_PATH:?Set MODEL_PATH to the DeepSeek-V4-Flash-0731 model directory}"
 : "${TRAIN_FILE:?Set TRAIN_FILE to the Parquet produced by prepare_data.py with --harness}"
+val_file="${VAL_FILE:-$TRAIN_FILE}"
 experiment_dir="${OUTPUT_DIR:-$PWD/outputs}/$project_name/$exp_name"
 
 # Uni-Agent rollout config
@@ -78,23 +92,26 @@ enable_thinking=${ENABLE_THINKING:-True}
 reasoning_effort=${REASONING_EFFORT:-low}
 drop_thinking=${DROP_THINKING:-False}
 
-# Training config
-usp_size=${usp_size:-8}
+# Training config (tuned for 8x8 NVIDIA B200 180GB)
+usp_size=${usp_size:-4}
 expert_size=${expert_size:-8}
+enable_async_activation_offload=${ENABLE_ASYNC_ACT_OFFLOAD:-True}
 use_remove_padding=True
 use_dynamic_bsz=True
 max_prompt_length=$((1024 * 16))
 max_response_length=$((1024 * 144))
-actor_max_token_len_per_gpu=$((1024 * 24))
+actor_max_token_len_per_gpu=${ACTOR_MAX_TOKEN_LEN_PER_GPU:-$((1024 * 48))}
 
-# Inference config
+# Inference config (TP=4, EP=4 -> 2 replicas per 8-GPU B200 node, 16 replicas across 8 nodes)
 rollout_name=vllm
-infer_tp=8
-infer_dp=1
-infer_ep=8
+infer_tp=${INFER_TP:-4}
+infer_dp=${INFER_DP:-1}
+infer_ep=${INFER_EP:-4}
 infer_dcp=1
-gpu_memory_utilization=0.6
+gpu_memory_utilization=${GPU_MEMORY_UTILIZATION:-0.7}
 # ---- end user-adjustable ----
+
+mkdir -p "${AGENT_LOG_DIR}" "${experiment_dir}/ckpts"
 
 # ---- no user adjustment needed below ----
 # VeOmni config
@@ -103,7 +120,7 @@ ENGINE_CONFIG=(
     actor_rollout_ref.actor.veomni.enable_fsdp_offload=True
     # actor_rollout_ref.actor.veomni.param_offload=True
     # actor_rollout_ref.actor.veomni.optimizer_offload=True
-    actor_rollout_ref.actor.veomni.enable_async_activation_offload=True
+    actor_rollout_ref.actor.veomni.enable_async_activation_offload=$enable_async_activation_offload
     actor_rollout_ref.actor.veomni.enable_full_shard=True
     actor_rollout_ref.actor.veomni.ulysses_parallel_size=$usp_size
     actor_rollout_ref.actor.veomni.expert_parallel_size=$expert_size
@@ -197,7 +214,7 @@ DATA=(
     algorithm.rollout_correction.rollout_rs_threshold=${rollout_rs_threshold}
     algorithm.rollout_correction.loss_type=${loss_type}
     "data.train_files=$TRAIN_FILE"
-    "data.val_files=${VAL_FILE:-$TRAIN_FILE}"
+    "data.val_files=$val_file"
     data.prompt_key=prompt
     data.return_raw_chat=True
     data.train_batch_size=$train_batch_size
@@ -216,22 +233,23 @@ TRAINER=(
     trainer.v1.trainer_mode=colocate_async
     trainer.v1.colocate_async.num_warmup_batches=1
     trainer.critic_warmup=$critic_warmup
-    'trainer.logger=[console,wandb]'
-    trainer.project_name=$project_name
-    trainer.experiment_name=$exp_name
+    "trainer.logger=${logger}"
+    "trainer.project_name=$project_name"
+    "trainer.experiment_name=$exp_name"
     trainer.n_gpus_per_node=${n_gpus_per_node}
     trainer.nnodes=$trainer_nnodes
     trainer.val_before_train=False
     trainer.log_val_generations=100
-    trainer.save_freq=10
-    trainer.test_freq=-1
+    trainer.save_freq=$save_freq
+    trainer.test_freq=$test_freq
     "trainer.default_local_dir=$experiment_dir/ckpts"
-    trainer.total_epochs=10
-    trainer.total_training_steps=500
+    trainer.total_epochs=$total_epochs
+    trainer.total_training_steps=$total_training_steps
 )
 
 ########################### launch ###########################
-python -m verl.trainer.main_ppo \
+set -x
+exec python -m verl.trainer.main_ppo \
     "${DATA[@]}" \
     "${TRAINER[@]}" \
     "${ENGINE_CONFIG[@]}" \
