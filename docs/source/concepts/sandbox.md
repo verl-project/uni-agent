@@ -87,6 +87,29 @@ The shared lifecycle uses:
 
 Remote providers should implement `is_alive()` as a non-throwing health probe.
 
+## Volcengine AgentKit AIO Sandbox
+
+Install the optional SDK with `pip install 'uni-agent[agentkit]'`. Create an
+AIO Sandbox template in AgentKit and use its tool ID. Set
+`VOLCENGINE_ACCESS_KEY` and `VOLCENGINE_SECRET_KEY` in the worker environment.
+Select the region with `AGENTKIT_REGION` (defaults to `cn-beijing`).
+
+```yaml
+sandbox:
+  provider: agentkit
+  runtime_timeout: 3600
+  sandbox_kwargs:
+    tool_id: t-xxxxxxxx
+```
+
+You can set `AGENTKIT_TOOL_ID` instead of `sandbox_kwargs.tool_id`, or use
+`sandbox_kwargs.region` to override the environment's region. Each sandbox
+context creates and deletes its own session. The template determines the
+runtime image. Omit `image`, or set `sandbox_kwargs.expected_image` to
+explicitly declare which image the template uses when a task supplies `image`.
+Runtime image mounts and executable path overrides are not supported.
+The template must provide `bash`, `mktemp`, and `base64` for command execution.
+
 ## Data Plane
 
 `SandboxBackend` exposes:
