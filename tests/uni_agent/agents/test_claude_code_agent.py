@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import shutil
+import subprocess
 
 import pytest
 
@@ -191,6 +194,48 @@ def test_run_forwards_workdir(system_contents, expected_system_prompt):
     assert sandbox.exec_calls[0]["env"]["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
     assert sandbox.exec_calls[0]["env"]["CLAUDE_CODE_SKIP_PROMPT_HISTORY"] == "1"
     assert sandbox.exec_calls[0]["env"]["CLAUDE_CODE_DISABLE_TERMINAL_TITLE"] == "1"
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_run_applies_conda_environment_only_to_claude(tmp_path):
+    shell = shutil.which("sh")
+    if shell is None:
+        pytest.skip("requires a POSIX shell")
+
+    prefix = "/opt/conda root/envs/task's env"
+    prompt = "inspect $(exit 99) and 'quoted' text"
+    config = ClaudeCodeConfig(
+        model=ModelConfig(base_url="http://gateway:8000/v1", model_name="policy"),
+        conda_env_path=prefix,
+    )
+    sandbox = _FakeSandbox(probe_results=[0])
+    asyncio.run(ClaudeCodeAgent(config).run(sandbox=sandbox, messages=[{"role": "user", "content": prompt}]))
+    launch = sandbox.exec_calls[0]
+
+    # The stub CLI is only reachable through the sandbox's inherited PATH.
+    image_bin = tmp_path / "image-bin"
+    image_bin.mkdir()
+    cli = image_bin / "claude"
+    cli.write_bytes(b"""#!/bin/sh
+printf '%s\\n' "$CONDA_PREFIX" "$CONDA_DEFAULT_ENV" "$PATH" "$1" "$2"
+""")
+    cli.chmod(0o755)
+    executable, *args = launch["argv"]
+    assert executable == "sh"
+    result = subprocess.run(
+        [shell, *args],
+        cwd=tmp_path,
+        env={**os.environ, **launch["env"], "PATH": "./image-bin"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    reported_prefix, name, path, flag, received_prompt = result.stdout.splitlines()
+    assert (reported_prefix, name) == (prefix, "task's env")
+    assert path.split(":")[:2] == [f"{prefix}/bin", "/opt/conda root/bin"]
+    assert "./image-bin" in path.split(":")[2:]
+    assert (flag, received_prompt) == ("-p", prompt)
 
 
 @pytest.mark.cpu

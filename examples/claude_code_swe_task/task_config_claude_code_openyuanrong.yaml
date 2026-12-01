@@ -15,15 +15,9 @@
       claude: /opt/claude-code/bin/claude
     sandbox_kwargs:
       proxy_port: 38197
-      env:
-        CONDA_PREFIX: /opt/miniconda3/envs/testbed
-        CONDA_DEFAULT_ENV: testbed
-      # Prefer the task image's testbed Python and base conda.
-      add_to_path:
-        - /opt/miniconda3/envs/testbed/bin
-        - /opt/miniconda3/bin
   agent:
     name: claude_code
+    conda_env_path: /opt/miniconda3/envs/testbed
     max_turns: 200
     run_timeout: 4800
     extra_env:
@@ -53,15 +47,9 @@
       claude: /opt/claude-code/bin/claude
     sandbox_kwargs:
       proxy_port: 38197
-      env:
-        CONDA_PREFIX: /opt/miniconda3/envs/testbed
-        CONDA_DEFAULT_ENV: testbed
-      # Prefer the task image's testbed Python and base conda.
-      add_to_path:
-        - /opt/miniconda3/envs/testbed/bin
-        - /opt/miniconda3/bin
   agent:
     name: claude_code
+    conda_env_path: /opt/miniconda3/envs/testbed
     max_turns: 200
     run_timeout: 4800
     extra_env:

@@ -49,16 +49,19 @@ step, 8 responses per prompt, TP2/PP2/CP8 for training, and TP2 rollout replicas
 These defaults remain overridable through the environment variables defined at
 the top of `run_train.sh`.
 
-## Python environment for SWE tasks
+## Task Python environment
 
-Both task entries in [the OpenYuanrong configuration](task_config_claude_code_openyuanrong.yaml)
-prepend `/opt/miniconda3/envs/testbed/bin` and `/opt/miniconda3/bin` to the
-image's PATH. With the standard SWE image layout, `python -m pytest` uses the
-`testbed` interpreter and its installed packages. The second directory exposes
-the base `conda` executable.
+Both SWE tasks select the existing environment used by the task image:
 
-OpenYuanrong sets `CONDA_PREFIX` and `CONDA_DEFAULT_ENV` when creating the
-sandbox, so Claude Code and other sandbox commands inherit the same defaults.
-Selecting the interpreter through PATH skips Conda activation hooks. Both reward scripts explicitly activate `testbed` before running tests.
-If you use a different image layout, update the paths and environment variables
-together.
+```yaml
+agent:
+  name: claude_code
+  conda_env_path: /opt/miniconda3/envs/testbed
+```
+
+As in the mini-SWE recipe, Claude and its child processes get
+`CONDA_PREFIX` and `CONDA_DEFAULT_ENV` from this path. Their PATH starts
+with the environment's `bin` directory, then the base Conda `bin` directory,
+followed by the inherited PATH. With the example above, `python -m pytest`
+runs with the testbed interpreter. This selects tools without running Conda
+activation hooks. Omit the setting to inherit the usual process environment.
