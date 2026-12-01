@@ -1,4 +1,2 @@
 # Review the generators and human-authored cards; these views are regenerated.
 references/atlas/** linguist-generated=true
-references/evidence/*.json linguist-generated=true
-references/history/pr-index.json linguist-generated=true

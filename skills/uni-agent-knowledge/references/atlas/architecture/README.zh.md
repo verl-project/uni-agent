@@ -1,6 +1,6 @@
 # architecture: PR 历史
 
-生成入口： `render_history.py`. [English](README.en.md) · [中文](README.zh.md) · [人工审查原文](../../history/architecture.md) · [完整变更文件记录](../../evidence/architecture.json)
+生成入口： `render_history.py`. [English](README.en.md) · [中文](README.zh.md) · [人工审查原文](../../history/architecture.md)
 
 第一父提交历史截至 [`be7acb00`](https://github.com/verl-project/uni-agent/tree/be7acb0039dc4302ceb19c1c04cf3c085641d76a). 选择了 7 个路径；31 次主线变更带 PR 编号；本专题有 2 张主卡。
 
@@ -8,17 +8,15 @@
 
 只显示最近五个尚未写入卡片的匹配项。改过同一文件能证明有交集，不能证明设计理由。
 
-- 2026-12-01 [#362](https://github.com/verl-project/uni-agent/pull/362) [framework, gateway] feat: support sampler top-k heads for score centering (#362) · [diff](https://github.com/verl-project/uni-agent/commit/81e6237ef274a2ef3aef2e10970a0791f20d0793) · `uni_agent/framework/framework.py`
+- 2026-12-01 [#362](https://github.com/verl-project/uni-agent/pull/362) [framework, gateway] feat: support sampler top-k heads for score centering (#362) · [diff](https://github.com/verl-project/uni-agent/commit/81e6237ef274a2ef3aef2e10970a0791f20d0793)
 
-- 2026-11-20 [#310](https://github.com/verl-project/uni-agent/pull/310) [framework, gateway, examples] feat: support custom trajectory selection (#310) · [diff](https://github.com/verl-project/uni-agent/commit/aa33dab753beb2294dad727207dee59b19bf7eb2) · `uni_agent/framework/framework.py`, `uni_agent/framework/trajectory_selection.py`
+- 2026-11-20 [#310](https://github.com/verl-project/uni-agent/pull/310) [framework, gateway, examples] feat: support custom trajectory selection (#310) · [diff](https://github.com/verl-project/uni-agent/commit/aa33dab753beb2294dad727207dee59b19bf7eb2)
 
-- 2026-11-19 [#264](https://github.com/verl-project/uni-agent/pull/264) [framework] feat: publish per-session status markers to TransferQueue (#264) · [diff](https://github.com/verl-project/uni-agent/commit/521efceb651d35a4ca67f4720020f474d4878a8f) · `uni_agent/framework/framework.py`
+- 2026-11-19 [#264](https://github.com/verl-project/uni-agent/pull/264) [framework] feat: publish per-session status markers to TransferQueue (#264) · [diff](https://github.com/verl-project/uni-agent/commit/521efceb651d35a4ca67f4720020f474d4878a8f)
 
-- 2026-11-04 [#283](https://github.com/verl-project/uni-agent/pull/283) [framework, gateway, training, examples] feat: add multi-agent multi-policy training recipe (#283) · [diff](https://github.com/verl-project/uni-agent/commit/02760c3d222366d513845401833caed06be79b47) · `uni_agent/framework/base.py`, `uni_agent/framework/framework.py`, `uni_agent/framework/task_runner.py`
+- 2026-11-04 [#283](https://github.com/verl-project/uni-agent/pull/283) [framework, gateway, training, examples] feat: add multi-agent multi-policy training recipe (#283) · [diff](https://github.com/verl-project/uni-agent/commit/02760c3d222366d513845401833caed06be79b47)
 
-- 2026-10-01 [#237](https://github.com/verl-project/uni-agent/pull/237) [framework, tasks] feat: retain runner scoring diagnostics in trajectories (#237) · [diff](https://github.com/verl-project/uni-agent/commit/00b20d72d35816a3d66e6137c424a5b60e92d062) · `uni_agent/framework/framework.py`
-
-对应路径的增删统计与变更摘录（未经人工提炼）: [JSON](../../evidence/backfill-diffs.json).
+- 2026-10-01 [#237](https://github.com/verl-project/uni-agent/pull/237) [framework, tasks] feat: retain runner scoring diagnostics in trajectories (#237) · [diff](https://github.com/verl-project/uni-agent/commit/00b20d72d35816a3d66e6137c424a5b60e92d062)
 
 ## 实现与测试文件覆盖
 
@@ -36,39 +34,39 @@
 
 按主线从新到旧。旁引表示被人工卡引用；其余路径匹配仅供发现。
 
-| 提交日期 | PR 和主题 | 覆盖 |
-| --- | --- | --- |
-| 2026-12-01 | [#362](https://github.com/verl-project/uni-agent/pull/362) [framework, gateway] feat: support sampler top-k heads for score centering (#362) | 仅路径命中 |
-| 2026-11-20 | [#310](https://github.com/verl-project/uni-agent/pull/310) [framework, gateway, examples] feat: support custom trajectory selection (#310) | 仅路径命中 |
-| 2026-11-19 | [#264](https://github.com/verl-project/uni-agent/pull/264) [framework] feat: publish per-session status markers to TransferQueue (#264) | 仅路径命中 |
-| 2026-11-04 | [#283](https://github.com/verl-project/uni-agent/pull/283) [framework, gateway, training, examples] feat: add multi-agent multi-policy training recipe (#283) | 仅路径命中 |
-| 2026-11-02 | [#280](https://github.com/verl-project/uni-agent/pull/280) [sandbox, framework] feat: support OpenJiuwen agent-dx sandbox (#280) | 被旁引：[architecture #128](../architecture/README.zh.md#pr-128) |
-| 2026-10-31 | [#273](https://github.com/verl-project/uni-agent/pull/273) [gateway] feat: add shared-prefix tree trajectory manager (#273) | 被旁引：[gateway #64](../gateway/README.zh.md#pr-64) |
-| 2026-10-01 | [#237](https://github.com/verl-project/uni-agent/pull/237) [framework, tasks] feat: retain runner scoring diagnostics in trajectories (#237) | 仅路径命中 |
-| 2026-09-28 | [#221](https://github.com/verl-project/uni-agent/pull/221) [gateway, framework, docs] feat: expose trajectory observability (#221) | 仅路径命中 |
-| 2026-09-17 | [#193](https://github.com/verl-project/uni-agent/pull/193) [agents, framework, gateway, docs, examples] refactor: align white-box sampling configuration (#193) | 仅路径命中 |
-| 2026-09-14 | [#190](https://github.com/verl-project/uni-agent/pull/190) [framework] fix: mark prompt groups running before rollout (#190) | 仅路径命中 |
-| 2026-09-11 | [#144](https://github.com/verl-project/uni-agent/pull/144) [BREAKING][framework, docs] feat: pass task results to trajectory postprocessors (#144) | 仅路径命中 |
-| 2026-09-11 | [#164](https://github.com/verl-project/uni-agent/pull/164) [gateway] feat: integrate Continuous Token encoding (#164) | 仅路径命中 |
-| 2026-09-11 | [#141](https://github.com/verl-project/uni-agent/pull/141) [framework, gateway] feat: add agent-aware router (#141) | 主卡：[testing #141](../testing/README.zh.md#pr-141) |
-| 2026-09-04 | [#109](https://github.com/verl-project/uni-agent/pull/109) [BREAKING][framework, gateway, tasks] refactor: replace mixed reward info with typed runner results (#109) | 仅路径命中 |
-| 2026-09-01 | [#159](https://github.com/verl-project/uni-agent/pull/159) [ci] refactor: add cpu and level label (#159) | 仅路径命中 |
-| 2026-08-26 | [#153](https://github.com/verl-project/uni-agent/pull/153) [framework] chore: clarify Gateway framework and runner names (#153) | 仅路径命中 |
-| 2026-08-25 | [#145](https://github.com/verl-project/uni-agent/pull/145) [framework] fix: clean up cancelled runner sessions (#145) | 仅路径命中 |
-| 2026-08-25 | [#143](https://github.com/verl-project/uni-agent/pull/143) [framework] feat: add trajectory postprocessor hook (#143) | 仅路径命中 |
-| 2026-08-25 | [#124](https://github.com/verl-project/uni-agent/pull/124) [tools, agents] feat: Instrument Uni-Agent with RL-Insight Agent Loop Observability (#124) | 仅路径命中 |
-| 2026-08-23 | [#128](https://github.com/verl-project/uni-agent/pull/128) [examples] feat: blackbox mini-swe-agent training recipe (#128) | 主卡：[architecture #128](../architecture/README.zh.md#pr-128); 被旁引：[sandbox #235](../sandbox/README.zh.md#pr-235) |
-| 2026-08-22 | [#134](https://github.com/verl-project/uni-agent/pull/134) [BREAKING][framework, tasks, examples, docs] feat: render task prompts from recipes (#134) | 仅路径命中 |
-| 2026-07-30 | [#103](https://github.com/verl-project/uni-agent/pull/103) [gateway, framework] fix: propagate gateway-reported weight versions to trajectories (#103) | 仅路径命中 |
-| 2026-07-28 | [#96](https://github.com/verl-project/uni-agent/pull/96) [agents, framework, tasks] feat: add trainability-aware trajectory masking (#96) | 仅路径命中 |
-| 2026-07-24 | [#90](https://github.com/verl-project/uni-agent/pull/90) [examples, docs] feat: add end-to-end Agent RL training recipes (#90) | 仅路径命中 |
-| 2026-07-24 | [#92](https://github.com/verl-project/uni-agent/pull/92) [core] fix: stop fabricating rollout log probabilities (#92) | 仅路径命中 |
-| 2026-07-21 | [#85](https://github.com/verl-project/uni-agent/pull/85) [BREAKING][core] refactor: centralize distributed session logging (#85) | 仅路径命中 |
-| 2026-07-20 | [#83](https://github.com/verl-project/uni-agent/pull/83) [BREAKING][core] refactor: unify agent runtime and training interfaces (#83) | 仅路径命中 |
-| 2026-07-20 | [#81](https://github.com/verl-project/uni-agent/pull/81) [core] fix: wrap TQ write in try-except to prevent training hang on write failure (#81) | 仅路径命中 |
-| 2026-07-17 | [#66](https://github.com/verl-project/uni-agent/pull/66) [train] feat: Multiple Linear Chains for Gateway Sessions (#66) | 仅路径命中 |
-| 2026-07-16 | [#78](https://github.com/verl-project/uni-agent/pull/78) [examples] feat: add Claude Code blackbox training recipe (#78) | 仅路径命中 |
-| 2026-06-18 | [#58](https://github.com/verl-project/uni-agent/pull/58) [train] feat: Add AgentFramework base class and OpenAI example implementation (#58) | 被旁引：[architecture #25](../architecture/README.zh.md#pr-25) |
+| 提交日期 | PR 和主题 | 覆盖 | 本专题变更路径 |
+| --- | --- | --- | --- |
+| 2026-12-01 | [#362](https://github.com/verl-project/uni-agent/pull/362) [framework, gateway] feat: support sampler top-k heads for score centering (#362) | 仅路径命中 | `uni_agent/framework/framework.py` |
+| 2026-11-20 | [#310](https://github.com/verl-project/uni-agent/pull/310) [framework, gateway, examples] feat: support custom trajectory selection (#310) | 仅路径命中 | `uni_agent/framework/framework.py`, `uni_agent/framework/trajectory_selection.py` |
+| 2026-11-19 | [#264](https://github.com/verl-project/uni-agent/pull/264) [framework] feat: publish per-session status markers to TransferQueue (#264) | 仅路径命中 | `uni_agent/framework/framework.py` |
+| 2026-11-04 | [#283](https://github.com/verl-project/uni-agent/pull/283) [framework, gateway, training, examples] feat: add multi-agent multi-policy training recipe (#283) | 仅路径命中 | `uni_agent/framework/base.py`, `uni_agent/framework/framework.py`, `uni_agent/framework/task_runner.py` |
+| 2026-11-02 | [#280](https://github.com/verl-project/uni-agent/pull/280) [sandbox, framework] feat: support OpenJiuwen agent-dx sandbox (#280) | 被旁引：[architecture #128](../architecture/README.zh.md#pr-128) | `tests/uni_agent/framework/test_task_runner.py`, `uni_agent/framework/task_runner.py` |
+| 2026-10-31 | [#273](https://github.com/verl-project/uni-agent/pull/273) [gateway] feat: add shared-prefix tree trajectory manager (#273) | 被旁引：[gateway #64](../gateway/README.zh.md#pr-64) | `uni_agent/framework/framework.py` |
+| 2026-10-01 | [#237](https://github.com/verl-project/uni-agent/pull/237) [framework, tasks] feat: retain runner scoring diagnostics in trajectories (#237) | 仅路径命中 | `uni_agent/framework/framework.py` |
+| 2026-09-28 | [#221](https://github.com/verl-project/uni-agent/pull/221) [gateway, framework, docs] feat: expose trajectory observability (#221) | 仅路径命中 | `uni_agent/framework/framework.py` |
+| 2026-09-17 | [#193](https://github.com/verl-project/uni-agent/pull/193) [agents, framework, gateway, docs, examples] refactor: align white-box sampling configuration (#193) | 仅路径命中 | `uni_agent/framework/framework.py` |
+| 2026-09-14 | [#190](https://github.com/verl-project/uni-agent/pull/190) [framework] fix: mark prompt groups running before rollout (#190) | 仅路径命中 | `uni_agent/framework/framework.py` |
+| 2026-09-11 | [#144](https://github.com/verl-project/uni-agent/pull/144) [BREAKING][framework, docs] feat: pass task results to trajectory postprocessors (#144) | 仅路径命中 | `uni_agent/framework/framework.py` |
+| 2026-09-11 | [#164](https://github.com/verl-project/uni-agent/pull/164) [gateway] feat: integrate Continuous Token encoding (#164) | 仅路径命中 | `uni_agent/framework/framework.py` |
+| 2026-09-11 | [#141](https://github.com/verl-project/uni-agent/pull/141) [framework, gateway] feat: add agent-aware router (#141) | 主卡：[testing #141](../testing/README.zh.md#pr-141) | `uni_agent/framework/framework.py`, `uni_agent/framework/task_runner.py` |
+| 2026-09-04 | [#109](https://github.com/verl-project/uni-agent/pull/109) [BREAKING][framework, gateway, tasks] refactor: replace mixed reward info with typed runner results (#109) | 仅路径命中 | `tests/uni_agent/framework/test_task_runner.py`, `uni_agent/framework/base.py`, `uni_agent/framework/framework.py`, `uni_agent/framework/task_runner.py`, `uni_agent/tasks/base.py` |
+| 2026-09-01 | [#159](https://github.com/verl-project/uni-agent/pull/159) [ci] refactor: add cpu and level label (#159) | 仅路径命中 | `tests/uni_agent/framework/test_task_runner.py` |
+| 2026-08-26 | [#153](https://github.com/verl-project/uni-agent/pull/153) [framework] chore: clarify Gateway framework and runner names (#153) | 仅路径命中 | `uni_agent/framework/framework.py` |
+| 2026-08-25 | [#145](https://github.com/verl-project/uni-agent/pull/145) [framework] fix: clean up cancelled runner sessions (#145) | 仅路径命中 | `uni_agent/framework/framework.py` |
+| 2026-08-25 | [#143](https://github.com/verl-project/uni-agent/pull/143) [framework] feat: add trajectory postprocessor hook (#143) | 仅路径命中 | `uni_agent/framework/framework.py` |
+| 2026-08-25 | [#124](https://github.com/verl-project/uni-agent/pull/124) [tools, agents] feat: Instrument Uni-Agent with RL-Insight Agent Loop Observability (#124) | 仅路径命中 | `uni_agent/framework/framework.py`, `uni_agent/framework/task_runner.py` |
+| 2026-08-23 | [#128](https://github.com/verl-project/uni-agent/pull/128) [examples] feat: blackbox mini-swe-agent training recipe (#128) | 主卡：[architecture #128](../architecture/README.zh.md#pr-128); 被旁引：[sandbox #235](../sandbox/README.zh.md#pr-235) | `tests/uni_agent/framework/test_task_runner.py`, `uni_agent/framework/framework.py`, `uni_agent/framework/task_runner.py` |
+| 2026-08-22 | [#134](https://github.com/verl-project/uni-agent/pull/134) [BREAKING][framework, tasks, examples, docs] feat: render task prompts from recipes (#134) | 仅路径命中 | `tests/uni_agent/framework/test_task_runner.py`, `uni_agent/framework/framework.py`, `uni_agent/framework/task_runner.py`, `uni_agent/tasks/base.py`, `uni_agent/tasks/config.py` |
+| 2026-07-30 | [#103](https://github.com/verl-project/uni-agent/pull/103) [gateway, framework] fix: propagate gateway-reported weight versions to trajectories (#103) | 仅路径命中 | `uni_agent/framework/framework.py` |
+| 2026-07-28 | [#96](https://github.com/verl-project/uni-agent/pull/96) [agents, framework, tasks] feat: add trainability-aware trajectory masking (#96) | 仅路径命中 | `tests/uni_agent/framework/test_task_runner.py`, `uni_agent/framework/framework.py`, `uni_agent/framework/task_runner.py`, `uni_agent/tasks/base.py` |
+| 2026-07-24 | [#90](https://github.com/verl-project/uni-agent/pull/90) [examples, docs] feat: add end-to-end Agent RL training recipes (#90) | 仅路径命中 | `uni_agent/framework/framework.py` |
+| 2026-07-24 | [#92](https://github.com/verl-project/uni-agent/pull/92) [core] fix: stop fabricating rollout log probabilities (#92) | 仅路径命中 | `uni_agent/framework/framework.py` |
+| 2026-07-21 | [#85](https://github.com/verl-project/uni-agent/pull/85) [BREAKING][core] refactor: centralize distributed session logging (#85) | 仅路径命中 | `uni_agent/framework/framework.py`, `uni_agent/tasks/base.py` |
+| 2026-07-20 | [#83](https://github.com/verl-project/uni-agent/pull/83) [BREAKING][core] refactor: unify agent runtime and training interfaces (#83) | 仅路径命中 | `uni_agent/framework/framework.py`, `uni_agent/framework/task_runner.py`, `uni_agent/tasks/base.py`, `uni_agent/tasks/config.py` |
+| 2026-07-20 | [#81](https://github.com/verl-project/uni-agent/pull/81) [core] fix: wrap TQ write in try-except to prevent training hang on write failure (#81) | 仅路径命中 | `uni_agent/framework/framework.py` |
+| 2026-07-17 | [#66](https://github.com/verl-project/uni-agent/pull/66) [train] feat: Multiple Linear Chains for Gateway Sessions (#66) | 仅路径命中 | `uni_agent/framework/framework.py` |
+| 2026-07-16 | [#78](https://github.com/verl-project/uni-agent/pull/78) [examples] feat: add Claude Code blackbox training recipe (#78) | 仅路径命中 | `uni_agent/framework/framework.py` |
+| 2026-06-18 | [#58](https://github.com/verl-project/uni-agent/pull/58) [train] feat: Add AgentFramework base class and OpenAI example implementation (#58) | 被旁引：[architecture #25](../architecture/README.zh.md#pr-25) | `uni_agent/framework/base.py`, `uni_agent/framework/framework.py` |
 
 ## 决策卡与变更摘录
 
@@ -151,7 +149,7 @@
 
 ## 尚未合入的候选
 
-仅按标题匹配，不代表已合入。快照： 2026-12-01 · [JSON](../../evidence/open-pr-watch.json).
+仅按标题匹配，不代表已合入。快照： 2026-12-01.
 
 - [#365](https://github.com/verl-project/uni-agent/pull/365) [framework] feat: support multiple AgentFrameworkWorker actors via num_workers
 

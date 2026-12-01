@@ -1,4 +1,4 @@
-"""Offline knowledge search. Repeated filters use AND semantics."""
+"""Search the checked-in Markdown. No repository, cache or network required."""
 
 import argparse
 import json
@@ -6,269 +6,136 @@ import re
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parents[1]
-CARD_HEADING = r"^##[ \t]+(?:PR[ \t]+)?#(\d+)\b"
-# Navigation aliases, not an inferred dependency graph or semantic classification.
-MODULE_ALIASES = {
-    "agents": {"agents", "agent-integration"},
-    "router": {"router", "routing"},
-    "training": {"training", "architecture", "gateway", "gateway-trajectory"},
-    "sandbox": {"sandbox", "sandbox-lifecycle"},
-    "gateway": {"gateway", "gateway-trajectory"},
+WEB = "https://github.com/verl-project/uni-agent"
+CARD = re.compile(r"^##[ \t]+(?:PR[ \t]+)?#(\d+)\b", re.M)
+PR_LINK = re.compile(r"\[#(\d+)\]\(" + re.escape(WEB) + r"/pull/\1\)")
+ALIASES = {
+    "agents": {"agent-integration"},
+    "router": {"routing"},
+    "training": {"architecture", "gateway", "gateway-trajectory"},
+    "sandbox": {"sandbox-lifecycle"},
+    "gateway": {"gateway-trajectory"},
 }
 
 
 def module_matches(requested, assigned):
-    names = {str(name).lower() for name in assigned}
-    return bool(MODULE_ALIASES.get(requested.lower(), {requested.lower()}) & names)
+    return all(({m.lower()} | ALIASES.get(m.lower(), set())) & set(assigned) for m in requested)
 
 
-WEB = "https://github.com/verl-project/uni-agent"
-
-
-def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8-sig"))
+def topic_inventory(root, modules=()):
+    return {
+        f.stem: f.relative_to(root).as_posix()
+        for f in sorted((root / "references/history").glob("*.md"))
+        if module_matches(modules, [f.stem])
+    }
 
 
 def atlas_paths(root, topic, lang):
     if not topic:
         return []
-    folder = root / "references/atlas" / topic
-    languages = ("en", "zh") if lang == "both" else (lang,)
     return [
-        path.relative_to(root).as_posix()
-        for language in languages
-        if (path := folder / f"README.{language}.md").is_file()
+        p.relative_to(root).as_posix()
+        for language in (("en", "zh") if lang == "both" else [lang])
+        if (p := root / "references/atlas" / topic / f"README.{language}.md").is_file()
     ]
 
 
 def path_matches(needle, path):
     needle = needle.replace("\\", "/").removeprefix("./").rstrip("/")
-    return path == needle or path.endswith("/" + needle) or path.startswith(needle + "/")
+    return bool(needle and (path == needle or path.endswith("/" + needle) or path.startswith(needle + "/")))
 
 
-def match_changes(entry, queries, source_path, pattern):
-    changes = []
-    for file in entry["files"]:
-        if source_path and not any(
-            path_matches(source_path, path) for path in (file["path"], file.get("previous_path", "")) if path
-        ):
-            continue
-        hunks = [
-            hunk
-            for hunk in file.get("hunks", [])
-            if not pattern
-            or pattern.search(hunk["header"])
-            or any(pattern.search(line["text"]) for line in hunk["lines"])
-        ]
-        if pattern and not hunks:
-            continue
-        changes.append({**file, "hunks": hunks})
-    searchable = [entry["subject"]]
-    for f in changes:
-        searchable.extend([f["path"], f.get("previous_path", "")])
-        for hunk in f["hunks"]:
-            searchable.append(hunk["header"])
-            searchable.extend(line["text"] for line in hunk["lines"])
-    if not changes or not all(any(q.casefold() in text.casefold() for text in searchable) for q in queries):
-        return None
-    tests = [f["path"] for f in entry["files"] if f["kind"] == "test"]
-    return {
-        "matching_files": changes[:5],
-        "total_matching_files": len(changes),
-        "test_paths": tests[:5],
-        "total_test_paths": len(tests),
-    }
+def timeline(text):
+    """Each dated PR row ends with the exact files touched in this topic."""
+    for line in text.splitlines():
+        if re.match(r"^\| \d{4}-\d\d-\d\d \|", line) and (link := PR_LINK.search(line)):
+            paths_cell = line.rstrip("| ").rsplit(" | ", 1)[-1]
+            yield int(link[1]), re.findall(r"`([^`]+)`", paths_cell), line
 
 
-def diff_sources(root, modules):
-    directory = root / "references/evidence"
-    topics = topic_inventory(root, modules)
-    for topic, ref in topics.items():
-        path = directory / f"{topic}.json"
-        if path.exists():
-            for entry in read_json(path)["entries"]:
-                yield topic, ref, path, "inspected_diff", entry
-    path = directory / "backfill-diffs.json"
-    if path.exists():
-        paths = read_json(directory / "source-history.json")["source_files"]
-        for entry in read_json(path)["entries"]:
-            for topic in entry["topics"]:
-                if topic in topics:
-                    scoped = [
-                        f
-                        for f in entry["files"]
-                        if any(topic in paths.get(p, []) for p in (f["path"], f.get("previous_path")))
-                    ]
-                    yield topic, topics[topic], path, "backfill_diff", {**entry, "files": scoped}
+def diff_samples(page):
+    """Read rendered samples, without inferring a changed symbol from a PR title or surrounding prose."""
+    for part in re.split(r"(?m)(?=^### \[#\d+\])", page)[1:]:
+        link = PR_LINK.match(part[4:])
+        if link:
+            for match in re.finditer(r"(?m)^- [\w-]+: \[`([^`]+)`\]\([^\n]+\n\n`{4}diff\n([\s\S]*?)\n`{4}", part):
+                yield int(link[1]), [match[1]], match[2]
 
 
-def code_history(root, prs, modules, queries, source_path, symbol):
-    """A symbol hit requires a sampled diff hunk; coverage is not a full call graph."""
-    directory = root / "references/evidence"
-    hits = []
-    direct = set()
+def atlas_hits(root, prs, modules, terms, source_path, symbol):
     pattern = re.compile(r"(?<!\w)" + re.escape(symbol) + r"(?!\w)") if symbol else None
-    for topic, ref, evidence, kind, entry in diff_sources(root, modules):
-        n = entry["number"]
-        if (topic, n) in direct or not all(p == n for p in prs):
+    for topic in topic_inventory(root, modules):
+        page = root / "references/atlas" / topic / "README.en.md"
+        if not page.exists():
             continue
-        match = match_changes(entry, queries, source_path, pattern)
-        if not match:
-            continue
-        direct.add((topic, n))
-        artifact = evidence.relative_to(root).as_posix()
-        hit = {
-            "kind": kind,
-            "topic": topic,
-            "path": ref if kind == "inspected_diff" else artifact,
-            "number": n,
-            "title": entry["subject"],
-            "source": entry["url"],
-            "diff_url": entry["diff_url"],
-            "status": entry["status"],
-            "comparison": entry.get("comparison"),
-            "date": entry["date"],
-            "revision": entry["revision"],
-            "card_prs": entry.get("cited_by", []),
-            "evidence_path": artifact,
-            **match,
-        }
-        if kind == "backfill_diff":
-            hit["card_coverage"] = "unreviewed"
-        hits.append(hit)
-    # A merge can establish a path touch; it never establishes a symbol hit or a design rationale.
-    discovery = directory / "source-history.json"
-    if discovery.exists() and not symbol:
-        data = read_json(discovery)
-        for entry in data["entries"]:
-            n = entry["number"]
-            if not all(p == n for p in prs):
+        s = page.read_text("utf-8-sig")
+        hits = {}
+        for n, files, text in diff_samples(s) if pattern else timeline(s):
+            if any(requested != n for requested in prs) or (pattern and not pattern.search(text)):
                 continue
-            for topic in entry["topics"]:
-                if (topic, n) in direct or not all(module_matches(m, [topic]) for m in modules):
+            if source_path:
+                files = [p for p in files if path_matches(source_path, p)]
+                if not files:
                     continue
-                paths = [
-                    p
-                    for p in entry["paths"]
-                    if topic in data["source_files"].get(p, []) and (not source_path or path_matches(source_path, p))
-                ]
-                if not paths or not all(
-                    q.casefold() in (entry["title"] + " " + " ".join(paths)).casefold() for q in queries
-                ):
-                    continue
-                hits.append(
-                    {
-                        "kind": "source_history",
-                        "topic": topic,
-                        "path": discovery.relative_to(root).as_posix(),
-                        "number": n,
-                        "title": entry["title"],
-                        "source": f"{WEB}/pull/{n}",
-                        "diff_url": f"{WEB}/commit/{entry['commit']}",
-                        "revision": entry["commit"],
-                        "status": "merged",
-                        "date": entry["date"],
-                        "matched_paths": paths,
-                        "card_coverage": entry["coverage"],
-                    }
-                )
-    hits.sort(key=lambda item: item["date"], reverse=True)
-    priority = {"inspected_diff": 0, "backfill_diff": 1, "source_history": 2}
-    hits.sort(key=lambda item: priority[item["kind"]])
-    return hits
+            if not all(q.casefold() in text.casefold() for q in terms):
+                continue
+            row = hits.setdefault(
+                n,
+                {
+                    "kind": "sampled_diff" if pattern else "path_history",
+                    "number": n,
+                    "topic": topic,
+                    "title": f"#{n}",
+                    "path": page.relative_to(root).as_posix(),
+                    "source": f"{WEB}/pull/{n}",
+                    "matched_paths": [],
+                    "snippet": text[:500],
+                },
+            )
+            row["matched_paths"].extend(p for p in files if p not in row["matched_paths"])
+        yield from hits.values()
 
 
 def search(root, prs=(), modules=(), queries=(), limit=10, *, source_path=None, symbol=None):
-    if source_path or symbol:
-        return result_page(code_history(root, prs, modules, queries, source_path, symbol), limit)
-    candidates = []
-    pr_patterns = [re.compile(rf"(?:/pull/|#){n}(?!\d)") for n in prs]
-    index = root / "references/history/pr-index.json"
-    if index.exists():
-        for row in json.loads(index.read_text(encoding="utf-8-sig"))["pull_requests"]:
-            candidates.append(
-                {
-                    "kind": "pr_metadata",
-                    "path": index.relative_to(root).as_posix(),
-                    "number": row["number"],
-                    "modules": row.get("modules", []),
-                    "title": row["title"],
-                    "source": row["url"],
-                    "module_assignment": row.get("module_assignment"),
-                    "text": json.dumps(row, ensure_ascii=False),
-                }
-            )
-    for path in sorted((root / "references").rglob("*.md")):
-        if "atlas" in path.relative_to(root / "references").parts[:-1]:
-            continue  # generated reading views do not duplicate the underlying decisions in search
-        text = path.read_text(encoding="utf-8-sig")
-        parts = [(text, None)]
-        if (prs or queries) and path.parent == index.parent:
-            headings = list(re.finditer(CARD_HEADING, text, re.MULTILINE))
-            if headings:
-                starts = [m.start() for m in headings]
-                parts = [(text[: starts[0]], None)] if starts[0] else []
-                parts.extend(
-                    (text[m.start() : end], int(m[1]))
-                    for m, end in zip(headings, [*starts[1:], len(text)], strict=True)
-                )
-        for text, card_pr in parts:
-            sources = re.findall(r"https://github\.com/verl-project/uni-agent/(?:pull|issues)/\d+", text)
-            candidates.append(
-                {
-                    "kind": "document",
-                    "path": path.relative_to(root).as_posix(),
-                    "title": text.splitlines()[0] if text else path.stem,
-                    "source": sorted(set(sources)),
-                    "text": text,
-                    "card_pr": card_pr,
-                    "topic": path.stem if path.parent == index.parent else None,
-                    "modules": [*path.relative_to(root / "references").parts[:-1], path.stem],
-                }
-            )
-    # A card's own PR precedes mentions in other cards, then navigation and raw metadata.
-    candidates.sort(key=lambda i: (i.get("card_pr") not in prs, i.get("card_pr") is None, i["kind"] != "document"))
+    rx = [re.compile(rf"(?:/pull/|#){n}(?!\d)") for n in prs]
     matches = []
-    for item in candidates:
-        text = item["text"].lower()
-        if not all(item.get("number") == n or p.search(text) for n, p in zip(prs, pr_patterns, strict=True)):
-            continue
-        if not all(module_matches(m, item["modules"]) for m in modules):
-            continue
-        if not all(q.lower() in text for q in queries):
-            continue
-        row = {k: v for k, v in item.items() if k not in {"text", "card_pr"}}
-        # Bounded display is explicit; full local document remains authoritative.
-        lines = [line for line in item["text"].splitlines() if all(q.lower() in line.lower() for q in queries)]
-        matched = next(
-            (line for line in lines if any(p.search(line) for p in pr_patterns)), next(iter(lines), item["text"])
-        )
-        row["snippet"] = matched[:500]
-        row["snippet_truncated"] = len(matched) > 500
-        matches.append(row)
-    if (queries or prs) and not any(item.get("topic") for item in matches):
-        # When no curated decision answers the request, try actual diffs before generic descriptions.
-        matches = code_history(root, prs, modules, queries, None, None) + matches
-    return result_page(matches, limit)
-
-
-def topic_inventory(root, modules=()):
-    """Only list topics with an actual history document."""
-    topics = {}
-    for doc in sorted((root / "references/history").glob("*.md")):
-        if not all(module_matches(module, [doc.stem]) for module in modules):
-            continue
-        topics[doc.stem] = doc.relative_to(root).as_posix()
-    return topics
-
-
-def result_page(matches, limit):
-    limit = len(matches) if limit is None else limit
+    if not (source_path or symbol):
+        for f in sorted((root / "references").rglob("*.md")):
+            dirs = f.relative_to(root / "references").parts[:-1]
+            if "atlas" in dirs or not module_matches(modules, [*dirs, f.stem]):
+                continue
+            s = f.read_text("utf-8-sig")
+            sections = [(s, None)]
+            if dirs == ("history",) and (prs or queries) and CARD.search(s):
+                marks = list(CARD.finditer(s))
+                sections = [
+                    (s[m.start() : end], int(m[1]))
+                    for m, end in zip(marks, [x.start() for x in marks[1:]] + [len(s)], strict=True)
+                ]
+            for text, card in sections:
+                if not all(r.search(text) for r in rx) or not all(q.casefold() in text.casefold() for q in queries):
+                    continue
+                lines = [line for line in text.splitlines() if all(q.casefold() in line.casefold() for q in queries)]
+                snippet = next((line for line in lines if any(r.search(line) for r in rx)), next(iter(lines), text))
+                result = {
+                    "kind": "document",
+                    "path": f.relative_to(root).as_posix(),
+                    "topic": f.stem if dirs == ("history",) else None,
+                    "title": text.splitlines()[0],
+                    "source": sorted(set(re.findall(re.escape(WEB) + r"/(?:pull|issues)/\d+", text))),
+                    "snippet": snippet[:500],
+                    "snippet_truncated": len(snippet) > 500,
+                }
+                matches.append((0 if card in prs else 1 if card is not None else 3, result))
+    if source_path or symbol or (prs or queries):
+        matches.extend((2, row) for row in atlas_hits(root, prs, modules, queries, source_path, symbol))
+    rows = [r for _, r in sorted(matches, key=lambda pair: pair[0])]
+    results = rows[:limit]
     return {
-        "total_matches": len(matches),
-        "returned": min(limit, len(matches)),
-        "truncated": len(matches) > limit,
-        "results": matches[:limit],
+        "total_matches": len(rows),
+        "returned": len(results),
+        "truncated": len(rows) > len(results),
+        "results": results,
     }
 
 
@@ -281,8 +148,8 @@ def main():
     p.add_argument("--limit", type=int, help="Maximum output rows (default 10 for search; all for path lists)")
     p.add_argument("--list", action="store_true", help="List history topics")
     p.add_argument("--paths-only", action="store_true", help="Print matching reading paths relative to the skill")
-    p.add_argument("--source-path", help="Search changed filenames or repository paths in inspected PRs")
-    p.add_argument("--symbol", help="Match an identifier in sampled diff hunks (not a complete symbol index)")
+    p.add_argument("--source-path", help="Search scoped file-to-PR paths in the published PR timelines")
+    p.add_argument("--symbol", help="Match an identifier only in diff excerpts printed in the Markdown cards")
     p.add_argument("--lang", choices=("en", "zh", "both"), default="both", help="Language of atlas reading paths")
     args = p.parse_args()
     if args.limit is not None and args.limit < 1:

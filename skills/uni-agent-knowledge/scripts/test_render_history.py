@@ -23,7 +23,7 @@ class TopicLinkTests(unittest.TestCase):
                     topics=["tools", "sandbox"],
                     coverage="primary",
                     cards=[325, 235],
-                    paths=["shared.py"],
+                    paths=["shared.py", "tools_only.py"],
                 ),
                 dict(
                     number=335,
@@ -35,7 +35,11 @@ class TopicLinkTests(unittest.TestCase):
                     paths=["shared.py"],
                 ),
             ]
-            source = {"entries": touched, "source_files": {"shared.py": ["tools", "sandbox"]}, "revision": "a" * 40}
+            source = {
+                "entries": touched,
+                "source_files": {"shared.py": ["tools", "sandbox"], "tools_only.py": ["tools"]},
+                "revision": "a" * 40,
+            }
             watch = {"entries": [], "as_of": "2026-11-20"}
             for lang in ("en", "zh"):
                 pages = {}
@@ -56,6 +60,13 @@ class TopicLinkTests(unittest.TestCase):
                     }
                     pages[topic] = hist.render(root, topic, lang, source, watch, detail)
                 sandbox = pages["sandbox"]
+                self.assertNotIn(".json)", sandbox)
+                row = next(line for line in sandbox.splitlines() if line.startswith("| ") and "[#325](" in line)
+                self.assertTrue(row.endswith("| `shared.py` |"), row)
+                tool_row = next(
+                    line for line in pages["tools"].splitlines() if line.startswith("| ") and "[#325](" in line
+                )
+                self.assertTrue(tool_row.endswith("| `shared.py`, `tools_only.py` |"), tool_row)
                 for num, target in [(325, "tools"), (235, "sandbox")]:
                     self.assertIn(f"../{target}/README.{lang}.md#pr-{num}", sandbox)
                     self.assertIn(f'<a name="pr-{num}"></a>', pages[target])

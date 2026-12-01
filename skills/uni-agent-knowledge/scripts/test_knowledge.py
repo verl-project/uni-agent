@@ -19,78 +19,30 @@ def row(n):
 
 
 class KnowledgeTests(unittest.TestCase):
-    def test_changed_paths_and_symbols_need_file_evidence(self):
+    def test_markdown_path_and_symbol_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            evidence = root / "references/evidence"
-            evidence.mkdir(parents=True)
-            history = root / "references/history"
-            history.mkdir()
-            (history / "routing.md").write_text("# Routing\n## #2: Restart\nReason.", encoding="utf-8")
-            (history / "pr-index.json").write_text(
-                json.dumps(
-                    {"pull_requests": [row(99) | {"title": "node.py restart_cursor", "url": sync.WEB + "/pull/99"}]}
-                )
+            topic = root / "references/history/routing.md"
+            topic.parent.mkdir(parents=True)
+            topic.write_text("# Routing\n## #2: Restart\nReason.\n")
+            atlas = root / "references/atlas/routing/README.en.md"
+            atlas.parent.mkdir(parents=True)
+            pr = f"[#2]({sync.WEB}/pull/2)"
+            atlas.write_text(
+                f"| 2026-01-10 | {pr} title with unrelated.py | primary | `src/node.py`, `tests/test_node.py` |\n"
+                f"| 2026-01-11 | [#4]({sync.WEB}/pull/4) start_cursor only in title | path only | `src/other.py` |\n"
+                f"### {pr} Restart\n- implementation: [`src/node.py`](https://example.invalid/source); excerpt\n\n"
+                "````diff\n+def restart_cursor():\n````\n"
             )
-            changed = {
-                "path": "src/node.py",
-                "kind": "implementation",
-                "previous_path": "lib/old_node.py",
-                "hunks": [
-                    {
-                        "header": "@@ -1 +1 @@ def restart_cursor():",
-                        "lines": [{"side": "after", "line": 1, "text": "return 10"}],
-                    }
-                ],
-            }
-            digest = {
-                "number": 2,
-                "status": "merged",
-                "revision": "a" * 40,
-                "date": "2026-01-10",
-                "subject": "Changed",
-                "files": [changed, {"kind": "test", "path": "tests/test_node.py"}],
-                "url": sync.WEB + "/pull/2",
-                "diff_url": sync.WEB + "/commit/" + "a" * 40,
-                "cited_by": [2],
-            }
-            (evidence / "routing.json").write_text(json.dumps({"entries": [digest]}))
-            stream = {
-                "commit": "b" * 40,
-                "number": 4,
-                "topics": ["routing"],
-                "paths": ["src/node.py", "src/unrelated.py"],
-                "title": "Recent",
-                "date": "2026-02-03",
-                "coverage": "unreviewed",
-            }
-            (evidence / "source-history.json").write_text(
-                json.dumps(
-                    {"entries": [stream], "source_files": {"src/node.py": ["routing"], "src/unrelated.py": ["gateway"]}}
-                )
-            )
-            results = query.search(root, modules=["router"], source_path="src/node.py")["results"]
-            self.assertEqual(
-                [(x["number"], x["kind"]) for x in results], [(2, "inspected_diff"), (4, "source_history")]
-            )
-            self.assertEqual(results[0]["test_paths"], ["tests/test_node.py"])
-            self.assertEqual(results[1]["card_coverage"], "unreviewed")
-            self.assertEqual(query.search(root, modules=["router"], source_path="src/unrelated.py")["total_matches"], 0)
-            self.assertEqual(
-                query.search(root, source_path="lib/old_node.py", symbol="restart_cursor")["total_matches"], 1
-            )
+            hits = query.search(root, modules=["router"], source_path="node.py")["results"]
+            self.assertEqual([(h["number"], h["matched_paths"]) for h in hits], [(2, ["src/node.py"])])
+            self.assertEqual(query.search(root, source_path="src/other.py")["results"][0]["number"], 4)
+            self.assertEqual(query.search(root, source_path="unrelated.py")["total_matches"], 0)
+            self.assertEqual(query.search(root, source_path="src/node.py", symbol="restart_cursor")["total_matches"], 1)
             self.assertEqual(
                 query.search(root, source_path="tests/test_node.py", symbol="restart_cursor")["total_matches"], 0
             )
             self.assertEqual(query.search(root, symbol="start_cursor")["total_matches"], 0)
-
-            # Mechanical backfills have a real source hunk, but are not reviewed cards.
-            fresh = dict(digest, number=4, topics=["routing"], cited_by=[], comparison="scoped-first-parent")
-            (evidence / "backfill-diffs.json").write_text(json.dumps({"entries": [fresh]}))
-            hits = query.search(root, prs=[4], symbol="restart_cursor")["results"]
-            self.assertEqual([(h["kind"], h["card_coverage"]) for h in hits], [("backfill_diff", "unreviewed")])
-            self.assertEqual(hits[0]["matching_files"][0]["path"], "src/node.py")
-            self.assertEqual(hits[0]["test_paths"], [])  # fixture's test was outside this topic's scope
 
     def test_atlas_paths_respect_topic_language_pr_and_unique_limit(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -317,28 +269,12 @@ class KnowledgeTests(unittest.TestCase):
             modules.mkdir(parents=True)
             for name in ("agent-integration", "routing", "architecture", "gateway-trajectory"):
                 (modules / f"{name}.md").write_text("# Shared knowledge", encoding="utf-8")
-            index = root / "references/history/pr-index.json"
-            index.parent.mkdir()
-            index.write_text(
-                json.dumps(
-                    {
-                        "pull_requests": [
-                            {
-                                "number": 1,
-                                "title": "Shared metadata",
-                                "url": sync.WEB + "/pull/1",
-                                "modules": ["agents"],
-                            }
-                        ]
-                    }
-                )
-            )
             limited = query.search(root, queries=["Shared"], limit=1)
             self.assertEqual(limited["results"][0]["kind"], "document")
             self.assertTrue(limited["truncated"])
             full = query.search(root, queries=["Shared"])
-            self.assertEqual(full["results"][-1]["kind"], "pr_metadata")
-            self.assertEqual([x["path"] for x in full["results"][:-1]], sorted(x["path"] for x in full["results"][:-1]))
+            self.assertTrue(all(i["kind"] == "document" for i in full["results"]))
+            self.assertEqual([x["path"] for x in full["results"]], sorted(x["path"] for x in full["results"]))
             for alias, expected in (
                 ("agents", "agent-integration"),
                 ("router", "routing"),

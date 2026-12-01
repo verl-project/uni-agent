@@ -50,7 +50,7 @@ foreach ($parent in @("$HOME/.agents/skills", "$HOME/.claude/skills")) {
 }
 ```
 
-**Checking sources.** The committed PR index is discovery metadata; a hit alone does not mean a proposal was accepted. Searching and verifying the distributed files require only Python's standard library. To refresh the cited discussions, run the following from a repository checkout with an authenticated GitHub CLI. Raw responses are kept in the ignored `.cache/uni-agent-knowledge/` directory. The strict check verifies provenance and matching discussion links; it does not verify the interpretation of a review.
+**Checking sources.** The published library is Markdown. Search it or run `verify.py` using only the Python standard library. Follow the commit and PR links for full diffs. Maintainers can regenerate the local PR index, diff JSON and raw evidence as described in the [maintenance workflow](uni-agent-knowledge/references/maintenance.md). To audit cited discussions directly against the official source, use an authenticated GitHub CLI:
 
 ```sh
 python skills/uni-agent-knowledge/scripts/sync_history.py --cited-prs

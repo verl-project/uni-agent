@@ -1,6 +1,6 @@
 # sandbox: PR 历史
 
-生成入口： `render_history.py`. [English](README.en.md) · [中文](README.zh.md) · [人工审查原文](../../history/sandbox.md) · [完整变更文件记录](../../evidence/sandbox.json)
+生成入口： `render_history.py`. [English](README.en.md) · [中文](README.zh.md) · [人工审查原文](../../history/sandbox.md)
 
 第一父提交历史截至 [`be7acb00`](https://github.com/verl-project/uni-agent/tree/be7acb0039dc4302ceb19c1c04cf3c085641d76a). 选择了 8 个路径；23 次主线变更带 PR 编号；本专题有 2 张主卡。
 
@@ -8,17 +8,15 @@
 
 只显示最近五个尚未写入卡片的匹配项。改过同一文件能证明有交集，不能证明设计理由。
 
-- 2026-11-23 [#341](https://github.com/verl-project/uni-agent/pull/341) [sandbox] feat: Add GKE Sandbox for TPU DeepSWE recipe (#341) · [diff](https://github.com/verl-project/uni-agent/commit/6d895be5bbddb0dd7c9b191b4b5aeeeddee25735) · `uni_agent/sandbox/registry.py`
+- 2026-11-23 [#341](https://github.com/verl-project/uni-agent/pull/341) [sandbox] feat: Add GKE Sandbox for TPU DeepSWE recipe (#341) · [diff](https://github.com/verl-project/uni-agent/commit/6d895be5bbddb0dd7c9b191b4b5aeeeddee25735)
 
-- 2026-10-14 [#261](https://github.com/verl-project/uni-agent/pull/261) [sandbox] feat: support e2b sandbox (#261) · [diff](https://github.com/verl-project/uni-agent/commit/8f2fb688587d05a5601965fe0a3843ae667e3a9f) · `uni_agent/sandbox/registry.py`
+- 2026-10-14 [#261](https://github.com/verl-project/uni-agent/pull/261) [sandbox] feat: support e2b sandbox (#261) · [diff](https://github.com/verl-project/uni-agent/commit/8f2fb688587d05a5601965fe0a3843ae667e3a9f)
 
-- 2026-10-01 [#239](https://github.com/verl-project/uni-agent/pull/239) [sandbox] fix: clean up cancelled sandbox startup (#239) · [diff](https://github.com/verl-project/uni-agent/commit/54618af66196e388eb00731edb85330e47d5dd2c) · `uni_agent/sandbox/base.py`
+- 2026-10-01 [#239](https://github.com/verl-project/uni-agent/pull/239) [sandbox] fix: clean up cancelled sandbox startup (#239) · [diff](https://github.com/verl-project/uni-agent/commit/54618af66196e388eb00731edb85330e47d5dd2c)
 
-- 2026-09-17 [#208](https://github.com/verl-project/uni-agent/pull/208) [tasks, sandbox] feat: add SWE-bench Pro support (#208) · [diff](https://github.com/verl-project/uni-agent/commit/e797b955d41117d7274e5a0ffcaf9f768ecebd98) · `uni_agent/sandbox/modal.py`
+- 2026-09-17 [#208](https://github.com/verl-project/uni-agent/pull/208) [tasks, sandbox] feat: add SWE-bench Pro support (#208) · [diff](https://github.com/verl-project/uni-agent/commit/e797b955d41117d7274e5a0ffcaf9f768ecebd98)
 
-- 2026-09-17 [#206](https://github.com/verl-project/uni-agent/pull/206) [sandbox] fix: preserve OpenYuanRong command exit results (#206) · [diff](https://github.com/verl-project/uni-agent/commit/2114bda5b74abb585f0dc37ab29ed57b1982c968) · `uni_agent/sandbox/openyuanrong.py`
-
-对应路径的增删统计与变更摘录（未经人工提炼）: [JSON](../../evidence/backfill-diffs.json).
+- 2026-09-17 [#206](https://github.com/verl-project/uni-agent/pull/206) [sandbox] fix: preserve OpenYuanRong command exit results (#206) · [diff](https://github.com/verl-project/uni-agent/commit/2114bda5b74abb585f0dc37ab29ed57b1982c968)
 
 ## 实现与测试文件覆盖
 
@@ -37,31 +35,31 @@
 
 按主线从新到旧。旁引表示被人工卡引用；其余路径匹配仅供发现。
 
-| 提交日期 | PR 和主题 | 覆盖 |
-| --- | --- | --- |
-| 2026-11-23 | [#341](https://github.com/verl-project/uni-agent/pull/341) [sandbox] feat: Add GKE Sandbox for TPU DeepSWE recipe (#341) | 仅路径命中 |
-| 2026-11-18 | [#305](https://github.com/verl-project/uni-agent/pull/305) [sandbox] fix: stream Docker file writes through stdin (#305) | 被旁引：[tools #325](../tools/README.zh.md#pr-325) |
-| 2026-11-17 | [#325](https://github.com/verl-project/uni-agent/pull/325) [sandbox] fix: chunk large write_file payloads to avoid E2BIG (#325) | 主卡：[tools #325](../tools/README.zh.md#pr-325) |
-| 2026-11-02 | [#280](https://github.com/verl-project/uni-agent/pull/280) [sandbox, framework] feat: support OpenJiuwen agent-dx sandbox (#280) | 被旁引：[architecture #128](../architecture/README.zh.md#pr-128) |
-| 2026-10-14 | [#261](https://github.com/verl-project/uni-agent/pull/261) [sandbox] feat: support e2b sandbox (#261) | 仅路径命中 |
-| 2026-10-09 | [#235](https://github.com/verl-project/uni-agent/pull/235) [BREAKING][sandbox] feat: support mounted agent runtime images (#235) | 主卡：[sandbox #235](../sandbox/README.zh.md#pr-235) |
-| 2026-10-01 | [#239](https://github.com/verl-project/uni-agent/pull/239) [sandbox] fix: clean up cancelled sandbox startup (#239) | 仅路径命中 |
-| 2026-09-17 | [#208](https://github.com/verl-project/uni-agent/pull/208) [tasks, sandbox] feat: add SWE-bench Pro support (#208) | 仅路径命中 |
-| 2026-09-17 | [#206](https://github.com/verl-project/uni-agent/pull/206) [sandbox] fix: preserve OpenYuanRong command exit results (#206) | 仅路径命中 |
-| 2026-09-14 | [#178](https://github.com/verl-project/uni-agent/pull/178) [sandbox] feat: switch OpenYuanrong provider to yr_sandbox SDK (#178) | 仅路径命中 |
-| 2026-09-11 | [#170](https://github.com/verl-project/uni-agent/pull/170) [agents, examples] feat: support Claude Code on OpenYuanRong (#170) | 主卡：[sandbox #170](../sandbox/README.zh.md#pr-170) |
-| 2026-09-09 | [#176](https://github.com/verl-project/uni-agent/pull/176) [sandbox, docs] feat: add pull_timeout and start_timeout to DockerSan… (#176) | 仅路径命中 |
-| 2026-08-24 | [#142](https://github.com/verl-project/uni-agent/pull/142) [examples, sandbox] fix: map SWE parquet images onto OpenYuanrong SWR paths (#142) | 仅路径命中 |
-| 2026-08-23 | [#128](https://github.com/verl-project/uni-agent/pull/128) [examples] feat: blackbox mini-swe-agent training recipe (#128) | 主卡：[architecture #128](../architecture/README.zh.md#pr-128); 被旁引：[sandbox #235](../sandbox/README.zh.md#pr-235) |
-| 2026-08-23 | [#136](https://github.com/verl-project/uni-agent/pull/136) [docs, sandbox] chore: remove unused app and clarify local sandbox behavior (#136) | 仅路径命中 |
-| 2026-08-22 | [#125](https://github.com/verl-project/uni-agent/pull/125) [sandbox, tasks] feat: map sandbox images at run time via image_map (#125) | 仅路径命中 |
-| 2026-08-21 | [#133](https://github.com/verl-project/uni-agent/pull/133) [sandbox] feat: run OpenYuanrong commands through base exec via _exec (#133) | 仅路径命中 |
-| 2026-08-11 | [#113](https://github.com/verl-project/uni-agent/pull/113) [sandbox] fix: align OpenYuanrong with native SDK command and file APIs (#113) | 仅路径命中 |
-| 2026-08-07 | [#110](https://github.com/verl-project/uni-agent/pull/110) [tasks] feat: support swe bench multiligual (#110) | 仅路径命中 |
-| 2026-07-28 | [#95](https://github.com/verl-project/uni-agent/pull/95) [tools, examples] refactor: refactor openyuanrong sandbox (#95) | 仅路径命中 |
-| 2026-07-26 | [#94](https://github.com/verl-project/uni-agent/pull/94) [core] feat: support multiple veFaaS functions and fix KillSandbox hang (#94) | 仅路径命中 |
-| 2026-07-23 | [#89](https://github.com/verl-project/uni-agent/pull/89) [env] feat: add local Docker sandbox provider (#89) | 仅路径命中 |
-| 2026-07-20 | [#83](https://github.com/verl-project/uni-agent/pull/83) [BREAKING][core] refactor: unify agent runtime and training interfaces (#83) | 仅路径命中 |
+| 提交日期 | PR 和主题 | 覆盖 | 本专题变更路径 |
+| --- | --- | --- | --- |
+| 2026-11-23 | [#341](https://github.com/verl-project/uni-agent/pull/341) [sandbox] feat: Add GKE Sandbox for TPU DeepSWE recipe (#341) | 仅路径命中 | `uni_agent/sandbox/registry.py` |
+| 2026-11-18 | [#305](https://github.com/verl-project/uni-agent/pull/305) [sandbox] fix: stream Docker file writes through stdin (#305) | 被旁引：[tools #325](../tools/README.zh.md#pr-325) | `uni_agent/sandbox/docker.py` |
+| 2026-11-17 | [#325](https://github.com/verl-project/uni-agent/pull/325) [sandbox] fix: chunk large write_file payloads to avoid E2BIG (#325) | 主卡：[tools #325](../tools/README.zh.md#pr-325) | `uni_agent/sandbox/base.py` |
+| 2026-11-02 | [#280](https://github.com/verl-project/uni-agent/pull/280) [sandbox, framework] feat: support OpenJiuwen agent-dx sandbox (#280) | 被旁引：[architecture #128](../architecture/README.zh.md#pr-128) | `uni_agent/sandbox/agent_dx.py`, `uni_agent/sandbox/base.py`, `uni_agent/sandbox/openyuanrong.py`, `uni_agent/sandbox/registry.py` |
+| 2026-10-14 | [#261](https://github.com/verl-project/uni-agent/pull/261) [sandbox] feat: support e2b sandbox (#261) | 仅路径命中 | `uni_agent/sandbox/registry.py` |
+| 2026-10-09 | [#235](https://github.com/verl-project/uni-agent/pull/235) [BREAKING][sandbox] feat: support mounted agent runtime images (#235) | 主卡：[sandbox #235](../sandbox/README.zh.md#pr-235) | `uni_agent/sandbox/base.py`, `uni_agent/sandbox/docker.py`, `uni_agent/sandbox/local.py`, `uni_agent/sandbox/modal.py`, `uni_agent/sandbox/openyuanrong.py`, `uni_agent/sandbox/vefaas.py` |
+| 2026-10-01 | [#239](https://github.com/verl-project/uni-agent/pull/239) [sandbox] fix: clean up cancelled sandbox startup (#239) | 仅路径命中 | `uni_agent/sandbox/base.py` |
+| 2026-09-17 | [#208](https://github.com/verl-project/uni-agent/pull/208) [tasks, sandbox] feat: add SWE-bench Pro support (#208) | 仅路径命中 | `uni_agent/sandbox/modal.py` |
+| 2026-09-17 | [#206](https://github.com/verl-project/uni-agent/pull/206) [sandbox] fix: preserve OpenYuanRong command exit results (#206) | 仅路径命中 | `uni_agent/sandbox/openyuanrong.py` |
+| 2026-09-14 | [#178](https://github.com/verl-project/uni-agent/pull/178) [sandbox] feat: switch OpenYuanrong provider to yr_sandbox SDK (#178) | 仅路径命中 | `uni_agent/sandbox/openyuanrong.py` |
+| 2026-09-11 | [#170](https://github.com/verl-project/uni-agent/pull/170) [agents, examples] feat: support Claude Code on OpenYuanRong (#170) | 主卡：[sandbox #170](../sandbox/README.zh.md#pr-170) | `uni_agent/sandbox/openyuanrong.py` |
+| 2026-09-09 | [#176](https://github.com/verl-project/uni-agent/pull/176) [sandbox, docs] feat: add pull_timeout and start_timeout to DockerSan… (#176) | 仅路径命中 | `uni_agent/sandbox/docker.py` |
+| 2026-08-24 | [#142](https://github.com/verl-project/uni-agent/pull/142) [examples, sandbox] fix: map SWE parquet images onto OpenYuanrong SWR paths (#142) | 仅路径命中 | `uni_agent/sandbox/base.py` |
+| 2026-08-23 | [#128](https://github.com/verl-project/uni-agent/pull/128) [examples] feat: blackbox mini-swe-agent training recipe (#128) | 主卡：[architecture #128](../architecture/README.zh.md#pr-128); 被旁引：[sandbox #235](../sandbox/README.zh.md#pr-235) | `uni_agent/sandbox/openyuanrong.py` |
+| 2026-08-23 | [#136](https://github.com/verl-project/uni-agent/pull/136) [docs, sandbox] chore: remove unused app and clarify local sandbox behavior (#136) | 仅路径命中 | `uni_agent/sandbox/base.py` |
+| 2026-08-22 | [#125](https://github.com/verl-project/uni-agent/pull/125) [sandbox, tasks] feat: map sandbox images at run time via image_map (#125) | 仅路径命中 | `uni_agent/sandbox/base.py`, `uni_agent/sandbox/vefaas.py` |
+| 2026-08-21 | [#133](https://github.com/verl-project/uni-agent/pull/133) [sandbox] feat: run OpenYuanrong commands through base exec via _exec (#133) | 仅路径命中 | `uni_agent/sandbox/openyuanrong.py` |
+| 2026-08-11 | [#113](https://github.com/verl-project/uni-agent/pull/113) [sandbox] fix: align OpenYuanrong with native SDK command and file APIs (#113) | 仅路径命中 | `uni_agent/sandbox/base.py`, `uni_agent/sandbox/openyuanrong.py` |
+| 2026-08-07 | [#110](https://github.com/verl-project/uni-agent/pull/110) [tasks] feat: support swe bench multiligual (#110) | 仅路径命中 | `uni_agent/sandbox/base.py` |
+| 2026-07-28 | [#95](https://github.com/verl-project/uni-agent/pull/95) [tools, examples] refactor: refactor openyuanrong sandbox (#95) | 仅路径命中 | `uni_agent/sandbox/base.py`, `uni_agent/sandbox/openyuanrong.py`, `uni_agent/sandbox/registry.py` |
+| 2026-07-26 | [#94](https://github.com/verl-project/uni-agent/pull/94) [core] feat: support multiple veFaaS functions and fix KillSandbox hang (#94) | 仅路径命中 | `uni_agent/sandbox/vefaas.py` |
+| 2026-07-23 | [#89](https://github.com/verl-project/uni-agent/pull/89) [env] feat: add local Docker sandbox provider (#89) | 仅路径命中 | `uni_agent/sandbox/docker.py`, `uni_agent/sandbox/registry.py` |
+| 2026-07-20 | [#83](https://github.com/verl-project/uni-agent/pull/83) [BREAKING][core] refactor: unify agent runtime and training interfaces (#83) | 仅路径命中 | `uni_agent/sandbox/base.py`, `uni_agent/sandbox/local.py`, `uni_agent/sandbox/modal.py`, `uni_agent/sandbox/registry.py`, `uni_agent/sandbox/vefaas.py` |
 
 ## 决策卡与变更摘录
 
@@ -144,7 +142,7 @@
 
 ## 尚未合入的候选
 
-仅按标题匹配，不代表已合入。快照： 2026-12-01 · [JSON](../../evidence/open-pr-watch.json).
+仅按标题匹配，不代表已合入。快照： 2026-12-01.
 
 - [#363](https://github.com/verl-project/uni-agent/pull/363) [training, sandbox] feat: add partial rollout with sandbox pause and resume
 

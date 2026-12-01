@@ -1,6 +1,6 @@
 # agent-integration: PR 历史
 
-生成入口： `render_history.py`. [English](README.en.md) · [中文](README.zh.md) · [人工审查原文](../../history/agent-integration.md) · [完整变更文件记录](../../evidence/agent-integration.json)
+生成入口： `render_history.py`. [English](README.en.md) · [中文](README.zh.md) · [人工审查原文](../../history/agent-integration.md)
 
 第一父提交历史截至 [`be7acb00`](https://github.com/verl-project/uni-agent/tree/be7acb0039dc4302ceb19c1c04cf3c085641d76a). 选择了 8 个路径；18 次主线变更带 PR 编号；本专题有 2 张主卡。
 
@@ -8,17 +8,15 @@
 
 只显示最近五个尚未写入卡片的匹配项。改过同一文件能证明有交集，不能证明设计理由。
 
-- 2026-10-22 [#220](https://github.com/verl-project/uni-agent/pull/220) [agents, examples] feat: add Hermes SWE-bench inference recipe (#220) · [diff](https://github.com/verl-project/uni-agent/commit/2353341a05ac695e5e093dd4e426e7b51a51b4b6) · `uni_agent/agents/hermes/agent.py`, `uni_agent/agents/registry.py`
+- 2026-10-22 [#220](https://github.com/verl-project/uni-agent/pull/220) [agents, examples] feat: add Hermes SWE-bench inference recipe (#220) · [diff](https://github.com/verl-project/uni-agent/commit/2353341a05ac695e5e093dd4e426e7b51a51b4b6)
 
-- 2026-10-20 [#150](https://github.com/verl-project/uni-agent/pull/150) [agents, tasks, examples] feat: add DeepEyes training recipe (#150) · [diff](https://github.com/verl-project/uni-agent/commit/2cd74c2ecdd7a8545e5020117a1e84069be0bb1b) · `uni_agent/agents/registry.py`
+- 2026-10-20 [#150](https://github.com/verl-project/uni-agent/pull/150) [agents, tasks, examples] feat: add DeepEyes training recipe (#150) · [diff](https://github.com/verl-project/uni-agent/commit/2cd74c2ecdd7a8545e5020117a1e84069be0bb1b)
 
-- 2026-09-22 [#226](https://github.com/verl-project/uni-agent/pull/226) [examples, agents] fix: Claude runtime settings and kernel recipe documentation (#226) · [diff](https://github.com/verl-project/uni-agent/commit/7426af3a7d588293e06984938140ceade9d78eac) · `uni_agent/agents/claude_code/agent.py`
+- 2026-09-22 [#226](https://github.com/verl-project/uni-agent/pull/226) [examples, agents] fix: Claude runtime settings and kernel recipe documentation (#226) · [diff](https://github.com/verl-project/uni-agent/commit/7426af3a7d588293e06984938140ceade9d78eac)
 
-- 2026-09-17 [#193](https://github.com/verl-project/uni-agent/pull/193) [agents, framework, gateway, docs, examples] refactor: align white-box sampling configuration (#193) · [diff](https://github.com/verl-project/uni-agent/commit/ffc2d5d1db4d68d7be66e968db13abf4b4df5ed6) · `uni_agent/agents/base.py`
+- 2026-09-17 [#193](https://github.com/verl-project/uni-agent/pull/193) [agents, framework, gateway, docs, examples] refactor: align white-box sampling configuration (#193) · [diff](https://github.com/verl-project/uni-agent/commit/ffc2d5d1db4d68d7be66e968db13abf4b4df5ed6)
 
-- 2026-09-17 [#200](https://github.com/verl-project/uni-agent/pull/200) [agents, examples] refactor: declare mini-swe-agent conda env path in task config (#200) · [diff](https://github.com/verl-project/uni-agent/commit/cb8118b28bbb47ca5a3f0ce9eb16c02bb1a90aa2) · `uni_agent/agents/mini_swe_agent/agent.py`
-
-对应路径的增删统计与变更摘录（未经人工提炼）: [JSON](../../evidence/backfill-diffs.json).
+- 2026-09-17 [#200](https://github.com/verl-project/uni-agent/pull/200) [agents, examples] refactor: declare mini-swe-agent conda env path in task config (#200) · [diff](https://github.com/verl-project/uni-agent/commit/cb8118b28bbb47ca5a3f0ce9eb16c02bb1a90aa2)
 
 ## 实现与测试文件覆盖
 
@@ -37,26 +35,26 @@
 
 按主线从新到旧。旁引表示被人工卡引用；其余路径匹配仅供发现。
 
-| 提交日期 | PR 和主题 | 覆盖 |
-| --- | --- | --- |
-| 2026-10-22 | [#220](https://github.com/verl-project/uni-agent/pull/220) [agents, examples] feat: add Hermes SWE-bench inference recipe (#220) | 仅路径命中 |
-| 2026-10-21 | [#168](https://github.com/verl-project/uni-agent/pull/168) [agents, examples] feat: add Codex SWE-bench inference recipe (#168) | 主卡：[agent-integration #168](../agent-integration/README.zh.md#pr-168); 被旁引：[agent-integration #174](../agent-integration/README.zh.md#pr-174), [gateway #224](../gateway/README.zh.md#pr-224), [sandbox #235](../sandbox/README.zh.md#pr-235) |
-| 2026-10-20 | [#150](https://github.com/verl-project/uni-agent/pull/150) [agents, tasks, examples] feat: add DeepEyes training recipe (#150) | 仅路径命中 |
-| 2026-10-15 | [#259](https://github.com/verl-project/uni-agent/pull/259) [agents, examples] feat: add DeepSeek Harness blackbox SWE recipe (#259) | 被旁引：[architecture #128](../architecture/README.zh.md#pr-128) |
-| 2026-10-13 | [#174](https://github.com/verl-project/uni-agent/pull/174) [agents, examples] feat: add OpenClaw SWE-bench inference recipe (#174) | 主卡：[agent-integration #174](../agent-integration/README.zh.md#pr-174); 被旁引：[sandbox #235](../sandbox/README.zh.md#pr-235) |
-| 2026-09-22 | [#226](https://github.com/verl-project/uni-agent/pull/226) [examples, agents] fix: Claude runtime settings and kernel recipe documentation (#226) | 仅路径命中 |
-| 2026-09-17 | [#193](https://github.com/verl-project/uni-agent/pull/193) [agents, framework, gateway, docs, examples] refactor: align white-box sampling configuration (#193) | 仅路径命中 |
-| 2026-09-17 | [#200](https://github.com/verl-project/uni-agent/pull/200) [agents, examples] refactor: declare mini-swe-agent conda env path in task config (#200) | 仅路径命中 |
-| 2026-09-16 | [#194](https://github.com/verl-project/uni-agent/pull/194) [agents] feat: forward system messages to Claude Code (#194) | 仅路径命中 |
-| 2026-09-11 | [#170](https://github.com/verl-project/uni-agent/pull/170) [agents, examples] feat: support Claude Code on OpenYuanRong (#170) | 主卡：[sandbox #170](../sandbox/README.zh.md#pr-170) |
-| 2026-09-04 | [#109](https://github.com/verl-project/uni-agent/pull/109) [BREAKING][framework, gateway, tasks] refactor: replace mixed reward info with typed runner results (#109) | 仅路径命中 |
-| 2026-08-25 | [#138](https://github.com/verl-project/uni-agent/pull/138) [BREAKING][agents, tasks] feat: refine Claude Code rollouts and add workdir support (#138) | 仅路径命中 |
-| 2026-08-23 | [#128](https://github.com/verl-project/uni-agent/pull/128) [examples] feat: blackbox mini-swe-agent training recipe (#128) | 主卡：[architecture #128](../architecture/README.zh.md#pr-128); 被旁引：[sandbox #235](../sandbox/README.zh.md#pr-235) |
-| 2026-08-11 | [#100](https://github.com/verl-project/uni-agent/pull/100) [agents, framework, tasks] feat: add modular context management (#100) | 仅路径命中 |
-| 2026-07-28 | [#96](https://github.com/verl-project/uni-agent/pull/96) [agents, framework, tasks] feat: add trainability-aware trajectory masking (#96) | 仅路径命中 |
-| 2026-07-24 | [#90](https://github.com/verl-project/uni-agent/pull/90) [examples, docs] feat: add end-to-end Agent RL training recipes (#90) | 仅路径命中 |
-| 2026-07-21 | [#85](https://github.com/verl-project/uni-agent/pull/85) [BREAKING][core] refactor: centralize distributed session logging (#85) | 仅路径命中 |
-| 2026-07-20 | [#83](https://github.com/verl-project/uni-agent/pull/83) [BREAKING][core] refactor: unify agent runtime and training interfaces (#83) | 仅路径命中 |
+| 提交日期 | PR 和主题 | 覆盖 | 本专题变更路径 |
+| --- | --- | --- | --- |
+| 2026-10-22 | [#220](https://github.com/verl-project/uni-agent/pull/220) [agents, examples] feat: add Hermes SWE-bench inference recipe (#220) | 仅路径命中 | `uni_agent/agents/hermes/agent.py`, `uni_agent/agents/registry.py` |
+| 2026-10-21 | [#168](https://github.com/verl-project/uni-agent/pull/168) [agents, examples] feat: add Codex SWE-bench inference recipe (#168) | 主卡：[agent-integration #168](../agent-integration/README.zh.md#pr-168); 被旁引：[agent-integration #174](../agent-integration/README.zh.md#pr-174), [gateway #224](../gateway/README.zh.md#pr-224), [sandbox #235](../sandbox/README.zh.md#pr-235) | `uni_agent/agents/codex/agent.py`, `uni_agent/agents/registry.py` |
+| 2026-10-20 | [#150](https://github.com/verl-project/uni-agent/pull/150) [agents, tasks, examples] feat: add DeepEyes training recipe (#150) | 仅路径命中 | `uni_agent/agents/registry.py` |
+| 2026-10-15 | [#259](https://github.com/verl-project/uni-agent/pull/259) [agents, examples] feat: add DeepSeek Harness blackbox SWE recipe (#259) | 被旁引：[architecture #128](../architecture/README.zh.md#pr-128) | `uni_agent/agents/deepseek_harness/agent.py`, `uni_agent/agents/registry.py` |
+| 2026-10-13 | [#174](https://github.com/verl-project/uni-agent/pull/174) [agents, examples] feat: add OpenClaw SWE-bench inference recipe (#174) | 主卡：[agent-integration #174](../agent-integration/README.zh.md#pr-174); 被旁引：[sandbox #235](../sandbox/README.zh.md#pr-235) | `uni_agent/agents/openclaw/agent.py`, `uni_agent/agents/registry.py` |
+| 2026-09-22 | [#226](https://github.com/verl-project/uni-agent/pull/226) [examples, agents] fix: Claude runtime settings and kernel recipe documentation (#226) | 仅路径命中 | `uni_agent/agents/claude_code/agent.py` |
+| 2026-09-17 | [#193](https://github.com/verl-project/uni-agent/pull/193) [agents, framework, gateway, docs, examples] refactor: align white-box sampling configuration (#193) | 仅路径命中 | `uni_agent/agents/base.py` |
+| 2026-09-17 | [#200](https://github.com/verl-project/uni-agent/pull/200) [agents, examples] refactor: declare mini-swe-agent conda env path in task config (#200) | 仅路径命中 | `uni_agent/agents/mini_swe_agent/agent.py` |
+| 2026-09-16 | [#194](https://github.com/verl-project/uni-agent/pull/194) [agents] feat: forward system messages to Claude Code (#194) | 仅路径命中 | `uni_agent/agents/claude_code/agent.py` |
+| 2026-09-11 | [#170](https://github.com/verl-project/uni-agent/pull/170) [agents, examples] feat: support Claude Code on OpenYuanRong (#170) | 主卡：[sandbox #170](../sandbox/README.zh.md#pr-170) | `uni_agent/agents/claude_code/agent.py` |
+| 2026-09-04 | [#109](https://github.com/verl-project/uni-agent/pull/109) [BREAKING][framework, gateway, tasks] refactor: replace mixed reward info with typed runner results (#109) | 仅路径命中 | `uni_agent/agents/base.py` |
+| 2026-08-25 | [#138](https://github.com/verl-project/uni-agent/pull/138) [BREAKING][agents, tasks] feat: refine Claude Code rollouts and add workdir support (#138) | 仅路径命中 | `uni_agent/agents/base.py`, `uni_agent/agents/claude_code/agent.py`, `uni_agent/agents/mini_swe_agent/agent.py` |
+| 2026-08-23 | [#128](https://github.com/verl-project/uni-agent/pull/128) [examples] feat: blackbox mini-swe-agent training recipe (#128) | 主卡：[architecture #128](../architecture/README.zh.md#pr-128); 被旁引：[sandbox #235](../sandbox/README.zh.md#pr-235) | `uni_agent/agents/mini_swe_agent/agent.py` |
+| 2026-08-11 | [#100](https://github.com/verl-project/uni-agent/pull/100) [agents, framework, tasks] feat: add modular context management (#100) | 仅路径命中 | `uni_agent/agents/registry.py` |
+| 2026-07-28 | [#96](https://github.com/verl-project/uni-agent/pull/96) [agents, framework, tasks] feat: add trainability-aware trajectory masking (#96) | 仅路径命中 | `uni_agent/agents/base.py`, `uni_agent/agents/claude_code/agent.py` |
+| 2026-07-24 | [#90](https://github.com/verl-project/uni-agent/pull/90) [examples, docs] feat: add end-to-end Agent RL training recipes (#90) | 仅路径命中 | `uni_agent/agents/claude_code/agent.py` |
+| 2026-07-21 | [#85](https://github.com/verl-project/uni-agent/pull/85) [BREAKING][core] refactor: centralize distributed session logging (#85) | 仅路径命中 | `uni_agent/agents/claude_code/agent.py` |
+| 2026-07-20 | [#83](https://github.com/verl-project/uni-agent/pull/83) [BREAKING][core] refactor: unify agent runtime and training interfaces (#83) | 仅路径命中 | `uni_agent/agents/base.py`, `uni_agent/agents/claude_code/agent.py`, `uni_agent/agents/mini_swe_agent/agent.py`, `uni_agent/agents/registry.py` |
 
 ## 决策卡与变更摘录
 
@@ -138,7 +136,7 @@
 
 ## 尚未合入的候选
 
-仅按标题匹配，不代表已合入。快照： 2026-12-01 · [JSON](../../evidence/open-pr-watch.json).
+仅按标题匹配，不代表已合入。快照： 2026-12-01.
 
 - [#342](https://github.com/verl-project/uni-agent/pull/342) [agents, examples] feat: add Aider black-box agent harness
 

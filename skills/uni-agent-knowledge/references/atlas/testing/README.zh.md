@@ -1,6 +1,6 @@
 # testing: PR 历史
 
-生成入口： `render_history.py`. [English](README.en.md) · [中文](README.zh.md) · [人工审查原文](../../history/testing.md) · [完整变更文件记录](../../evidence/testing.json)
+生成入口： `render_history.py`. [English](README.en.md) · [中文](README.zh.md) · [人工审查原文](../../history/testing.md)
 
 第一父提交历史截至 [`be7acb00`](https://github.com/verl-project/uni-agent/tree/be7acb0039dc4302ceb19c1c04cf3c085641d76a). 选择了 6 个路径；40 次主线变更带 PR 编号；本专题有 2 张主卡。
 
@@ -8,17 +8,15 @@
 
 只显示最近五个尚未写入卡片的匹配项。改过同一文件能证明有交集，不能证明设计理由。
 
-- 2026-11-25 [#347](https://github.com/verl-project/uni-agent/pull/347) [router] feat: expose native vLLM cache metadata (#347) · [diff](https://github.com/verl-project/uni-agent/commit/13ea8e25e7aa8bc3e70d9683c0c2a6b3f3d31d50) · `.github/workflows/ci-cpu.yml`
+- 2026-11-25 [#347](https://github.com/verl-project/uni-agent/pull/347) [router] feat: expose native vLLM cache metadata (#347) · [diff](https://github.com/verl-project/uni-agent/commit/13ea8e25e7aa8bc3e70d9683c0c2a6b3f3d31d50)
 
-- 2026-11-24 [#311](https://github.com/verl-project/uni-agent/pull/311) [BREAKING][router] refactor: decouple collector application and store capabilities (#311) · [diff](https://github.com/verl-project/uni-agent/commit/795e40d85f98ecf5dfc25990009347821823eaae) · `tests/uni_agent/agent_aware_router/collectors/test_route_data_provider_gpu_prefix_hit_rate.py`
+- 2026-11-24 [#311](https://github.com/verl-project/uni-agent/pull/311) [BREAKING][router] refactor: decouple collector application and store capabilities (#311) · [diff](https://github.com/verl-project/uni-agent/commit/795e40d85f98ecf5dfc25990009347821823eaae)
 
-- 2026-11-20 [#310](https://github.com/verl-project/uni-agent/pull/310) [framework, gateway, examples] feat: support custom trajectory selection (#310) · [diff](https://github.com/verl-project/uni-agent/commit/aa33dab753beb2294dad727207dee59b19bf7eb2) · `tests/uni_agent/framework/test_generate_sequences_on_cpu.py`, `tests/uni_agent/framework/test_trajectory_selection_on_cpu.py`
+- 2026-11-20 [#310](https://github.com/verl-project/uni-agent/pull/310) [framework, gateway, examples] feat: support custom trajectory selection (#310) · [diff](https://github.com/verl-project/uni-agent/commit/aa33dab753beb2294dad727207dee59b19bf7eb2)
 
-- 2026-11-19 [#264](https://github.com/verl-project/uni-agent/pull/264) [framework] feat: publish per-session status markers to TransferQueue (#264) · [diff](https://github.com/verl-project/uni-agent/commit/521efceb651d35a4ca67f4720020f474d4878a8f) · `tests/uni_agent/framework/test_generate_sequences_on_cpu.py`
+- 2026-11-19 [#264](https://github.com/verl-project/uni-agent/pull/264) [framework] feat: publish per-session status markers to TransferQueue (#264) · [diff](https://github.com/verl-project/uni-agent/commit/521efceb651d35a4ca67f4720020f474d4878a8f)
 
-- 2026-11-12 [#304](https://github.com/verl-project/uni-agent/pull/304) [build] feat: add a reproducible uv workspace (#304) · [diff](https://github.com/verl-project/uni-agent/commit/1fb99945acbe14dd870161bd55c4f9718f472ee3) · `.github/workflows/ci-cpu.yml`, `.github/workflows/ci-gpu.yml`
-
-对应路径的增删统计与变更摘录（未经人工提炼）: [JSON](../../evidence/backfill-diffs.json).
+- 2026-11-12 [#304](https://github.com/verl-project/uni-agent/pull/304) [build] feat: add a reproducible uv workspace (#304) · [diff](https://github.com/verl-project/uni-agent/commit/1fb99945acbe14dd870161bd55c4f9718f472ee3)
 
 ## 实现与测试文件覆盖
 
@@ -35,48 +33,48 @@
 
 按主线从新到旧。旁引表示被人工卡引用；其余路径匹配仅供发现。
 
-| 提交日期 | PR 和主题 | 覆盖 |
-| --- | --- | --- |
-| 2026-11-25 | [#347](https://github.com/verl-project/uni-agent/pull/347) [router] feat: expose native vLLM cache metadata (#347) | 仅路径命中 |
-| 2026-11-24 | [#311](https://github.com/verl-project/uni-agent/pull/311) [BREAKING][router] refactor: decouple collector application and store capabilities (#311) | 仅路径命中 |
-| 2026-11-20 | [#310](https://github.com/verl-project/uni-agent/pull/310) [framework, gateway, examples] feat: support custom trajectory selection (#310) | 仅路径命中 |
-| 2026-11-19 | [#335](https://github.com/verl-project/uni-agent/pull/335) [router] test: wait for publisher shutdown before rebinding (#335) | 被旁引：[routing #302](../routing/README.zh.md#pr-302) |
-| 2026-11-19 | [#264](https://github.com/verl-project/uni-agent/pull/264) [framework] feat: publish per-session status markers to TransferQueue (#264) | 仅路径命中 |
-| 2026-11-16 | [#302](https://github.com/verl-project/uni-agent/pull/302) [router] fix: recover KV streams after disconnects and harden cleanup (#302) | 主卡：[routing #302](../routing/README.zh.md#pr-302) |
-| 2026-11-12 | [#304](https://github.com/verl-project/uni-agent/pull/304) [build] feat: add a reproducible uv workspace (#304) | 仅路径命中 |
-| 2026-11-04 | [#283](https://github.com/verl-project/uni-agent/pull/283) [framework, gateway, training, examples] feat: add multi-agent multi-policy training recipe (#283) | 仅路径命中 |
-| 2026-10-31 | [#293](https://github.com/verl-project/uni-agent/pull/293) [ci] refactor: fix detect logic (#293) | 被旁引：[testing #274](../testing/README.zh.md#pr-274) |
-| 2026-10-29 | [#284](https://github.com/verl-project/uni-agent/pull/284) [ci] refactor: add test cases filter (#284) | 被旁引：[testing #274](../testing/README.zh.md#pr-274) |
-| 2026-10-25 | [#279](https://github.com/verl-project/uni-agent/pull/279) [ci] refactor: optimize codecov upload (#279) | 仅路径命中 |
-| 2026-10-22 | [#216](https://github.com/verl-project/uni-agent/pull/216) [router] fix: support mapping-formatted vLLM KV events (#216) | 被旁引：[testing #141](../testing/README.zh.md#pr-141) |
-| 2026-10-14 | [#198](https://github.com/verl-project/uni-agent/pull/198) [ci] refactor: add gpu ci (#198) | 仅路径命中 |
-| 2026-10-01 | [#237](https://github.com/verl-project/uni-agent/pull/237) [framework, tasks] feat: retain runner scoring diagnostics in trajectories (#237) | 仅路径命中 |
-| 2026-09-28 | [#221](https://github.com/verl-project/uni-agent/pull/221) [gateway, framework, docs] feat: expose trajectory observability (#221) | 仅路径命中 |
-| 2026-09-17 | [#204](https://github.com/verl-project/uni-agent/pull/204) [BREAKING][gateway, framework, docs] feat: coalesce all exact in-flight requests by default (#204) | 仅路径命中 |
-| 2026-09-17 | [#193](https://github.com/verl-project/uni-agent/pull/193) [agents, framework, gateway, docs, examples] refactor: align white-box sampling configuration (#193) | 仅路径命中 |
-| 2026-09-14 | [#190](https://github.com/verl-project/uni-agent/pull/190) [framework] fix: mark prompt groups running before rollout (#190) | 仅路径命中 |
-| 2026-09-11 | [#144](https://github.com/verl-project/uni-agent/pull/144) [BREAKING][framework, docs] feat: pass task results to trajectory postprocessors (#144) | 仅路径命中 |
-| 2026-09-11 | [#164](https://github.com/verl-project/uni-agent/pull/164) [gateway] feat: integrate Continuous Token encoding (#164) | 仅路径命中 |
-| 2026-09-11 | [#141](https://github.com/verl-project/uni-agent/pull/141) [framework, gateway] feat: add agent-aware router (#141) | 主卡：[testing #141](../testing/README.zh.md#pr-141) |
-| 2026-09-04 | [#109](https://github.com/verl-project/uni-agent/pull/109) [BREAKING][framework, gateway, tasks] refactor: replace mixed reward info with typed runner results (#109) | 仅路径命中 |
-| 2026-09-01 | [#159](https://github.com/verl-project/uni-agent/pull/159) [ci] refactor: add cpu and level label (#159) | 仅路径命中 |
-| 2026-08-26 | [#153](https://github.com/verl-project/uni-agent/pull/153) [framework] chore: clarify Gateway framework and runner names (#153) | 仅路径命中 |
-| 2026-08-25 | [#145](https://github.com/verl-project/uni-agent/pull/145) [framework] fix: clean up cancelled runner sessions (#145) | 仅路径命中 |
-| 2026-08-25 | [#143](https://github.com/verl-project/uni-agent/pull/143) [framework] feat: add trajectory postprocessor hook (#143) | 仅路径命中 |
-| 2026-08-25 | [#124](https://github.com/verl-project/uni-agent/pull/124) [tools, agents] feat: Instrument Uni-Agent with RL-Insight Agent Loop Observability (#124) | 仅路径命中 |
-| 2026-08-23 | [#128](https://github.com/verl-project/uni-agent/pull/128) [examples] feat: blackbox mini-swe-agent training recipe (#128) | 主卡：[architecture #128](../architecture/README.zh.md#pr-128); 被旁引：[sandbox #235](../sandbox/README.zh.md#pr-235) |
-| 2026-08-21 | [#131](https://github.com/verl-project/uni-agent/pull/131) [gateway] feat: add tool parser cache opt-out (#131) | 仅路径命中 |
-| 2026-08-19 | [#127](https://github.com/verl-project/uni-agent/pull/127) [gateway] perf: add tool parser cache (#127) | 仅路径命中 |
-| 2026-07-30 | [#103](https://github.com/verl-project/uni-agent/pull/103) [gateway, framework] fix: propagate gateway-reported weight versions to trajectories (#103) | 仅路径命中 |
-| 2026-07-29 | [#97](https://github.com/verl-project/uni-agent/pull/97) [core] fix: enforce total trajectory capacity instead of response length (#97) | 仅路径命中 |
-| 2026-07-28 | [#96](https://github.com/verl-project/uni-agent/pull/96) [agents, framework, tasks] feat: add trainability-aware trajectory masking (#96) | 仅路径命中 |
-| 2026-07-24 | [#90](https://github.com/verl-project/uni-agent/pull/90) [examples, docs] feat: add end-to-end Agent RL training recipes (#90) | 仅路径命中 |
-| 2026-07-24 | [#92](https://github.com/verl-project/uni-agent/pull/92) [core] fix: stop fabricating rollout log probabilities (#92) | 仅路径命中 |
-| 2026-07-23 | [#88](https://github.com/verl-project/uni-agent/pull/88) [core] feat: support rollback for rewritten last assistant messages (#88) | 被旁引：[gateway #333](../gateway/README.zh.md#pr-333) |
-| 2026-07-21 | [#85](https://github.com/verl-project/uni-agent/pull/85) [BREAKING][core] refactor: centralize distributed session logging (#85) | 仅路径命中 |
-| 2026-07-17 | [#66](https://github.com/verl-project/uni-agent/pull/66) [train] feat: Multiple Linear Chains for Gateway Sessions (#66) | 仅路径命中 |
-| 2026-07-16 | [#78](https://github.com/verl-project/uni-agent/pull/78) [examples] feat: add Claude Code blackbox training recipe (#78) | 仅路径命中 |
-| 2026-06-18 | [#58](https://github.com/verl-project/uni-agent/pull/58) [train] feat: Add AgentFramework base class and OpenAI example implementation (#58) | 被旁引：[architecture #25](../architecture/README.zh.md#pr-25) |
+| 提交日期 | PR 和主题 | 覆盖 | 本专题变更路径 |
+| --- | --- | --- | --- |
+| 2026-11-25 | [#347](https://github.com/verl-project/uni-agent/pull/347) [router] feat: expose native vLLM cache metadata (#347) | 仅路径命中 | `.github/workflows/ci-cpu.yml` |
+| 2026-11-24 | [#311](https://github.com/verl-project/uni-agent/pull/311) [BREAKING][router] refactor: decouple collector application and store capabilities (#311) | 仅路径命中 | `tests/uni_agent/agent_aware_router/collectors/test_route_data_provider_gpu_prefix_hit_rate.py` |
+| 2026-11-20 | [#310](https://github.com/verl-project/uni-agent/pull/310) [framework, gateway, examples] feat: support custom trajectory selection (#310) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py`, `tests/uni_agent/framework/test_trajectory_selection_on_cpu.py` |
+| 2026-11-19 | [#335](https://github.com/verl-project/uni-agent/pull/335) [router] test: wait for publisher shutdown before rebinding (#335) | 被旁引：[routing #302](../routing/README.zh.md#pr-302) | `tests/uni_agent/agent_aware_router/collectors/test_zmq_transport.py` |
+| 2026-11-19 | [#264](https://github.com/verl-project/uni-agent/pull/264) [framework] feat: publish per-session status markers to TransferQueue (#264) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-11-16 | [#302](https://github.com/verl-project/uni-agent/pull/302) [router] fix: recover KV streams after disconnects and harden cleanup (#302) | 主卡：[routing #302](../routing/README.zh.md#pr-302) | `tests/uni_agent/agent_aware_router/collectors/test_route_data_provider_gpu_prefix_hit_rate.py`, `tests/uni_agent/agent_aware_router/collectors/test_zmq_transport.py` |
+| 2026-11-12 | [#304](https://github.com/verl-project/uni-agent/pull/304) [build] feat: add a reproducible uv workspace (#304) | 仅路径命中 | `.github/workflows/ci-cpu.yml`, `.github/workflows/ci-gpu.yml` |
+| 2026-11-04 | [#283](https://github.com/verl-project/uni-agent/pull/283) [framework, gateway, training, examples] feat: add multi-agent multi-policy training recipe (#283) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-10-31 | [#293](https://github.com/verl-project/uni-agent/pull/293) [ci] refactor: fix detect logic (#293) | 被旁引：[testing #274](../testing/README.zh.md#pr-274) | `.github/workflows/ci-cpu.yml`, `.github/workflows/ci-gpu.yml` |
+| 2026-10-29 | [#284](https://github.com/verl-project/uni-agent/pull/284) [ci] refactor: add test cases filter (#284) | 被旁引：[testing #274](../testing/README.zh.md#pr-274) | `.github/workflows/ci-cpu.yml`, `.github/workflows/ci-gpu.yml` |
+| 2026-10-25 | [#279](https://github.com/verl-project/uni-agent/pull/279) [ci] refactor: optimize codecov upload (#279) | 仅路径命中 | `.github/workflows/ci-gpu.yml` |
+| 2026-10-22 | [#216](https://github.com/verl-project/uni-agent/pull/216) [router] fix: support mapping-formatted vLLM KV events (#216) | 被旁引：[testing #141](../testing/README.zh.md#pr-141) | `tests/uni_agent/agent_aware_router/collectors/test_route_data_provider_gpu_prefix_hit_rate.py` |
+| 2026-10-14 | [#198](https://github.com/verl-project/uni-agent/pull/198) [ci] refactor: add gpu ci (#198) | 仅路径命中 | `.github/workflows/ci-cpu.yml`, `.github/workflows/ci-gpu.yml` |
+| 2026-10-01 | [#237](https://github.com/verl-project/uni-agent/pull/237) [framework, tasks] feat: retain runner scoring diagnostics in trajectories (#237) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-09-28 | [#221](https://github.com/verl-project/uni-agent/pull/221) [gateway, framework, docs] feat: expose trajectory observability (#221) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-09-17 | [#204](https://github.com/verl-project/uni-agent/pull/204) [BREAKING][gateway, framework, docs] feat: coalesce all exact in-flight requests by default (#204) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-09-17 | [#193](https://github.com/verl-project/uni-agent/pull/193) [agents, framework, gateway, docs, examples] refactor: align white-box sampling configuration (#193) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-09-14 | [#190](https://github.com/verl-project/uni-agent/pull/190) [framework] fix: mark prompt groups running before rollout (#190) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-09-11 | [#144](https://github.com/verl-project/uni-agent/pull/144) [BREAKING][framework, docs] feat: pass task results to trajectory postprocessors (#144) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-09-11 | [#164](https://github.com/verl-project/uni-agent/pull/164) [gateway] feat: integrate Continuous Token encoding (#164) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-09-11 | [#141](https://github.com/verl-project/uni-agent/pull/141) [framework, gateway] feat: add agent-aware router (#141) | 主卡：[testing #141](../testing/README.zh.md#pr-141) | `tests/uni_agent/agent_aware_router/collectors/test_route_data_provider_gpu_prefix_hit_rate.py` |
+| 2026-09-04 | [#109](https://github.com/verl-project/uni-agent/pull/109) [BREAKING][framework, gateway, tasks] refactor: replace mixed reward info with typed runner results (#109) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-09-01 | [#159](https://github.com/verl-project/uni-agent/pull/159) [ci] refactor: add cpu and level label (#159) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-08-26 | [#153](https://github.com/verl-project/uni-agent/pull/153) [framework] chore: clarify Gateway framework and runner names (#153) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-08-25 | [#145](https://github.com/verl-project/uni-agent/pull/145) [framework] fix: clean up cancelled runner sessions (#145) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-08-25 | [#143](https://github.com/verl-project/uni-agent/pull/143) [framework] feat: add trajectory postprocessor hook (#143) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-08-25 | [#124](https://github.com/verl-project/uni-agent/pull/124) [tools, agents] feat: Instrument Uni-Agent with RL-Insight Agent Loop Observability (#124) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-08-23 | [#128](https://github.com/verl-project/uni-agent/pull/128) [examples] feat: blackbox mini-swe-agent training recipe (#128) | 主卡：[architecture #128](../architecture/README.zh.md#pr-128); 被旁引：[sandbox #235](../sandbox/README.zh.md#pr-235) | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-08-21 | [#131](https://github.com/verl-project/uni-agent/pull/131) [gateway] feat: add tool parser cache opt-out (#131) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-08-19 | [#127](https://github.com/verl-project/uni-agent/pull/127) [gateway] perf: add tool parser cache (#127) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-07-30 | [#103](https://github.com/verl-project/uni-agent/pull/103) [gateway, framework] fix: propagate gateway-reported weight versions to trajectories (#103) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-07-29 | [#97](https://github.com/verl-project/uni-agent/pull/97) [core] fix: enforce total trajectory capacity instead of response length (#97) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-07-28 | [#96](https://github.com/verl-project/uni-agent/pull/96) [agents, framework, tasks] feat: add trainability-aware trajectory masking (#96) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-07-24 | [#90](https://github.com/verl-project/uni-agent/pull/90) [examples, docs] feat: add end-to-end Agent RL training recipes (#90) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-07-24 | [#92](https://github.com/verl-project/uni-agent/pull/92) [core] fix: stop fabricating rollout log probabilities (#92) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-07-23 | [#88](https://github.com/verl-project/uni-agent/pull/88) [core] feat: support rollback for rewritten last assistant messages (#88) | 被旁引：[gateway #333](../gateway/README.zh.md#pr-333) | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-07-21 | [#85](https://github.com/verl-project/uni-agent/pull/85) [BREAKING][core] refactor: centralize distributed session logging (#85) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-07-17 | [#66](https://github.com/verl-project/uni-agent/pull/66) [train] feat: Multiple Linear Chains for Gateway Sessions (#66) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-07-16 | [#78](https://github.com/verl-project/uni-agent/pull/78) [examples] feat: add Claude Code blackbox training recipe (#78) | 仅路径命中 | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
+| 2026-06-18 | [#58](https://github.com/verl-project/uni-agent/pull/58) [train] feat: Add AgentFramework base class and OpenAI example implementation (#58) | 被旁引：[architecture #25](../architecture/README.zh.md#pr-25) | `tests/uni_agent/framework/test_generate_sequences_on_cpu.py` |
 
 ## 决策卡与变更摘录
 
@@ -132,9 +130,30 @@
 
 **今天怎么核对。** 2026-11-20，上游 `main@541ec633`。[CPU workflow 的触发和 run 条件](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/.github/workflows/ci-cpu.yml#L3-L24)是面向 main 的 `pull_request`，且要求 `changes.outputs.cpu` 为真；不是 #274 提出的评论流程。复核某次实际检查，应查运行记录里的事件、checkout SHA、`run` job 是否执行及 pytest 输出，再看 [`cpu-gate` 的判定](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/.github/workflows/ci-cpu.yml#L77-L87)。不能从一个绿色 gate 直接推断测试运行过。
 
+- workflow: [`.github/workflows/ci-cpu.yml`](https://github.com/verl-project/uni-agent/blob/f502c237b96b4113fcb012d0dd0a9416ce0fff99/.github/workflows/ci-cpu.yml#L4) (+24/−0); 历史 diff 节选
+
+````diff
++  issue_comment:
++    types: created
+````
+
+- workflow: [`.github/workflows/ci-gpu.yml`](https://github.com/verl-project/uni-agent/pull/274/files) (+1/−1); 历史 diff 节选
+
+````diff
+-    branches: [ "main" ]
++    branches: [ "develop" ]
+````
+
+- workflow: [`.github/workflows/ci-npu.yml`](https://github.com/verl-project/uni-agent/pull/274/files) (+1/−1); 历史 diff 节选
+
+````diff
+-    branches: [ "main" ]
++    branches: [ "develop" ]
+````
+
 ## 尚未合入的候选
 
-仅按标题匹配，不代表已合入。快照： 2026-12-01 · [JSON](../../evidence/open-pr-watch.json).
+仅按标题匹配，不代表已合入。快照： 2026-12-01.
 
 - [#354](https://github.com/verl-project/uni-agent/pull/354) [ci] perf: drop unused pip cache and in-cluster nginx pypi mirror from NPU workflow
 

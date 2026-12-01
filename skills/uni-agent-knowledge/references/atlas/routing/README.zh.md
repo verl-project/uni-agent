@@ -1,6 +1,6 @@
 # routing: PR 历史
 
-生成入口： `render_history.py`. [English](README.en.md) · [中文](README.zh.md) · [人工审查原文](../../history/routing.md) · [完整变更文件记录](../../evidence/routing.json)
+生成入口： `render_history.py`. [English](README.en.md) · [中文](README.zh.md) · [人工审查原文](../../history/routing.md)
 
 第一父提交历史截至 [`be7acb00`](https://github.com/verl-project/uni-agent/tree/be7acb0039dc4302ceb19c1c04cf3c085641d76a). 选择了 8 个路径；8 次主线变更带 PR 编号；本专题有 1 张主卡。
 
@@ -8,17 +8,15 @@
 
 只显示最近五个尚未写入卡片的匹配项。改过同一文件能证明有交集，不能证明设计理由。
 
-- 2026-11-24 [#311](https://github.com/verl-project/uni-agent/pull/311) [BREAKING][router] refactor: decouple collector application and store capabilities (#311) · [diff](https://github.com/verl-project/uni-agent/commit/795e40d85f98ecf5dfc25990009347821823eaae) · `uni_agent/agent_aware_router/balancer.py`, `uni_agent/agent_aware_router/collectors/collector.py`, `uni_agent/agent_aware_router/store/contracts.py`, `uni_agent/agent_aware_router/store/data_store.py`, `uni_agent/agent_aware_router/strategies/kvc_aware.py`, `uni_agent/agent_aware_router/strategies/routing.py`
+- 2026-11-24 [#311](https://github.com/verl-project/uni-agent/pull/311) [BREAKING][router] refactor: decouple collector application and store capabilities (#311) · [diff](https://github.com/verl-project/uni-agent/commit/795e40d85f98ecf5dfc25990009347821823eaae)
 
-- 2026-11-04 [#257](https://github.com/verl-project/uni-agent/pull/257) [router, examples, docs] feat: dispatch-time in-flight block book for cold-start-free capacity routing and remaining-cap sticky rebind (#257) · [diff](https://github.com/verl-project/uni-agent/commit/df07daaa9ebef24bd84915e8f660b0a5f3de1f21) · `uni_agent/agent_aware_router/collectors/collector.py`, `uni_agent/agent_aware_router/store/data_store.py`, `uni_agent/agent_aware_router/strategies/kvc_aware.py`
+- 2026-11-04 [#257](https://github.com/verl-project/uni-agent/pull/257) [router, examples, docs] feat: dispatch-time in-flight block book for cold-start-free capacity routing and remaining-cap sticky rebind (#257) · [diff](https://github.com/verl-project/uni-agent/commit/df07daaa9ebef24bd84915e8f660b0a5f3de1f21)
 
-- 2026-10-13 [#225](https://github.com/verl-project/uni-agent/pull/225) [gateway] feat: capacity_token_aware soft random pick top one (#225) · [diff](https://github.com/verl-project/uni-agent/commit/13f14f361912bf0c4cd53701bfe1e9d09510a3df) · `uni_agent/agent_aware_router/strategies/kvc_aware.py`
+- 2026-10-13 [#225](https://github.com/verl-project/uni-agent/pull/225) [gateway] feat: capacity_token_aware soft random pick top one (#225) · [diff](https://github.com/verl-project/uni-agent/commit/13f14f361912bf0c4cd53701bfe1e9d09510a3df)
 
-- 2026-09-20 [#212](https://github.com/verl-project/uni-agent/pull/212) [framework] feat: discover vLLM KV event sources for agent-aware routing (#212) · [diff](https://github.com/verl-project/uni-agent/commit/092fdb0b78bfa24be2def642e050a687aa2045aa) · `uni_agent/agent_aware_router/balancer.py`
+- 2026-09-20 [#212](https://github.com/verl-project/uni-agent/pull/212) [framework] feat: discover vLLM KV event sources for agent-aware routing (#212) · [diff](https://github.com/verl-project/uni-agent/commit/092fdb0b78bfa24be2def642e050a687aa2045aa)
 
-- 2026-09-17 [#177](https://github.com/verl-project/uni-agent/pull/177) [logging, docs, ci] feat: enhance terminal logger (#177) · [diff](https://github.com/verl-project/uni-agent/commit/ef9e784f9b05d43a775b10e106dfaac3c9c53485) · `uni_agent/agent_aware_router/balancer.py`, `uni_agent/agent_aware_router/collectors/collector.py`, `uni_agent/agent_aware_router/collectors/transport/zmq.py`, `uni_agent/agent_aware_router/strategies/kvc_aware.py`, `uni_agent/agent_aware_router/strategies/routing.py`
-
-对应路径的增删统计与变更摘录（未经人工提炼）: [JSON](../../evidence/backfill-diffs.json).
+- 2026-09-17 [#177](https://github.com/verl-project/uni-agent/pull/177) [logging, docs, ci] feat: enhance terminal logger (#177) · [diff](https://github.com/verl-project/uni-agent/commit/ef9e784f9b05d43a775b10e106dfaac3c9c53485)
 
 ## 实现与测试文件覆盖
 
@@ -37,16 +35,16 @@
 
 按主线从新到旧。旁引表示被人工卡引用；其余路径匹配仅供发现。
 
-| 提交日期 | PR 和主题 | 覆盖 |
-| --- | --- | --- |
-| 2026-11-24 | [#311](https://github.com/verl-project/uni-agent/pull/311) [BREAKING][router] refactor: decouple collector application and store capabilities (#311) | 仅路径命中 |
-| 2026-11-19 | [#335](https://github.com/verl-project/uni-agent/pull/335) [router] test: wait for publisher shutdown before rebinding (#335) | 被旁引：[routing #302](../routing/README.zh.md#pr-302) |
-| 2026-11-16 | [#302](https://github.com/verl-project/uni-agent/pull/302) [router] fix: recover KV streams after disconnects and harden cleanup (#302) | 主卡：[routing #302](../routing/README.zh.md#pr-302) |
-| 2026-11-04 | [#257](https://github.com/verl-project/uni-agent/pull/257) [router, examples, docs] feat: dispatch-time in-flight block book for cold-start-free capacity routing and remaining-cap sticky rebind (#257) | 仅路径命中 |
-| 2026-10-13 | [#225](https://github.com/verl-project/uni-agent/pull/225) [gateway] feat: capacity_token_aware soft random pick top one (#225) | 仅路径命中 |
-| 2026-09-20 | [#212](https://github.com/verl-project/uni-agent/pull/212) [framework] feat: discover vLLM KV event sources for agent-aware routing (#212) | 仅路径命中 |
-| 2026-09-17 | [#177](https://github.com/verl-project/uni-agent/pull/177) [logging, docs, ci] feat: enhance terminal logger (#177) | 仅路径命中 |
-| 2026-09-11 | [#141](https://github.com/verl-project/uni-agent/pull/141) [framework, gateway] feat: add agent-aware router (#141) | 主卡：[testing #141](../testing/README.zh.md#pr-141) |
+| 提交日期 | PR 和主题 | 覆盖 | 本专题变更路径 |
+| --- | --- | --- | --- |
+| 2026-11-24 | [#311](https://github.com/verl-project/uni-agent/pull/311) [BREAKING][router] refactor: decouple collector application and store capabilities (#311) | 仅路径命中 | `uni_agent/agent_aware_router/balancer.py`, `uni_agent/agent_aware_router/collectors/collector.py`, `uni_agent/agent_aware_router/store/contracts.py`, `uni_agent/agent_aware_router/store/data_store.py`, `uni_agent/agent_aware_router/strategies/kvc_aware.py`, `uni_agent/agent_aware_router/strategies/routing.py` |
+| 2026-11-19 | [#335](https://github.com/verl-project/uni-agent/pull/335) [router] test: wait for publisher shutdown before rebinding (#335) | 被旁引：[routing #302](../routing/README.zh.md#pr-302) | `tests/uni_agent/agent_aware_router/collectors/test_zmq_transport.py` |
+| 2026-11-16 | [#302](https://github.com/verl-project/uni-agent/pull/302) [router] fix: recover KV streams after disconnects and harden cleanup (#302) | 主卡：[routing #302](../routing/README.zh.md#pr-302) | `tests/uni_agent/agent_aware_router/collectors/test_zmq_transport.py`, `uni_agent/agent_aware_router/balancer.py`, `uni_agent/agent_aware_router/collectors/collector.py`, `uni_agent/agent_aware_router/collectors/transport/zmq.py`, `uni_agent/agent_aware_router/store/data_store.py`, `uni_agent/agent_aware_router/strategies/kvc_aware.py` |
+| 2026-11-04 | [#257](https://github.com/verl-project/uni-agent/pull/257) [router, examples, docs] feat: dispatch-time in-flight block book for cold-start-free capacity routing and remaining-cap sticky rebind (#257) | 仅路径命中 | `uni_agent/agent_aware_router/collectors/collector.py`, `uni_agent/agent_aware_router/store/data_store.py`, `uni_agent/agent_aware_router/strategies/kvc_aware.py` |
+| 2026-10-13 | [#225](https://github.com/verl-project/uni-agent/pull/225) [gateway] feat: capacity_token_aware soft random pick top one (#225) | 仅路径命中 | `uni_agent/agent_aware_router/strategies/kvc_aware.py` |
+| 2026-09-20 | [#212](https://github.com/verl-project/uni-agent/pull/212) [framework] feat: discover vLLM KV event sources for agent-aware routing (#212) | 仅路径命中 | `uni_agent/agent_aware_router/balancer.py` |
+| 2026-09-17 | [#177](https://github.com/verl-project/uni-agent/pull/177) [logging, docs, ci] feat: enhance terminal logger (#177) | 仅路径命中 | `uni_agent/agent_aware_router/balancer.py`, `uni_agent/agent_aware_router/collectors/collector.py`, `uni_agent/agent_aware_router/collectors/transport/zmq.py`, `uni_agent/agent_aware_router/strategies/kvc_aware.py`, `uni_agent/agent_aware_router/strategies/routing.py` |
+| 2026-09-11 | [#141](https://github.com/verl-project/uni-agent/pull/141) [framework, gateway] feat: add agent-aware router (#141) | 主卡：[testing #141](../testing/README.zh.md#pr-141) | `uni_agent/agent_aware_router/balancer.py`, `uni_agent/agent_aware_router/collectors/collector.py`, `uni_agent/agent_aware_router/collectors/transport/zmq.py`, `uni_agent/agent_aware_router/store/data_store.py`, `uni_agent/agent_aware_router/strategies/kvc_aware.py`, `uni_agent/agent_aware_router/strategies/routing.py` |
 
 ## 决策卡与变更摘录
 
@@ -90,7 +88,7 @@
 
 ## 尚未合入的候选
 
-仅按标题匹配，不代表已合入。快照： 2026-12-01 · [JSON](../../evidence/open-pr-watch.json).
+仅按标题匹配，不代表已合入。快照： 2026-12-01.
 
 - [#357](https://github.com/verl-project/uni-agent/pull/357) [examples] feat: add opt-in agent-aware routing to Claude Code SWE tr…
 
