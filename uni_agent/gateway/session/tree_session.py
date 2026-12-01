@@ -16,7 +16,13 @@ from typing import Any
 from fastapi import HTTPException
 
 from uni_agent.gateway.session.codec import MessageCodec
-from uni_agent.gateway.session.session import GatewaySession, GenerationOutcome, InflightRequest, SessionPhase
+from uni_agent.gateway.session.session import (
+    GatewaySession,
+    GenerationOutcome,
+    InflightRequest,
+    SessionPhase,
+    _merge_routed_experts,
+)
 from uni_agent.gateway.session.topk import (
     extract_assistant_topk,
     linearize_tree_topk,
@@ -65,6 +71,7 @@ class MessageNode:
     response_topk_ids: Any | None = None
     response_topk_log_probs: Any | None = None
     response_support_complete: Any | None = None
+    routed_experts_prefix_length: int = 0
     # Context merge trimming; prompt_ids already includes inserted boundary tokens.
     removed_prefix_token_count: int = 0
     image_data: list[Any] | None = None
@@ -93,6 +100,7 @@ class _MountedGeneration:
     video_data: list[Any] | None
     target_node: MessageNode
     merge_backup: MessageNode | None
+    routed_experts_prefix: Any | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -295,6 +303,13 @@ class TreeGatewaySession(GatewaySession):
                     node.min_global_steps = extra_fields.get("min_global_steps")
                     node.max_global_steps = extra_fields.get("max_global_steps")
                     routed_experts = getattr(output, "routed_experts", None)
+                    if routed_experts is not None:
+                        routed_experts = _merge_routed_experts(
+                            mounted.routed_experts_prefix,
+                            routed_experts,
+                        )
+                    else:
+                        routed_experts = mounted.routed_experts_prefix
                     node.status = "COMPLETED"
                     previous_leaf = self.leaves.get(node.chain_id)
                     if previous_leaf is not None:
@@ -320,6 +335,8 @@ class TreeGatewaySession(GatewaySession):
                     self.leaves[chain_id] = node
                     if routed_experts is not None:
                         self._routed_experts_by_chain[chain_id] = routed_experts
+                    else:
+                        self._routed_experts_by_chain.pop(chain_id, None)
                     if finish_reason == "length" and remaining_capacity and len(response_ids) >= remaining_capacity:
                         logger.warning(
                             "Generation reached trajectory capacity: session=%s context_tokens=%s "
@@ -693,6 +710,21 @@ class TreeGatewaySession(GatewaySession):
             agent_context=agent_context,
             chain_id=chain_id,
         )
+        routing_chain_id = merge_candidate.chain_id if merge_candidate is not None else parent.chain_id
+        previous_routed_experts = self._routed_experts_by_chain.get(routing_chain_id)
+        routed_experts_prefix = None
+        if chain_id and previous_routed_experts is not None:
+            unchanged_prefix_length = len(context_ids) - len(prompt_ids)
+            retained_prefix_length = (
+                min(merge_candidate.routed_experts_prefix_length, unchanged_prefix_length)
+                if merge_candidate is not None
+                else unchanged_prefix_length
+            )
+            if retained_prefix_length > 0:
+                routed_experts_prefix = previous_routed_experts[:retained_prefix_length]
+        target_node.routed_experts_prefix_length = (
+            len(routed_experts_prefix) if routed_experts_prefix is not None else 0
+        )
         try:
             parent.children.append(target_node)
             if merge_candidate is not None:
@@ -706,6 +738,7 @@ class TreeGatewaySession(GatewaySession):
             video_data=video_data,
             target_node=target_node,
             merge_backup=merge_candidate,
+            routed_experts_prefix=routed_experts_prefix,
         )
 
     async def _rollback_mounted_branch(
@@ -803,6 +836,12 @@ class TreeGatewaySession(GatewaySession):
                             trimmed_complete.copy() if has_topk and trimmed_complete is not None else None
                         )
             trajectory.response_logprobs = trajectory.response_logprobs or None
+            if trajectory.routed_experts is not None:
+                prefix_len = min(
+                    backup.routed_experts_prefix_length,
+                    len(trajectory.prompt_ids) + len(trajectory.response_ids),
+                )
+                trajectory.routed_experts = trajectory.routed_experts[:prefix_len] if prefix_len > 0 else None
         trajectory.extra_fields["materialization_reason"] = "max_trajectory_length"
         # All conversion/validation precedes the state change; this runs under request_lock.
         self.leaves.pop(chain_id)

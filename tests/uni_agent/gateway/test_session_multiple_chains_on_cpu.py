@@ -1,7 +1,9 @@
 import asyncio
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import numpy as np
 import pytest
 from fastapi import HTTPException
 
@@ -155,6 +157,31 @@ class _VersionedBackend:
             log_probs=[-0.1] * len(token_ids),
             stop_reason="completed",
             extra_fields={"min_global_steps": min_steps, "max_global_steps": max_steps},
+        )
+
+
+class _RoutingBackend:
+    def __init__(self, steps):
+        self.steps = list(steps)
+        self.calls = []
+        self.routes = []
+
+    async def generate(self, request_id, *, prompt_ids, sampling_params, **kwargs):
+        del request_id, sampling_params, kwargs
+        text, route_start = self.steps.pop(0)
+        token_ids = _ids(text)
+        routed_experts = np.arange(
+            route_start,
+            route_start + len(prompt_ids) + len(token_ids) - 1,
+            dtype=np.uint16,
+        ).reshape(-1, 1, 1)
+        self.calls.append({"prompt_ids": list(prompt_ids), "token_ids": token_ids})
+        self.routes.append(routed_experts)
+        return TokenOutput(
+            token_ids=token_ids,
+            log_probs=[-0.1] * len(token_ids),
+            routed_experts=routed_experts,
+            stop_reason="completed",
         )
 
 
@@ -532,6 +559,61 @@ async def test_later_assistant_rollback_removes_only_the_response_side_gp():
     assert chain.buffer.response_mask == (
         [1] * len("A1") + [0] * len("user:second\nuser:replacement\nassistant:") + [1] * len("FIXED")
     )
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize("trim_boundary", [0, 2])
+async def test_multiturn_routes_preserve_rollout_prefix_across_merge_and_rollback(trim_boundary):
+    session = _session(
+        "multiturn-routes",
+        sampling_params={"logprobs": True},
+        enable_last_assistant_rollback=True,
+    )
+    if trim_boundary:
+        builder = session._codec._continuous_token_builder
+        orig_merge = builder._merge_context_token_ids
+        builder._merge_context_token_ids = lambda rt, app, **kw: replace(
+            orig_merge(rt[:-trim_boundary], app, **kw),
+            removed_prefix_token_count=trim_boundary,
+        )
+    backend = _RoutingBackend([("A1_END", 100), ("A2", 200), ("FIXED", 300)])
+    first_messages = [{"role": "user", "content": "start"}]
+    second_messages = [
+        *first_messages,
+        {"role": "assistant", "content": "A1_END"},
+        {"role": "user", "content": "second"},
+    ]
+    rewrite_messages = [
+        *second_messages[:2],
+        second_messages[2],
+        {"role": "user", "content": "replacement"},
+    ]
+
+    await _run(session, backend, first_messages)
+    await _run(session, backend, second_messages)
+    await _run(session, backend, rewrite_messages)
+    [trajectory] = await session.finalize()
+
+    first_tokens = backend.calls[0]["prompt_ids"] + backend.calls[0]["token_ids"]
+    second_prompt = backend.calls[1]["prompt_ids"]
+    first_token_prefix_length = next(
+        (index for index, (left, right) in enumerate(zip(first_tokens, second_prompt, strict=False)) if left != right),
+        min(len(first_tokens), len(second_prompt)),
+    )
+    first_route_prefix_length = min(len(backend.routes[0]), first_token_prefix_length)
+    expected_routes = np.concatenate(
+        (
+            backend.routes[0][:first_route_prefix_length],
+            backend.routes[2][first_route_prefix_length:],
+        ),
+        axis=0,
+    )
+
+    assert first_route_prefix_length > 0
+    np.testing.assert_array_equal(trajectory.routed_experts, expected_routes)
+    assert len(trajectory.routed_experts) + 1 == len(trajectory.prompt_ids) + len(trajectory.response_ids)
 
 
 @pytest.mark.cpu
