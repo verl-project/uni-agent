@@ -225,10 +225,9 @@ class AgentKitSandbox(Sandbox):
         env: dict[str, str] | None = None,
     ) -> ExecResult:
         script, markers = _wrap_command(argv, workdir, env)
-        body: dict[str, str | int] = {"command": script, "max_output_length": 0}
+        body: dict[str, str | int | float] = {"command": script, "max_output_length": 0}
         if timeout is not None:
-            seconds = max(1, int(timeout))
-            body.update(timeout=seconds, hard_timeout=seconds)
+            body.update(timeout=timeout, hard_timeout=timeout)
         # With no command timeout, AIO waits for completion. A fixed HTTP
         # deadline here would drop the result while the command keeps running.
         request_timeout = timeout + 60 if timeout is not None else None

@@ -141,7 +141,9 @@ async def test_cancel_during_create_cleans_up_after_stop_timeout(client, monkeyp
 
 
 @pytest.mark.asyncio
-async def test_exec_returns_timeout_when_agentkit_reports_running(client, start_server):
+@pytest.mark.parametrize("timeout", [0.1, 1, 1.9])
+@pytest.mark.parametrize("status", ["running", "timed_out"])
+async def test_exec_returns_timeout_when_agentkit_reports_running(client, start_server, timeout, status):
     async def run(request):
         body = await request.json()
         if body["timeout"] == 30:  # Startup probe
@@ -149,17 +151,41 @@ async def test_exec_returns_timeout_when_agentkit_reports_running(client, start_
                 subprocess.run, ["bash", "-c", body["command"]], capture_output=True, text=True, check=True
             )
             return web.json_response({"data": {"status": "completed", "output": result.stdout}})
-        assert body["timeout"] == body["hard_timeout"] == 1
-        return web.json_response({"data": {"status": "running"}})
+        assert body["timeout"] == body["hard_timeout"] == timeout
+        return web.json_response({"data": {"status": status}})
 
     app = web.Application()
     app.router.add_post("/v1/bash/exec", run)
     server = await start_server(app)
     client.get_session.return_value.endpoint = str(server.make_url("/"))
     async with AgentKitSandbox(tool_id="t-test") as sandbox:
-        result = await sandbox.exec_shell("sleep 5", timeout=1)
+        result = await sandbox.exec_shell("sleep 5", timeout=timeout)
         assert result.exit_code == -1
         assert "timed out" in result.stderr
+
+
+@pytest.mark.asyncio
+async def test_fractional_timeout_does_not_stop_command_early(client, start_server):
+    async def run(request):
+        body = await request.json()
+        process = await asyncio.create_subprocess_exec(
+            "bash", "-c", body["command"], stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+        )
+        try:
+            stdout, _ = await asyncio.wait_for(process.communicate(), timeout=body["hard_timeout"])
+        except TimeoutError:
+            process.kill()
+            await process.communicate()
+            return web.json_response({"data": {"status": "timed_out"}})
+        return web.json_response({"data": {"status": "completed", "output": stdout.decode()}})
+
+    app = web.Application()
+    app.router.add_post("/v1/bash/exec", run)
+    server = await start_server(app)
+    client.get_session.return_value.endpoint = str(server.make_url("/"))
+    async with AgentKitSandbox(tool_id="t-test") as sandbox:
+        result = await sandbox.exec_shell("sleep 1.2; printf complete", timeout=1.9)
+        assert (result.exit_code, result.stdout, result.stderr) == (0, "complete", "")
 
 
 @pytest.mark.asyncio
