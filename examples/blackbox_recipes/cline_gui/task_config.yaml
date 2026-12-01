@@ -1,0 +1,10 @@
+# Replace the image and driver paths with those provided by your GUI recipe.
+- name: cline
+  sandbox:
+    provider: docker
+    image: cline-gui:local
+  prepare_argv: ["/opt/cline/prepare"]
+  eval_argv: ["/opt/cline/evaluate"]
+  agent:
+    name: cline
+    gui_argv: ["/opt/cline/run-gui"]
