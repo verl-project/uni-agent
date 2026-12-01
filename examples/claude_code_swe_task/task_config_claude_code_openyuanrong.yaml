@@ -15,9 +15,8 @@
       claude: /opt/claude-code/bin/claude
     sandbox_kwargs:
       proxy_port: 38197
-      # Preserve the image PATH while preferring the mounted CLI and testbed tools.
+      # Prefer the task image's testbed Python and base conda.
       add_to_path:
-        - /opt/claude-code/bin
         - /opt/miniconda3/envs/testbed/bin
         - /opt/miniconda3/bin
   agent:
@@ -53,9 +52,8 @@
       claude: /opt/claude-code/bin/claude
     sandbox_kwargs:
       proxy_port: 38197
-      # Preserve the image PATH while preferring the mounted CLI and testbed tools.
+      # Prefer the task image's testbed Python and base conda.
       add_to_path:
-        - /opt/claude-code/bin
         - /opt/miniconda3/envs/testbed/bin
         - /opt/miniconda3/bin
   agent:

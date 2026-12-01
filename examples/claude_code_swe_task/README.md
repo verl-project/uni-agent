@@ -49,34 +49,16 @@ step, 8 responses per prompt, TP2/PP2/CP8 for training, and TP2 rollout replicas
 These defaults remain overridable through the environment variables defined at
 the top of `run_train.sh`.
 
-## Use the task image's testbed Conda environment
+## Python environment for SWE tasks
 
-Both task entries configure the existing `testbed` environment used by the
-SWE images. The OpenYuanrong provider prepends these directories to the image's
-existing PATH for command execution and persistent shells:
+Both task entries in [the OpenYuanrong configuration](task_config_claude_code_openyuanrong.yaml)
+prepend `/opt/miniconda3/envs/testbed/bin` and `/opt/miniconda3/bin` to the
+image's PATH. With the standard SWE image layout, `python -m pytest` uses the
+`testbed` interpreter and its installed packages. The second directory exposes
+the base `conda` executable.
 
-```yaml
-sandbox:
-  sandbox_kwargs:
-    add_to_path:
-      - /opt/claude-code/bin
-      - /opt/miniconda3/envs/testbed/bin
-      - /opt/miniconda3/bin
-agent:
-  extra_env:
-    CONDA_PREFIX: /opt/miniconda3/envs/testbed
-    CONDA_DEFAULT_ENV: testbed
-```
-
-The first directory supplies the mounted Claude CLI. The next two let Claude
-and its child processes resolve `python`, `pip`, `pytest`, and `conda` from the
-intended environment when those executables are installed there. The original
-PATH is retained so image-provided system tools remain available.
-
-`CONDA_PREFIX` and `CONDA_DEFAULT_ENV` describe the environment for Claude and
-its child processes; setting them alone does not select a Python interpreter.
-The PATH entries provide that selection. This configuration neither creates a
-Conda environment nor runs its activation hooks. If a task image uses a
-different installation path or environment name, update the paths and the two
-variables together. The reward evaluator keeps its existing explicit Conda
-activation independently of the Claude process environment.
+The agent passes `CONDA_PREFIX` and `CONDA_DEFAULT_ENV` to Claude Code and its
+child processes. Selecting the interpreter through PATH skips Conda activation
+hooks. Both reward scripts explicitly activate `testbed` before running tests.
+If you use a different image layout, update the paths and environment variables
+together.
