@@ -25,6 +25,9 @@ class GatewayManager:
     are normalized by the shared ``GatewayActor`` implementation.
     """
 
+    _pause_sandboxes = False
+    control_timeout_s = 120
+
     def __init__(
         self,
         llm_client: LLMServerClient | Mapping[str, LLMServerClient],
@@ -59,6 +62,15 @@ class GatewayManager:
         ]
         ray.get([gateway.start.remote() for gateway in self.gateways])
         self.gateway_count = len(self.gateways)
+        configs = gateway_actor_config.values() if isinstance(gateway_actor_config, Mapping) else [gateway_actor_config]
+        partial = next((cfg.sandbox_pause for cfg in configs if (cfg.sandbox_pause or {}).get("enabled")), {})
+        self._pause_sandboxes = bool(partial.get("enabled", False))
+        if self._pause_sandboxes:
+            # A drain can wait for generation, then an in-flight sandbox pause;
+            # resume must additionally complete restore and the owner handshake.
+            self.control_timeout_s = max(
+                120, float(partial.get("drain_timeout_s", 60)) + 2 * float(partial.get("sandbox_timeout_s", 90)) + 30
+            )
         self.active_sessions_per_gateway = [0 for _ in self.gateways]
         self._session_to_gateway_index: dict[str, int] = {}
 
@@ -90,7 +102,10 @@ class GatewayManager:
         self._session_to_gateway_index[session_id] = gateway_index
         self.active_sessions_per_gateway[gateway_index] += 1
         try:
-            return await gateway.create_session.remote(session_id=session_id, **kwargs)
+            handle = await gateway.create_session.remote(session_id=session_id, **kwargs)
+            if self._pause_sandboxes:
+                handle.lifecycle_owner = gateway
+            return handle
         except BaseException:
             self.active_sessions_per_gateway[gateway_index] -= 1
             self._session_to_gateway_index.pop(session_id, None)
@@ -119,3 +134,7 @@ class GatewayManager:
         self.gateway_count = 0
         self.active_sessions_per_gateway = []
         self._session_to_gateway_index = {}
+
+    async def wait_failure(self, session_id: str):
+        gateway, _ = self._get_gateway(session_id)
+        return await gateway.lifecycle_control.remote("wait_failure", session_id=session_id)

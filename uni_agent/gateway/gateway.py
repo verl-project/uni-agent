@@ -119,6 +119,9 @@ class _GatewayActor:
     session's creation-time binding.
     """
 
+    _lifecycle = None
+    _request_replay = None
+
     def __init__(
         self,
         config: GatewayActorConfig | Mapping[str, GatewayActorConfig],
@@ -144,6 +147,33 @@ class _GatewayActor:
         self._warned_discarded_request_sampling_param_keys: set[tuple[str, str]] = set()
         self._sessions: dict[str, GatewaySession] = {}
         self._session_policies: dict[str, str] = {}
+
+        self._lifecycle = None
+        self._request_replay = None
+        for policy_name, policy_config in self._policy_configs.items():
+            partial = policy_config.sandbox_pause or {}
+            if not partial.get("enabled"):
+                continue
+            if len(self._policy_configs) != 1 or policy_config.use_tree_trajectory_manager:
+                raise ValueError("sandbox pause requires one policy and sequential trajectories")
+            from uni_agent.sandbox_pause.lifecycle import SandboxLifecycle
+            from uni_agent.sandbox_pause.native_client import SandboxRolloutClient
+
+            self._lifecycle = SandboxLifecycle(
+                pause_timeout_s=float(partial.get("pause_timeout_s", 900)),
+                drain_timeout_s=float(partial.get("drain_timeout_s", 60)),
+            )
+            if partial.get("enabled", False):
+                from uni_agent.sandbox_pause.request_replay import RequestReplay
+                from uni_agent.sandbox_pause.sandbox_pause import SandboxPauseCoordinator
+
+                self._lifecycle.sandboxes = SandboxPauseCoordinator(
+                    self._lifecycle,
+                    timeout=float(partial.get("sandbox_timeout_s", 90)),
+                )
+                self._request_replay = RequestReplay()
+            self._backend = SandboxRolloutClient(self._policy_clients[policy_name], self._lifecycle)
+            self._policy_clients = {policy_name: self._backend}
 
         self._server_address = os.getenv("UNI_AGENT_GATEWAY_BIND_ADDRESS") or ray.util.get_node_ip_address().strip("[]")
         self._server_port: int | None = None
@@ -201,8 +231,11 @@ class _GatewayActor:
                 payload = await request.json()
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail="Invalid JSON body") from exc
-            return await self._handle_openai_chat_completions(
-                session_id=session_id, payload=payload, agent_context=agent_context_from_headers(request.headers)
+            return await self._handle_replay_request(
+                self._handle_openai_chat_completions,
+                session_id,
+                payload,
+                request,
             )
 
         @self._app.post("/sessions/{session_id}/v1/responses")
@@ -211,8 +244,11 @@ class _GatewayActor:
                 payload = await request.json()
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail="Invalid JSON body") from exc
-            return await self._handle_openai_responses(
-                session_id=session_id, payload=payload, agent_context=agent_context_from_headers(request.headers)
+            return await self._handle_replay_request(
+                self._handle_openai_responses,
+                session_id,
+                payload,
+                request,
             )
 
         @self._app.post("/sessions/{session_id}/v1/messages")
@@ -221,9 +257,28 @@ class _GatewayActor:
                 payload = await request.json()
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail="Invalid JSON body") from exc
-            return await self._handle_anthropic_messages(
-                session_id=session_id, payload=payload, agent_context=agent_context_from_headers(request.headers)
+            return await self._handle_replay_request(
+                self._handle_anthropic_messages,
+                session_id,
+                payload,
+                request,
             )
+
+    async def _handle_replay_request(self, handler, session_id, payload, request):
+        agent_context = agent_context_from_headers(request.headers)
+
+        async def generate():
+            return await handler(session_id=session_id, payload=payload, agent_context=agent_context)
+
+        if self._request_replay is not None and request.headers.get("X-Uniagent-Request-Id"):
+            self._get_session(session_id)
+            return await self._request_replay.run(
+                session_id,
+                request.headers["X-Uniagent-Request-Id"],
+                payload,
+                generate,
+            )
+        return await generate()
 
     def _require_started(self) -> None:
         """Raise if the HTTP server has not been started."""
@@ -369,6 +424,11 @@ class _GatewayActor:
 
     async def shutdown(self) -> None:
         """Stop the FastAPI server backing this gateway actor."""
+        if self._lifecycle is not None and self._lifecycle.sandboxes is not None:
+            await self._lifecycle.sandboxes.close()
+        if self._request_replay is not None:
+            for key in list(self._request_replay.sessions):
+                await self._request_replay.discard(key)
         if self._server_task is None:
             return
         self._server_task.cancel()
@@ -418,6 +478,8 @@ class _GatewayActor:
             metadata=metadata,
         )
         self._session_policies[session_id] = policy_name
+        if self._lifecycle is not None:
+            self._lifecycle.create(session_id)
         return handle
 
     async def finalize_session(self, session_id: str) -> list[Trajectory]:
@@ -426,6 +488,12 @@ class _GatewayActor:
         trajectories = await session.finalize()
         self._sessions.pop(session_id, None)
         self._session_policies.pop(session_id, None)
+        if self._request_replay is not None:
+            await self._request_replay.discard(session_id)
+        if self._lifecycle is not None:
+            if self._lifecycle.sandboxes is not None:
+                await self._lifecycle.sandboxes.unregister(session_id)
+            self._lifecycle.finish(session_id)
         return trajectories
 
     async def abort_session(self, session_id: str) -> None:
@@ -436,6 +504,62 @@ class _GatewayActor:
         await session.abort()
         self._sessions.pop(session_id, None)
         self._session_policies.pop(session_id, None)
+        if self._request_replay is not None:
+            await self._request_replay.discard(session_id)
+        if self._lifecycle is not None:
+            if self._lifecycle.sandboxes is not None:
+                await self._lifecycle.sandboxes.unregister(session_id)
+            self._lifecycle.finish(session_id)
+
+    async def lifecycle_control(self, operation: str, session_id: str | None = None, **kwargs):
+        """Private Ray control plane, never an unauthenticated provider HTTP endpoint."""
+        control = self._lifecycle
+        if control is None:
+            raise RuntimeError("sandbox_pause is not enabled")
+        if (
+            session_id is not None
+            and session_id not in control.records
+            and operation not in {"sandbox_unregister", "sandbox_wait"}
+        ):
+            return None
+        if operation == "pause":
+            return control.pause(session_id)
+        if operation == "resume":
+            version = kwargs["version"]
+            if (
+                type(version) is not int
+                or version < 0
+                or (control.ready_version is not None and version < control.ready_version)
+            ):
+                raise ValueError("invalid policy version")
+            if session_id is not None and (control.global_paused or version != control.ready_version):
+                raise ValueError("individual resume requires the current globally ready version")
+            if control.sandboxes is not None:
+                await control.sandboxes.resume(session_id)
+            return control.resume(kwargs["version"], session_id)
+        if operation == "status":
+            return control.status_all() if session_id is None else control.status(session_id)
+        if operation == "cancel":
+            return control.cancel(session_id, kwargs.get("reason", "cancelled"))
+        if operation == "wait_failure":
+            return await control.wait_failure(session_id)
+        if operation == "drain":
+            await control.wait_drained()
+            if control.sandboxes is not None:
+                await control.sandboxes.begin_pause()
+            return control.status_all()
+        if control.sandboxes is not None:
+            if operation == "sandbox_register":
+                return await control.sandboxes.register(session_id, **kwargs)
+            if operation == "sandbox_unregister":
+                return await control.sandboxes.unregister(session_id)
+            if operation == "sandbox_wait":
+                return await control.sandboxes.wait_change(session_id, kwargs["sequence"])
+            if operation == "sandbox_stream_quiet":
+                return control.sandboxes.acknowledge(session_id, kwargs["sequence"])
+            if operation == "sandbox_stream_ready":
+                return control.sandboxes.acknowledge_ready(session_id, kwargs["sequence"])
+        raise ValueError(f"Unknown lifecycle operation {operation}")
 
     async def get_session_state(self, session_id: str) -> dict[str, Any]:
         """Return a snapshot of a live session's state."""

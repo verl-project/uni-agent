@@ -134,7 +134,10 @@ class ClaudeCodeAgent(Agent):
         argv = self._claude_argv(user_prompt, system_prompt=system_prompt)
         env = self._claude_env(endpoint)
         logger.info("claude_code: launch with user_prompt:\n%s", user_prompt)
-        proc = await sandbox.exec(argv, env=env, timeout=cfg.run_timeout, workdir=workdir)
+        from uni_agent.sandbox_pause.sandbox_context import running_agent
+
+        with running_agent():
+            proc = await sandbox.exec(argv, env=env, timeout=cfg.run_timeout, workdir=workdir)
 
         out_tail = (proc.stdout or "").strip()[-2000:]
         err_tail = (proc.stderr or "").strip()[-2000:]

@@ -57,6 +57,7 @@ class SessionHandle:
 
     session_id: str
     base_url: str | None = None
+    lifecycle_owner: Any = field(default=None, repr=False, compare=False)
 
 
 @dataclass
