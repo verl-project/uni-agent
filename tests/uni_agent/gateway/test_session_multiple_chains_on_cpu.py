@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -563,17 +564,25 @@ async def test_later_assistant_rollback_removes_only_the_response_side_gp():
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.asyncio
-async def test_multiturn_routes_preserve_rollout_prefix_across_merge_and_rollback():
+@pytest.mark.parametrize("trim_boundary", [0, 2])
+async def test_multiturn_routes_preserve_rollout_prefix_across_merge_and_rollback(trim_boundary):
     session = _session(
         "multiturn-routes",
         sampling_params={"logprobs": True},
         enable_last_assistant_rollback=True,
     )
-    backend = _RoutingBackend([("A1", 100), ("A2", 200), ("FIXED", 300)])
+    if trim_boundary:
+        builder = session._codec._continuous_token_builder
+        orig_merge = builder._merge_context_token_ids
+        builder._merge_context_token_ids = lambda rt, app, **kw: replace(
+            orig_merge(rt[:-trim_boundary], app, **kw),
+            removed_prefix_token_count=trim_boundary,
+        )
+    backend = _RoutingBackend([("A1_END", 100), ("A2", 200), ("FIXED", 300)])
     first_messages = [{"role": "user", "content": "start"}]
     second_messages = [
         *first_messages,
-        {"role": "assistant", "content": "A1"},
+        {"role": "assistant", "content": "A1_END"},
         {"role": "user", "content": "second"},
     ]
     rewrite_messages = [

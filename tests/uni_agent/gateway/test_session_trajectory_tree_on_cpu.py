@@ -176,37 +176,41 @@ async def test_continuous_context_merge_preserves_ancestors_and_metadata():
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.asyncio
-@pytest.mark.parametrize("trim_boundary", [False, True])
+@pytest.mark.parametrize("trim_boundary", [0, 2])
 async def test_routes_preserve_shared_prefix_across_tree_forks_and_rewrite(trim_boundary):
     codec = FakeContinuousCodec(trim_boundary=trim_boundary)
     session = TreeGatewaySession(SessionHandle("test-session"), codec, enable_last_assistant_rollback=True)
     first = [{"role": "user", "content": "task"}]
-    first_backend = RoutingBackend("AB", 100)
+    first_backend = RoutingBackend("ABC", 100)
     await generate(session, first_backend, first, logprobs=True)
-    history = [*first, {"role": "assistant", "content": "AB"}]
+    history = [*first, {"role": "assistant", "content": "ABC"}]
 
     first_branch_messages = [*history, {"role": "tool", "content": "branch one"}]
-    first_branch_backend = RoutingBackend("C", 200)
+    first_branch_backend = RoutingBackend("D", 200)
     await generate(session, first_branch_backend, first_branch_messages, logprobs=True)
 
-    second_branch_backend = RoutingBackend("D", 300)
-    await generate(
-        session,
-        second_branch_backend,
-        [*history, {"role": "tool", "content": "branch two"}],
-        logprobs=True,
-    )
+    second_branch_messages = [*history, {"role": "tool", "content": "branch two"}]
+    second_branch_backend = RoutingBackend("E", 300)
+    await generate(session, second_branch_backend, second_branch_messages, logprobs=True)
 
-    rewrite_backend = RoutingBackend("E", 400)
+    rewrite_backend = RoutingBackend("F", 400)
     await generate(
         session,
         rewrite_backend,
         [*first_branch_messages, {"role": "user", "content": "rewrite"}],
         logprobs=True,
     )
+    await generate(
+        session,
+        RoutingBackend("UNUSED", 500),
+        [*second_branch_messages, {"role": "assistant", "content": "E"}, {"role": "tool", "content": "cap"}],
+        logprobs=True,
+        trajectory_capacity=1,
+    )
     trajectories = {trajectory.chain_id: trajectory for trajectory in await session.finalize()}
 
-    retained_prefix_length = len(first_backend.calls[0]["prompt_ids"]) + len("AB") - 1
+    first_total_tokens = len(first_backend.calls[0]["prompt_ids"]) + len("ABC")
+    retained_prefix_length = min(len(first_backend.routes), first_total_tokens - trim_boundary)
     expected_rewrite_routes = np.concatenate(
         (
             first_backend.routes[:retained_prefix_length],

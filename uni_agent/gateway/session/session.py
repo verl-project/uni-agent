@@ -207,7 +207,7 @@ class GenerationOutcome:
 
 def _merge_routed_experts(previous: Any | None, latest: Any) -> Any:
     """Preserve recorded route rows and append newly covered positions."""
-    if previous is None:
+    if previous is None or len(previous) == 0:
         return latest
     prefix_length = len(previous)
     if prefix_length >= len(latest):
@@ -686,7 +686,8 @@ class GatewaySession:
                         )
                     )
                 if buffer.routed_experts is not None:
-                    buffer.routed_experts = buffer.routed_experts[: last_assistant_start.routed_experts_len]
+                    routed_len = last_assistant_start.routed_experts_len
+                    buffer.routed_experts = buffer.routed_experts[:routed_len] if routed_len else None
                 self._assert_response_logprob_alignment(buffer)
                 incremental_messages = messages[last_assistant_start.message_history_len :]
                 previous_messages = messages[: last_assistant_start.message_history_len]
