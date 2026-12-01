@@ -12,6 +12,8 @@
 
 **今天怎么核对。** 2026-11-20 核对上游 `main@541ec633`。沿 [Gateway 的 Responses 入口](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/uni_agent/gateway/gateway.py#L296-L315) 到 [`responses_to_internal` 的字段检查](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/uni_agent/gateway/adapters/openai_response.py#L476-L513)：先校验，后调用生成；`parallel_tool_calls=false` 仍显式拒绝。要新增媒体来源，另看[图片块的转换和报错](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/uni_agent/gateway/adapters/openai_response.py#L119-L149)。这次的伪流式选择不是所有客户端的永久契约；临时 system-message helper 也有[作者列明的依赖和行为条件](https://github.com/verl-project/uni-agent/pull/224#discussion_r4258861723)，不能只看到 TODO 就删除。
 
+> EN: The Responses adapter must reject a request option it cannot honor before generation. Check both stream and non-stream paths; do not interpret streaming event reconstruction as a general requirement to buffer all responses. The Codex recipe consumes the protocol.
+
 ## #64：树分支已预留但生成失败，谁负责清理？
 
 **提议了什么（关闭未合并）。** [#64](https://github.com/verl-project/uni-agent/pull/64) 尝试在一个 session 中用 prefix trie 存多条轨迹：先为分支预留 pending 节点，编码、生成完成后再提交。风险出在预留之后、提交之前。这个 PR 没有把该状态机引入主线；以下修订只发生在提案分支。
@@ -22,6 +24,8 @@
 
 **今天怎么核对。** 2026-11-20 核对上游 `main@541ec633`。先看 [`use_tree_trajectory_manager` 默认关闭](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/uni_agent/gateway/config.py#L64-L71)和 [Gateway 的 session 类型选择](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/uni_agent/gateway/gateway.py#L402-L409)，确认要查的路径确实走树实现。沿 [`TreeGatewaySession` 异常处理](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/uni_agent/gateway/session/tree_session.py#L341-L360)查 mounted branch 的回滚及 inflight 请求的解除，再读[失败与等待提交锁时取消的测试](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/tests/uni_agent/gateway/test_session_trajectory_tree_on_cpu.py#L358-L415)。应验证的是失败后分支和请求状态是否恢复，不是源码里有没有一个叫 `abandon` 的方法。
 
+> EN: Closed without merging. The proposed tree reserved a branch before encoding; failure or cancellation could leave a pending node. The author's branch fix is not evidence about main. Check the optional implementation later merged in #273 and its own cleanup tests.
+
 ## #333：回滚到容量上限时，记录里还有 token，就一定要留作训练吗？
 
 **改了什么。** [#333](https://github.com/verl-project/uni-agent/pull/333)修正普通 Gateway 会话关闭回滚链时的一个判断。连续改写最后一轮 assistant 后，响应缓冲区可能还有环境回显，却不再有可训练的模型输出。以前用“响应前缀长度不为零”决定保留；[合入改动](https://github.com/verl-project/uni-agent/commit/27455aecadd58ae9170a2a6023f8609bd35cf3c2)改为检查回滚后存活的 `response_mask`。这一步由 session 在把链转成轨迹前完成；它不判断任务奖励，也不改变客户端收到的长度终止。
@@ -31,3 +35,5 @@
 **沿用了谁，后来谁复用。** [#88](https://github.com/verl-project/uni-agent/pull/88)引入对最后一轮 assistant 的边界回滚；[#123](https://github.com/verl-project/uni-agent/pull/123)让首轮改写也能复用链，并明确容量耗尽且没有可训练前缀时应丢弃。#333 沿用这个意图，补上“前缀非空、训练位全零”的漏判。它不是回滚机制的起源，也不要求丢弃所有达到容量的链。截至此次核对，尚未核实后续直接复用这一判断的合入 PR。
 
 **今天怎么核对。** 2026-12-01，按上游 `main@be7acb00` 静态核对：先看 [`GatewaySession._close_length_exhausted_chain`](https://github.com/verl-project/uni-agent/blob/be7acb0039dc4302ceb19c1c04cf3c085641d76a/uni_agent/gateway/session/session.py#L1052-L1083)，仅在已回滚且存活 mask 没有训练位时删除链；再读[同一个 CPU 回归的两个分支](https://github.com/verl-project/uni-agent/blob/be7acb0039dc4302ceb19c1c04cf3c085641d76a/tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py#L447-L505)：两种输入都返回 `length`、不再调用后端；只有回显时 finalize 得到零条轨迹，保留较早模型输出时得到一条，且 token、mask、logprob 对齐。这里核的是普通链的关闭行为，不是 TransferQueue 消费或训练作业的运行证明。
+
+> EN: At capacity after a rollback, a nonempty response prefix can contain observations but no trainable output. Check the surviving mask before materializing the chain. Test both branches: observations only and a prefix with earlier model output; neither should trigger another generation.

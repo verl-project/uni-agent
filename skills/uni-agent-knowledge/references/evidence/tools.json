@@ -1,0 +1,357 @@
+{
+  "schema_version": 1,
+  "topic": "tools",
+  "snapshot_sha256": "6b1e165b471caaf825312fe05ac4c77cbfa31dc4273852e409f3a6e4861c7aa5",
+  "entries": [
+    {
+      "number": 316,
+      "date": "2026-11-12T07:57:06Z",
+      "subject": "[tools] fix: keep tabs, line endings and the final newline in str_replace_editor edits",
+      "status": "merged",
+      "revision": "3874e05db2a2fed2113cfc80faa80bd3b936b8d9",
+      "base_revision": "19e00551738079018956603fb64b05cdb81b35d2",
+      "comparison": "first-parent",
+      "url": "https://github.com/verl-project/uni-agent/pull/316",
+      "diff_url": "https://github.com/verl-project/uni-agent/commit/3874e05db2a2fed2113cfc80faa80bd3b936b8d9",
+      "files": [
+        {
+          "path": "tests/uni_agent/tools/test_edit_file_formatting.py",
+          "status": "added",
+          "kind": "test",
+          "additions": 375,
+          "deletions": 0,
+          "hunks": [
+            {
+              "header": "@@ -0,0 +1,375 @@",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 19,
+                  "text": "        Toolbox.from_specs([{\"name\": \"str_replace_editor\"}], sandbox=sandbox) as tools,"
+                },
+                {
+                  "side": "after",
+                  "line": 23,
+                  "text": "            result = await tools.call(\"str_replace_editor\", {\"path\": str(path), \"command\": command, **arguments})"
+                },
+                {
+                  "side": "after",
+                  "line": 79,
+                  "text": "async def test_replace_lines_copied_from_numbered_view(editor, tmp_path, ending):"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "uni_agent/tools/edit_file.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 103,
+          "deletions": 50,
+          "hunks": [
+            {
+              "header": "@@ -83,16 +85,56 @@ class StrReplaceEditorArguments(BaseModel):",
+              "lines": [
+                {
+                  "side": "before",
+                  "line": 91,
+                  "text": "def _make_output(file_content: str, file_descriptor: str, init_line: int = 1) -> str:"
+                },
+                {
+                  "side": "after",
+                  "line": 91,
+                  "text": "def _file_lines(text: str) -> list[str]:"
+                },
+                {
+                  "side": "after",
+                  "line": 99,
+                  "text": "def _splice(raw: str, start: int, start_line: int, old: str, new: str) -> str:"
+                }
+              ]
+            },
+            {
+              "header": "@@ -120,10 +162,10 @@ class EditFileTool(Tool):",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 164,
+                  "text": "        \"\"\"The text of the file as it is: tabs, line endings and the final newline are kept.\"\"\""
+                },
+                {
+                  "side": "before",
+                  "line": 124,
+                  "text": "            text = data.decode(\"utf-8\")"
+                },
+                {
+                  "side": "before",
+                  "line": 127,
+                  "text": "        return text.replace(\"\\r\\n\", \"\\n\").replace(\"\\r\", \"\\n\")"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "role": "primary",
+      "cited_by": [
+        316
+      ]
+    },
+    {
+      "number": 325,
+      "date": "2026-11-17T07:52:18Z",
+      "subject": "[sandbox] fix: chunk large write_file payloads to avoid E2BIG",
+      "status": "merged",
+      "revision": "ee49233df7b817c08643228e3a46a70e1310ea00",
+      "base_revision": "ed1e932e876de7dcccfb80a05faf1b64158c59c2",
+      "comparison": "first-parent",
+      "url": "https://github.com/verl-project/uni-agent/pull/325",
+      "diff_url": "https://github.com/verl-project/uni-agent/commit/ee49233df7b817c08643228e3a46a70e1310ea00",
+      "files": [
+        {
+          "path": "tests/uni_agent/sandbox/test_docker_sandbox.py",
+          "status": "modified",
+          "kind": "test",
+          "additions": 69,
+          "deletions": 0,
+          "hunks": [
+            {
+              "header": "@@ -2,4 +2,6 @@ from __future__ import annotations",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 4,
+                  "text": "import base64"
+                },
+                {
+                  "side": "after",
+                  "line": 5,
+                  "text": "import re"
+                }
+              ]
+            },
+            {
+              "header": "@@ -434,2 +436,69 @@ def test_upload_and_download_use_docker_cp(monkeypatch, tmp_path: Path):",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 463,
+                  "text": "def test_write_file_large_payload_is_chunked_and_argv_safe(monkeypatch):"
+                },
+                {
+                  "side": "after",
+                  "line": 474,
+                  "text": "    asyncio.run(Sandbox.write_file(sandbox, \"/workspace/data/large.bin\", payload))"
+                },
+                {
+                  "side": "after",
+                  "line": 503,
+                  "text": "        asyncio.run(Sandbox.write_file(sandbox, \"/workspace/large.bin\", b\"x\" * (200 * 1024)))"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "uni_agent/sandbox/base.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 36,
+          "deletions": 5,
+          "hunks": [
+            {
+              "header": "@@ -31,4 +31,9 @@ logger = logging.getLogger(__name__)",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 33,
+                  "text": "# Base64 characters per staged write_file chunk. The kernel caps a single argv"
+                },
+                {
+                  "side": "after",
+                  "line": 35,
+                  "text": "# each chunk well below that even after shell quoting overhead."
+                },
+                {
+                  "side": "after",
+                  "line": 36,
+                  "text": "_WRITE_FILE_B64_CHUNK_SIZE = 48 * 1024"
+                }
+              ]
+            },
+            {
+              "header": "@@ -560,12 +565,38 @@ class Sandbox(abc.ABC):",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 569,
+                  "text": "        Large payloads are staged through a temporary base64 file in chunks:"
+                },
+                {
+                  "side": "before",
+                  "line": 569,
+                  "text": "            raise RuntimeError(f\"write_file {path!r} failed: {res.stderr.strip()}\")"
+                },
+                {
+                  "side": "after",
+                  "line": 576,
+                  "text": "        if len(b64) <= _WRITE_FILE_B64_CHUNK_SIZE:"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "role": "primary",
+      "cited_by": [
+        325
+      ]
+    },
+    {
+      "number": 305,
+      "date": "2026-11-18T11:14:11Z",
+      "subject": "[sandbox] fix: stream Docker file writes through stdin",
+      "status": "merged",
+      "revision": "91db9e064aaf929d5e968d85fc50e4e2f2a711e6",
+      "base_revision": "ee49233df7b817c08643228e3a46a70e1310ea00",
+      "comparison": "first-parent",
+      "url": "https://github.com/verl-project/uni-agent/pull/305",
+      "diff_url": "https://github.com/verl-project/uni-agent/commit/91db9e064aaf929d5e968d85fc50e4e2f2a711e6",
+      "files": [
+        {
+          "path": ".github/workflows/docker-write.yml",
+          "status": "added",
+          "kind": "workflow",
+          "additions": 58,
+          "deletions": 0
+        },
+        {
+          "path": "docs/source/concepts/sandbox.md",
+          "status": "modified",
+          "kind": "documentation",
+          "additions": 13,
+          "deletions": 1,
+          "hunks": [
+            {
+              "header": "@@ -102,5 +102,17 @@ await sandbox.expose_port(port)",
+              "lines": [
+                {
+                  "side": "before",
+                  "line": 104,
+                  "text": "The base class provides portable command, file, and directory-transfer implementations. Providers may override file methods when they have a native da"
+                },
+                {
+                  "side": "after",
+                  "line": 104,
+                  "text": "The base class provides portable command, file, and directory-transfer implementations. Providers may override file methods when they have a native da"
+                },
+                {
+                  "side": "after",
+                  "line": 106,
+                  "text": "Docker `write_file` sends raw bytes through `docker exec -i`, avoiding host command-argument size limits. The task image needs `bash`, `mkdir`, `dirna"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "tests/uni_agent/sandbox/conftest.py",
+          "status": "added",
+          "kind": "test",
+          "additions": 31,
+          "deletions": 0
+        },
+        {
+          "path": "tests/uni_agent/sandbox/test_docker_write_file.py",
+          "status": "added",
+          "kind": "test",
+          "additions": 304,
+          "deletions": 0,
+          "hunks": [
+            {
+              "header": "@@ -0,0 +1,304 @@",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 42,
+                  "text": "def test_write_file_roundtrip(local_docker, tmp_path, content):"
+                },
+                {
+                  "side": "after",
+                  "line": 51,
+                  "text": "def test_write_file_relative_option_like_path(local_docker, tmp_path, monkeypatch):"
+                },
+                {
+                  "side": "after",
+                  "line": 76,
+                  "text": "def test_write_file_propagates_shell_errors(local_docker, tmp_path, failure):"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "tests/uni_agent/sandbox/test_docker_write_integration.py",
+          "status": "added",
+          "kind": "test",
+          "additions": 120,
+          "deletions": 0
+        },
+        {
+          "path": "uni_agent/sandbox/docker.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 54,
+          "deletions": 4,
+          "hunks": [
+            {
+              "header": "@@ -70,9 +70,12 @@ class DockerSandbox(Sandbox):",
+              "lines": [
+                {
+                  "side": "before",
+                  "line": 72,
+                  "text": "    async def _run_docker(self, *args: str, timeout: float | None = None) -> ExecResult:"
+                },
+                {
+                  "side": "after",
+                  "line": 72,
+                  "text": "    async def _run_docker("
+                },
+                {
+                  "side": "after",
+                  "line": 79,
+                  "text": "                stdin=asyncio.subprocess.PIPE if input_data is not None else None,"
+                }
+              ]
+            },
+            {
+              "header": "@@ -200,4 +228,26 @@ class DockerSandbox(Sandbox):",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 230,
+                  "text": "    async def write_file(self, path: str, content: bytes | str) -> None:"
+                },
+                {
+                  "side": "after",
+                  "line": 231,
+                  "text": "        \"\"\"Write through stdin so file contents never consume the host's argv limit."
+                },
+                {
+                  "side": "after",
+                  "line": 234,
+                  "text": "        Cancellation reaps the Docker client; the owner must still stop the sandbox"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "role": "cited",
+      "cited_by": [
+        325
+      ]
+    }
+  ]
+}

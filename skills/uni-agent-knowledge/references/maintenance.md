@@ -40,9 +40,19 @@ git log --first-parent --oneline LAST_REVIEWED_SHA..NEW_MAIN_SHA
 
    ```sh
    python -B -X utf8 skills/uni-agent-knowledge/scripts/sync_history.py --cited-prs
+   python -B -X utf8 skills/uni-agent-knowledge/scripts/discover_history.py
+   python -B -X utf8 skills/uni-agent-knowledge/scripts/build_history.py
+   python -B -X utf8 skills/uni-agent-knowledge/scripts/render_history.py
    python -B -X utf8 skills/uni-agent-knowledge/scripts/verify.py --require-history-evidence
    python -B -X utf8 skills/uni-agent-knowledge/scripts/query.py --pr 235 --limit 1
    ```
 
    最后一条把 235 换成本次卡的主 PR：新卡应能按编号找到；补复用时另查下游编号，回到原卡读新增那一行。严格校验能发现缺失的讨论锚点、快照或本地链接，不能判断引文是否解释了这个决定。
 4. **按变更范围收尾。** reviewer 复核语义后再接受卡片；不能核实的说法降为“待核”或删除。脚本有改动才另外跑工具测试。不要把来源检查、查询命中或历史作者报告的数字当成本次运行结果。可入库的是卡片、必要链接与索引；原始讨论、机器路径和运行凭据不进正文。
+
+## 路径、增量和双语档案怎么更新
+
+1. 在 [source-scope.json](source-scope.json) 维护实际要覆盖的上游提交及源码、测试路径。使用第一父提交历史完整的 checkout；浅克隆先补历史。按固定路径查找，不自动追溯改名前的名字。跨专题文件可以有多个归属。
+2. `discover_history.py` 查所选路径的主线变更，标出主卡、旁引与仅路径命中。无法可靠还原 PR 编号的提交单列，不补猜。先读档案顶部待补项，再选有新取舍的 PR 写卡。开放 PR 只按元数据快照里的标题列入观察队列，不能证明实际改了这些文件。
+3. `build_history.py` 从 Git 对象与官方快照还原文件清单和有界 diff 摘录。未合入提案保留为提案；代码片段和测试路径不等于运行证明。新卡在原节末尾写一段 `> EN: ...` 英文决策摘要；评审引文、时间线及文件表都不另抄一份。
+4. `render_history.py` 生成每个专题的中英文档案。原始卡、派生数据和页面一起入库，原始 REST 缓存不提交。对上述三个生成器各执行一次 `--check` 再做严格来源校验。复查同一结果要使用原索引绑定的缓存与 Git 提交，不要把再次联网抓取当成相同输入。

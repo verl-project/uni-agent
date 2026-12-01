@@ -16,6 +16,8 @@
 
 **今天怎么核对。** 2026-11-20 核对上游 `main@541ec633`。沿 [`_GatewayActor._handle_openai_chat_completions`](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/uni_agent/gateway/gateway.py#L246-L285) → [`GatewaySession.run_generation`](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/uni_agent/gateway/session/session.py#L255-L285) 查协议请求如何变成会话生成，再看 [`AgentFramework` 抽象](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/uni_agent/framework/base.py#L12-L38)所属目录。不要把旧讨论里的多任务 runner YAML 当成现行注册协议；[teacher_client 的兼容建议](https://github.com/verl-project/uni-agent/pull/25#discussion_r3310576442)和[公共 API 文档要求](https://github.com/verl-project/uni-agent/pull/25#issuecomment-4608537696)也应按实际改动分别核对。
 
+> EN: The merged change introduced the shared Gateway, not the training framework discussed in the initial draft. Follow the HTTP handler into session generation before assigning protocol logic to a trainer; #58 introduced the framework separately.
+
 ## #128：谁给沙箱里的 Agent 准备模型地址？
 
 **引入了什么。** [#128（黑盒 mini-SWE 训练配方）](https://github.com/verl-project/uni-agent/pull/128)把这个配方接到统一的 `run_task`：有反向隧道时，runner 在启动 Agent 前准备好沙箱内可用的 `model.base_url`，Agent 只消费它。不是 #128 发明了隧道：[更早的 #105](https://github.com/verl-project/uni-agent/pull/105) 已经修过 Claude Code 的代理端口。这里追的是**谁负责改写地址**。
@@ -27,3 +29,5 @@
 **今天怎么核对。** 2026-11-18 核对上游 `main@ee49233d`。先看 [`run_task` 的调用条件](https://github.com/verl-project/uni-agent/blob/ee49233df7b817c08643228e3a46a70e1310ea00/uni_agent/framework/task_runner.py#L139-L146)，再看 [`_inject_gateway_tunnel` 与 `_rewrite_gateway_url`](https://github.com/verl-project/uni-agent/blob/ee49233df7b817c08643228e3a46a70e1310ea00/uni_agent/framework/task_runner.py#L22-L74)：runner 检查能力，改 host/port、保留会话 path；[agent-dx 的 `tunnel_upstream`](https://github.com/verl-project/uni-agent/blob/ee49233df7b817c08643228e3a46a70e1310ea00/uni_agent/sandbox/agent_dx.py#L122-L142)可以按 SDK 需要生成 upstream。审新后端时应分别问“谁改会话地址”和“谁知道转发目标格式”；直连时另外核对 sandbox 到 Gateway 的可达性。
 
 相关但独立的讨论：[Task 特有配置进 task_config](https://github.com/verl-project/uni-agent/pull/128#discussion_r3827803673)；[直连与隧道的网络条件](https://github.com/verl-project/uni-agent/pull/128#discussion_r3835491852)。
+
+> EN: The runner prepares the session URL before starting the agent. The agent need not understand tunnels; the provider still knows how to format its upstream address. Check direct and forwarded paths separately. The later provider capability check was added by #280.

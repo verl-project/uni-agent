@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "repository": "verl-project/uni-agent",
+  "revision": "be7acb0039dc4302ceb19c1c04cf3c085641d76a",
+  "topics": {
+    "architecture": {"paths": ["uni_agent/framework/base.py", "uni_agent/framework/framework.py", "uni_agent/framework/task_runner.py", "uni_agent/framework/trajectory_selection.py", "uni_agent/tasks/base.py", "uni_agent/tasks/config.py", "tests/uni_agent/framework/test_task_runner.py"], "watch_terms": ["framework", "trajectory selection", "rollout", "task runner"]},
+    "agent-integration": {"paths": ["uni_agent/agents/base.py", "uni_agent/agents/registry.py", "uni_agent/agents/claude_code/agent.py", "uni_agent/agents/codex/agent.py", "uni_agent/agents/deepseek_harness/agent.py", "uni_agent/agents/hermes/agent.py", "uni_agent/agents/mini_swe_agent/agent.py", "uni_agent/agents/openclaw/agent.py"], "watch_terms": ["harness", "sidecar", "agent integration", "agents"]},
+    "gateway": {"paths": ["uni_agent/gateway/gateway.py", "uni_agent/gateway/config.py", "uni_agent/gateway/manager.py", "uni_agent/gateway/adapters/anthropic.py", "uni_agent/gateway/adapters/openai_response.py", "uni_agent/gateway/session/codec.py", "uni_agent/gateway/session/session.py", "uni_agent/gateway/session/tree_session.py", "tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py"], "watch_terms": ["gateway", "trajectory", "rollback"]},
+    "sandbox": {"paths": ["uni_agent/sandbox/base.py", "uni_agent/sandbox/docker.py", "uni_agent/sandbox/local.py", "uni_agent/sandbox/openyuanrong.py", "uni_agent/sandbox/agent_dx.py", "uni_agent/sandbox/modal.py", "uni_agent/sandbox/vefaas.py", "uni_agent/sandbox/registry.py"], "watch_terms": ["sandbox", "openyuanrong", "image mount"]},
+    "routing": {"paths": ["uni_agent/agent_aware_router/balancer.py", "uni_agent/agent_aware_router/collectors/collector.py", "uni_agent/agent_aware_router/collectors/transport/zmq.py", "uni_agent/agent_aware_router/store/contracts.py", "uni_agent/agent_aware_router/store/data_store.py", "uni_agent/agent_aware_router/strategies/kvc_aware.py", "uni_agent/agent_aware_router/strategies/routing.py", "tests/uni_agent/agent_aware_router/collectors/test_zmq_transport.py"], "watch_terms": ["router", "routing", "replay cursor", "kv event"]},
+    "tools": {"paths": ["uni_agent/tools/base.py", "uni_agent/tools/edit_file.py", "uni_agent/tools/shell.py", "uni_agent/sandbox/base.py", "tests/uni_agent/tools/test_edit_file_formatting.py"], "watch_terms": ["toolbox", "edit_file", "write_file", "tools"]},
+    "testing": {"paths": [".github/workflows/ci-cpu.yml", ".github/workflows/ci-gpu.yml", "tests/uni_agent/agent_aware_router/collectors/test_zmq_transport.py", "tests/uni_agent/agent_aware_router/collectors/test_route_data_provider_gpu_prefix_hit_rate.py", "tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "tests/uni_agent/framework/test_trajectory_selection_on_cpu.py"], "watch_terms": ["pytest", "CI", "test", "tests"]}
+  }
+}

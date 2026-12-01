@@ -1,11 +1,23 @@
 # Contributor knowledge library
 
-Use this library before changing a module to find its owner, the review that explains a design choice, and the code that still enforces it. The [module guides and PR cards](uni-agent-knowledge/references/coverage.md) are written in Chinese. Readers and skill clients use the same files; no service or model credentials are needed to search them.
+Start with the file or subsystem you intend to change. Each report shows its implementation and test paths, a timeline of PRs, short diff excerpts, reviewed decisions, and open candidates. Both editions use the same evidence. The English cards summarize decisions and risks; the Chinese source preserves the full review discussion. Search works offline.
+
+| Subsystem | English | 中文 |
+| --- | --- | --- |
+| Framework and task ownership | [History](uni-agent-knowledge/references/atlas/architecture/README.en.md) | [历史档案](uni-agent-knowledge/references/atlas/architecture/README.zh.md) |
+| Agent integration | [History](uni-agent-knowledge/references/atlas/agent-integration/README.en.md) | [历史档案](uni-agent-knowledge/references/atlas/agent-integration/README.zh.md) |
+| Gateway and trajectories | [History](uni-agent-knowledge/references/atlas/gateway/README.en.md) | [历史档案](uni-agent-knowledge/references/atlas/gateway/README.zh.md) |
+| Sandbox lifecycle and images | [History](uni-agent-knowledge/references/atlas/sandbox/README.en.md) | [历史档案](uni-agent-knowledge/references/atlas/sandbox/README.zh.md) |
+| Routing and KV events | [History](uni-agent-knowledge/references/atlas/routing/README.en.md) | [历史档案](uni-agent-knowledge/references/atlas/routing/README.zh.md) |
+| Tools and files | [History](uni-agent-knowledge/references/atlas/tools/README.en.md) | [历史档案](uni-agent-knowledge/references/atlas/tools/README.zh.md) |
+| Test and CI scope | [History](uni-agent-knowledge/references/atlas/testing/README.en.md) | [历史档案](uni-agent-knowledge/references/atlas/testing/README.zh.md) |
 
 For example, why does the router restart test reuse the same address and transport? Search for the test change from the repository root:
 
 ```sh
 python skills/uni-agent-knowledge/scripts/query.py --pr 335 --limit 1
+python skills/uni-agent-knowledge/scripts/query.py --module routing --lang en --paths-only
+python skills/uni-agent-knowledge/scripts/query.py --module routing --source-path tests/uni_agent/agent_aware_router/collectors/test_zmq_transport.py
 ```
 
 The result points to [the #302 routing card](uni-agent-knowledge/references/history/routing.md). #302 explains why a replacement publisher cannot inherit an old replay cursor. #335 changes the test teardown, not that contract. Follow the pinned source link before applying the decision to a different revision.
@@ -45,4 +57,4 @@ python skills/uni-agent-knowledge/scripts/sync_history.py --cited-prs
 python skills/uni-agent-knowledge/scripts/verify.py --require-history-evidence
 ```
 
-The organization into topic guides, PR history and offline search was inspired by [BBuf's collection](https://github.com/BBuf/AI-Infra-Auto-Driven-SKILLS/tree/97d0c79da43c4cac6ed417d7f0d5269aeac38010). The cards and tools here describe this repository.
+The file-first workflow follows [BBuf's model PR history library](https://github.com/BBuf/AI-Infra-Auto-Driven-SKILLS/tree/6df1927a0c7f6083a1a9b9183fa49ef93cf4f4de/model-pr-optimization-history). Here the organizing unit is a subsystem of one repository rather than a framework/model pair. The cards, selected paths and evidence are specific to uni-agent.

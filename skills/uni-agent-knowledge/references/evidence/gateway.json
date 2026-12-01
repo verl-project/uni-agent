@@ -1,0 +1,1199 @@
+{
+  "schema_version": 1,
+  "topic": "gateway",
+  "snapshot_sha256": "6b1e165b471caaf825312fe05ac4c77cbfa31dc4273852e409f3a6e4861c7aa5",
+  "entries": [
+    {
+      "number": 64,
+      "date": "2026-06-18T15:31:54Z",
+      "subject": "[gateway] Prefix Trie for multi-trajectory storage (M1)",
+      "status": "closed-unmerged",
+      "revision": "7f9f42ec69cafa1dbc27d5c9a1c7f0cec73afeab",
+      "base_revision": "ee613747fae57b6b009b5e4a1f9cc029ca302e84",
+      "comparison": "unmerged-proposal",
+      "url": "https://github.com/verl-project/uni-agent/pull/64",
+      "diff_url": "https://github.com/verl-project/uni-agent/pull/64/files",
+      "files": [
+        {
+          "path": "tests/uni_agent/gateway/test_session_trie_on_cpu.py",
+          "status": "added",
+          "kind": "test",
+          "additions": 201,
+          "deletions": 0,
+          "patch_coverage": "matches-line-counts"
+        },
+        {
+          "path": "tests/uni_agent/gateway/test_trie_on_cpu.py",
+          "status": "added",
+          "kind": "test",
+          "additions": 395,
+          "deletions": 0,
+          "patch_coverage": "matches-line-counts",
+          "hunks": [
+            {
+              "header": "@@ -0,0 +1,395 @@",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 1,
+                  "text": "\"\"\"CPU-only unit tests for the gateway prefix trie (issue #51, M1)."
+                },
+                {
+                  "side": "after",
+                  "line": 117,
+                  "text": "    trie = PrefixTrie()"
+                },
+                {
+                  "side": "after",
+                  "line": 142,
+                  "text": "    trie = PrefixTrie()"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "uni_agent/gateway/config.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 5,
+          "deletions": 0,
+          "patch_coverage": "matches-line-counts",
+          "hunks": [
+            {
+              "header": "@@ -29,6 +29,10 @@ class GatewayActorConfig:",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 32,
+                  "text": "        gateway_trie_enabled: When True, sessions store turns in a prefix trie"
+                },
+                {
+                  "side": "after",
+                  "line": 33,
+                  "text": "            (multi-branch reattachment, best-of-N, sub-agent, warm-start) instead"
+                },
+                {
+                  "side": "after",
+                  "line": 34,
+                  "text": "            of a single linear active trajectory. Off by default; flag-off must"
+                }
+              ]
+            },
+            {
+              "header": "@@ -41,3 +45,4 @@ class GatewayActorConfig:",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 48,
+                  "text": "    gateway_trie_enabled: bool = False"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "uni_agent/gateway/gateway.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 2,
+          "deletions": 0,
+          "patch_coverage": "matches-line-counts",
+          "hunks": [
+            {
+              "header": "@@ -51,6 +51,7 @@ def __init__(self, config: GatewayActorConfig, backend):",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 54,
+                  "text": "        self._trie_enabled = config.gateway_trie_enabled"
+                }
+              ]
+            },
+            {
+              "header": "@@ -198,6 +199,7 @@ async def create_session(self, session_id: str, metadata: dict[str, Any] | None",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 202,
+                  "text": "            trie_enabled=self._trie_enabled,"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "uni_agent/gateway/session/__init__.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 2,
+          "deletions": 2,
+          "patch_coverage": "matches-line-counts"
+        },
+        {
+          "path": "uni_agent/gateway/session/session.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 245,
+          "deletions": 39,
+          "patch_coverage": "matches-line-counts"
+        },
+        {
+          "path": "uni_agent/gateway/session/trie.py",
+          "status": "added",
+          "kind": "implementation",
+          "additions": 506,
+          "deletions": 0,
+          "patch_coverage": "matches-line-counts"
+        },
+        {
+          "path": "uni_agent/gateway/session/types.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 22,
+          "deletions": 0,
+          "patch_coverage": "matches-line-counts"
+        }
+      ],
+      "role": "primary",
+      "cited_by": [
+        64
+      ]
+    },
+    {
+      "number": 88,
+      "date": "2026-07-23T05:22:35Z",
+      "subject": "[core] feat: support rollback for rewritten last assistant messages",
+      "status": "merged",
+      "revision": "c9956616cf19073b65f242226f144a59668c2371",
+      "base_revision": "ecdddea110b999bfbed3c2eed322496c6ed230b9",
+      "comparison": "first-parent",
+      "url": "https://github.com/verl-project/uni-agent/pull/88",
+      "diff_url": "https://github.com/verl-project/uni-agent/commit/c9956616cf19073b65f242226f144a59668c2371",
+      "files": [
+        {
+          "path": "docs/source/concepts/gateway-and-trajectories.md",
+          "status": "modified",
+          "kind": "documentation",
+          "additions": 10,
+          "deletions": 0
+        },
+        {
+          "path": "examples/blackbox_recipes/sandbox_client.py",
+          "status": "modified",
+          "kind": "example",
+          "additions": 2,
+          "deletions": 3,
+          "hunks": [
+            {
+              "header": "@@ -85,6 +85,5 @@ class SandboxClient:",
+              "lines": [
+                {
+                  "side": "before",
+                  "line": 87,
+                  "text": "                \"OPENYUANRONG_SERVER_ADDRESS and OPENYUANRONG_TOKEN \""
+                },
+                {
+                  "side": "before",
+                  "line": 88,
+                  "text": "                \"environment variables must be set for sandbox\""
+                },
+                {
+                  "side": "after",
+                  "line": 87,
+                  "text": "                \"OPENYUANRONG_SERVER_ADDRESS and OPENYUANRONG_TOKEN environment variables must be set for sandbox\""
+                }
+              ]
+            },
+            {
+              "header": "@@ -243,3 +242,3 @@ class SandboxClient:",
+              "lines": [
+                {
+                  "side": "before",
+                  "line": 245,
+                  "text": "            self._sandbox = None"
+                },
+                {
+                  "side": "after",
+                  "line": 244,
+                  "text": "            self._sandbox = None"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "tests/uni_agent/framework/test_generate_sequences_on_cpu.py",
+          "status": "modified",
+          "kind": "test",
+          "additions": 17,
+          "deletions": 4
+        },
+        {
+          "path": "tests/uni_agent/gateway/test_gateway_actor_on_cpu.py",
+          "status": "modified",
+          "kind": "test",
+          "additions": 38,
+          "deletions": 1
+        },
+        {
+          "path": "tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py",
+          "status": "modified",
+          "kind": "test",
+          "additions": 307,
+          "deletions": 0,
+          "hunks": [
+            {
+              "header": "@@ -58,4 +61,13 @@ def test_gateway_session_rejects_non_positive_response_length(response_length):",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 63,
+                  "text": "def test_gateway_session_enables_last_assistant_rollback_by_default():"
+                },
+                {
+                  "side": "after",
+                  "line": 65,
+                  "text": "        SessionHandle(session_id=\"rollback-default\"),"
+                },
+                {
+                  "side": "after",
+                  "line": 69,
+                  "text": "    assert session._enable_last_assistant_rollback is True"
+                }
+              ]
+            },
+            {
+              "header": "@@ -230,4 +256,285 @@ async def test_multiple_chains_context_compaction_starts_new_chain():",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 258,
+                  "text": "async def test_last_assistant_rollback_reencodes_replacement_suffix_as_masked_context():"
+                },
+                {
+                  "side": "after",
+                  "line": 288,
+                  "text": "async def test_last_assistant_rollback_splits_when_history_changes_before_boundary():"
+                },
+                {
+                  "side": "after",
+                  "line": 520,
+                  "text": "async def test_last_assistant_rollback_disabled_splits_rewritten_assistant():"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "uni_agent/framework/entry.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "uni_agent/gateway/config.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 8,
+          "deletions": 0
+        },
+        {
+          "path": "uni_agent/gateway/gateway.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 2,
+          "deletions": 0
+        },
+        {
+          "path": "uni_agent/gateway/session/session.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 247,
+          "deletions": 54,
+          "hunks": [
+            {
+              "header": "@@ -154,4 +177,5 @@ class GatewaySession:",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 179,
+                  "text": "        enable_last_assistant_rollback: bool = True,"
+                }
+              ]
+            },
+            {
+              "header": "@@ -166,4 +190,5 @@ class GatewaySession:",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 192,
+                  "text": "        self._enable_last_assistant_rollback = enable_last_assistant_rollback"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "role": "cited",
+      "cited_by": [
+        333
+      ]
+    },
+    {
+      "number": 123,
+      "date": "2026-08-17T07:46:10Z",
+      "subject": "[gateway] fix: reuse first-assistant rollback chains",
+      "status": "merged",
+      "revision": "2fd79d78d090ad699802397168db23e3709f9a33",
+      "base_revision": "a9be4083eec486ce6de248dc3a9aa067d444fdea",
+      "comparison": "first-parent",
+      "url": "https://github.com/verl-project/uni-agent/pull/123",
+      "diff_url": "https://github.com/verl-project/uni-agent/commit/2fd79d78d090ad699802397168db23e3709f9a33",
+      "files": [
+        {
+          "path": "tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py",
+          "status": "modified",
+          "kind": "test",
+          "additions": 83,
+          "deletions": 24,
+          "hunks": [
+            {
+              "header": "@@ -275,7 +275,11 @@ async def test_multiple_chains_context_compaction_starts_new_chain():",
+              "lines": [
+                {
+                  "side": "before",
+                  "line": 277,
+                  "text": "async def test_first_assistant_rewrite_splits_without_rollback():"
+                },
+                {
+                  "side": "before",
+                  "line": 278,
+                  "text": "    \"\"\"Split a first-assistant rewrite because there are no trainable tokens to preserve.\"\"\""
+                },
+                {
+                  "side": "after",
+                  "line": 277,
+                  "text": "async def test_first_assistant_rewrite_reuses_chain_without_stale_response():"
+                }
+              ]
+            },
+            {
+              "header": "@@ -290,17 +294,71 @@ async def test_first_assistant_rewrite_splits_without_rollback():",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 311,
+                  "text": "async def test_first_assistant_rollback_failure_preserves_original_chain():"
+                },
+                {
+                  "side": "after",
+                  "line": 332,
+                  "text": "async def test_first_assistant_rollback_drops_chain_when_replacement_exceeds_capacity():"
+                },
+                {
+                  "side": "before",
+                  "line": 303,
+                  "text": "async def test_first_assistant_rewrite_with_assistant_tool_context_splits():"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "uni_agent/gateway/session/session.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 19,
+          "deletions": 21,
+          "hunks": [
+            {
+              "header": "@@ -428,27 +428,25 @@ class GatewaySession:",
+              "lines": [
+                {
+                  "side": "before",
+                  "line": 434,
+                  "text": "                rollback_response_len = last_assistant_start.response_ids_len - len(generation_prompt)"
+                },
+                {
+                  "side": "before",
+                  "line": 437,
+                  "text": "                    or buffer.response_ids[rollback_response_len : last_assistant_start.response_ids_len]"
+                },
+                {
+                  "side": "after",
+                  "line": 431,
+                  "text": "                rollback_response_len = last_assistant_start.response_ids_len"
+                }
+              ]
+            },
+            {
+              "header": "@@ -725,4 +718,9 @@ class GatewaySession:",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 720,
+                  "text": "        if encoded.rollback_applied and chain.last_assistant_start.response_ids_len == 0:"
+                },
+                {
+                  "side": "after",
+                  "line": 722,
+                  "text": "            self._record_rollback_stats(encoded)"
+                },
+                {
+                  "side": "after",
+                  "line": 723,
+                  "text": "            del self.active_chains[chain_index]"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "role": "cited",
+      "cited_by": [
+        333
+      ]
+    },
+    {
+      "number": 65,
+      "date": "2026-09-14T01:16:52Z",
+      "subject": "[AgentGateway]feat: Prefix Trie Storage for Multi Trajectories ",
+      "status": "closed-unmerged",
+      "revision": "2e4dfc7b3b6d5bfcdbc7aac53443bee4e6a90064",
+      "base_revision": "ee613747fae57b6b009b5e4a1f9cc029ca302e84",
+      "comparison": "unmerged-proposal",
+      "url": "https://github.com/verl-project/uni-agent/pull/65",
+      "diff_url": "https://github.com/verl-project/uni-agent/pull/65/files",
+      "files": [
+        {
+          "path": "tests/uni_agent/gateway/test_session_trie_on_cpu.py",
+          "status": "added",
+          "kind": "test",
+          "additions": 329,
+          "deletions": 0,
+          "patch_coverage": "matches-line-counts",
+          "hunks": [
+            {
+              "header": "@@ -0,0 +1,329 @@",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 144,
+                  "text": "def test_trie_flag_parity_repeated_prompt_multi_trajectory():"
+                },
+                {
+                  "side": "after",
+                  "line": 157,
+                  "text": "def test_trie_flag_parity_subagent_system_split_multi_trajectory():"
+                },
+                {
+                  "side": "after",
+                  "line": 177,
+                  "text": "def test_trie_best_of_n_fans_out_to_sibling_trajectories():"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "tests/uni_agent/gateway/test_trie_on_cpu.py",
+          "status": "added",
+          "kind": "test",
+          "additions": 405,
+          "deletions": 0,
+          "patch_coverage": "matches-line-counts",
+          "hunks": [
+            {
+              "header": "@@ -0,0 +1,405 @@",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 1,
+                  "text": "\"\"\"CPU-only unit tests for the gateway prefix trie (issue #51, M1)."
+                },
+                {
+                  "side": "after",
+                  "line": 126,
+                  "text": "    trie = PrefixTrie()"
+                },
+                {
+                  "side": "after",
+                  "line": 152,
+                  "text": "    trie = PrefixTrie()"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "uni_agent/gateway/config.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 5,
+          "deletions": 0,
+          "patch_coverage": "matches-line-counts"
+        },
+        {
+          "path": "uni_agent/gateway/gateway.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 2,
+          "deletions": 0,
+          "patch_coverage": "matches-line-counts"
+        },
+        {
+          "path": "uni_agent/gateway/session/__init__.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 2,
+          "deletions": 2,
+          "patch_coverage": "matches-line-counts"
+        },
+        {
+          "path": "uni_agent/gateway/session/session.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 262,
+          "deletions": 39,
+          "patch_coverage": "matches-line-counts"
+        },
+        {
+          "path": "uni_agent/gateway/session/trie.py",
+          "status": "added",
+          "kind": "implementation",
+          "additions": 512,
+          "deletions": 0,
+          "patch_coverage": "matches-line-counts",
+          "hunks": [
+            {
+              "header": "@@ -0,0 +1,512 @@",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 1,
+                  "text": "\"\"\"Prefix trie for multi-trajectory session storage (issue #51, M1)."
+                },
+                {
+                  "side": "after",
+                  "line": 5,
+                  "text": "per-session **prefix trie**: every committed assistant turn becomes a node that"
+                },
+                {
+                  "side": "after",
+                  "line": 346,
+                  "text": "    def collect_multi_modal(self, node: TrieNode) -> tuple[list[Any] | None, list[Any] | None]:"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "uni_agent/gateway/session/types.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 22,
+          "deletions": 0,
+          "patch_coverage": "matches-line-counts"
+        }
+      ],
+      "role": "cited",
+      "cited_by": [
+        64
+      ]
+    },
+    {
+      "number": 224,
+      "date": "2026-10-16T03:43:27Z",
+      "subject": "[gateway] feat: add Responses API and continuous-token normalization",
+      "status": "merged",
+      "revision": "b2bbf83b0ee54fe31d68f4363ddb8aba72fe9913",
+      "base_revision": "074b1ab142d85410b9233a4f728b8c74ad7f3273",
+      "comparison": "first-parent",
+      "url": "https://github.com/verl-project/uni-agent/pull/224",
+      "diff_url": "https://github.com/verl-project/uni-agent/commit/b2bbf83b0ee54fe31d68f4363ddb8aba72fe9913",
+      "files": [
+        {
+          "path": "docs/source/concepts/gateway-and-trajectories.md",
+          "status": "modified",
+          "kind": "documentation",
+          "additions": 50,
+          "deletions": 1,
+          "hunks": [
+            {
+              "header": "@@ -36,5 +36,5 @@ For each rollout session, the Agent Framework:",
+              "lines": [
+                {
+                  "side": "before",
+                  "line": 38,
+                  "text": "5. The Agent sends OpenAI Chat Completions or Anthropic Messages requests to the session URL."
+                },
+                {
+                  "side": "after",
+                  "line": 38,
+                  "text": "5. The Agent sends OpenAI Chat Completions, Responses, or Anthropic Messages requests to the session URL."
+                }
+              ]
+            },
+            {
+              "header": "@@ -50,4 +51,52 @@ POST /sessions/{session_id}/v1/messages",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 70,
+                  "text": "  `max_tokens` sampling key, subject to the Gateway sampling allowlist. A"
+                },
+                {
+                  "side": "after",
+                  "line": 96,
+                  "text": "See the [Responses API reference](https://developers.openai.com/api/reference/python/resources/responses/methods/create)"
+                },
+                {
+                  "side": "after",
+                  "line": 97,
+                  "text": "and [message-to-item migration guide](https://developers.openai.com/api/docs/guides/migrate-to-responses)"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "tests/uni_agent/gateway/adapters/test_openai_adapter.py",
+          "status": "modified",
+          "kind": "test",
+          "additions": 9,
+          "deletions": 9
+        },
+        {
+          "path": "tests/uni_agent/gateway/adapters/test_responses_adapter.py",
+          "status": "added",
+          "kind": "test",
+          "additions": 1137,
+          "deletions": 0,
+          "hunks": [
+            {
+              "header": "@@ -0,0 +1,1137 @@",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 662,
+                  "text": "def test_responses_system_normalization_preserves_mixed_image_content():"
+                },
+                {
+                  "side": "after",
+                  "line": 737,
+                  "text": "def test_responses_rejects_chat_token_limit_field(overrides):"
+                },
+                {
+                  "side": "after",
+                  "line": 748,
+                  "text": "def test_responses_maps_only_canonical_output_token_limit(limit, expected):"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "tests/uni_agent/gateway/test_gateway_actor_on_cpu.py",
+          "status": "modified",
+          "kind": "test",
+          "additions": 237,
+          "deletions": 53
+        },
+        {
+          "path": "tests/uni_agent/gateway/test_message_codec_initialization.py",
+          "status": "modified",
+          "kind": "test",
+          "additions": 39,
+          "deletions": 0
+        },
+        {
+          "path": "tests/uni_agent/gateway/test_session_incremental_images_on_cpu.py",
+          "status": "modified",
+          "kind": "test",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py",
+          "status": "modified",
+          "kind": "test",
+          "additions": 118,
+          "deletions": 1
+        },
+        {
+          "path": "uni_agent/gateway/adapters/__init__.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 11,
+          "deletions": 1
+        },
+        {
+          "path": "uni_agent/gateway/adapters/openai_chat.py",
+          "status": "renamed",
+          "kind": "implementation",
+          "additions": 4,
+          "deletions": 0,
+          "previous_path": "uni_agent/gateway/adapters/openai.py"
+        },
+        {
+          "path": "uni_agent/gateway/adapters/openai_response.py",
+          "status": "added",
+          "kind": "implementation",
+          "additions": 849,
+          "deletions": 0,
+          "hunks": [
+            {
+              "header": "@@ -0,0 +1,849 @@",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 1,
+                  "text": "\"\"\"OpenAI Responses wire adapter for per-session gateway endpoints."
+                },
+                {
+                  "side": "after",
+                  "line": 275,
+                  "text": "        raise MalformedRequestError(f\"Responses tool type {tool_type!r} is not supported by this gateway\")"
+                },
+                {
+                  "side": "after",
+                  "line": 486,
+                  "text": "            raise MalformedRequestError(f\"{key} is not a Responses field; use max_output_tokens\")"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "uni_agent/gateway/gateway.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 55,
+          "deletions": 1
+        },
+        {
+          "path": "uni_agent/gateway/session/codec.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 57,
+          "deletions": 6
+        },
+        {
+          "path": "uni_agent/gateway/session/session.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 2,
+          "deletions": 2
+        },
+        {
+          "path": "uni_agent/gateway/session/types.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 4,
+          "deletions": 0
+        }
+      ],
+      "role": "primary",
+      "cited_by": [
+        224
+      ]
+    },
+    {
+      "number": 168,
+      "date": "2026-10-21T03:54:34Z",
+      "subject": "[agents, examples] feat: add Codex SWE-bench inference recipe",
+      "status": "merged",
+      "revision": "f12695b0207a242df07eaa55799fb92a06f35286",
+      "base_revision": "6b864e8d037f770bca2d8b41d4c86ae26ffec279",
+      "comparison": "first-parent",
+      "url": "https://github.com/verl-project/uni-agent/pull/168",
+      "diff_url": "https://github.com/verl-project/uni-agent/commit/f12695b0207a242df07eaa55799fb92a06f35286",
+      "files": [
+        {
+          "path": "docs/source/quickstart/agent-inference.md",
+          "status": "modified",
+          "kind": "documentation",
+          "additions": 7,
+          "deletions": 0
+        },
+        {
+          "path": "examples/blackbox_recipes/codex_swe_task/Dockerfile.codex-tool",
+          "status": "added",
+          "kind": "example",
+          "additions": 20,
+          "deletions": 0
+        },
+        {
+          "path": "examples/blackbox_recipes/codex_swe_task/README.md",
+          "status": "added",
+          "kind": "example",
+          "additions": 191,
+          "deletions": 0,
+          "hunks": [
+            {
+              "header": "@@ -0,0 +1,191 @@",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 31,
+                  "text": "bash examples/blackbox_recipes/codex_swe_task/build_tool.sh \\"
+                },
+                {
+                  "side": "after",
+                  "line": 38,
+                  "text": "`examples/blackbox_recipes/codex_swe_task/task_config_codex.yaml`. The task"
+                },
+                {
+                  "side": "after",
+                  "line": 81,
+                  "text": "  model_catalog_path: examples/blackbox_recipes/codex_swe_task/model_catalog_qwen35.json"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "examples/blackbox_recipes/codex_swe_task/build_tool.sh",
+          "status": "added",
+          "kind": "example",
+          "additions": 29,
+          "deletions": 0
+        },
+        {
+          "path": "examples/blackbox_recipes/codex_swe_task/model_catalog_qwen35.json",
+          "status": "added",
+          "kind": "example",
+          "additions": 22,
+          "deletions": 0
+        },
+        {
+          "path": "examples/blackbox_recipes/codex_swe_task/run_infer_codex.sh",
+          "status": "added",
+          "kind": "example",
+          "additions": 118,
+          "deletions": 0
+        },
+        {
+          "path": "examples/blackbox_recipes/codex_swe_task/task_config_codex.yaml",
+          "status": "added",
+          "kind": "example",
+          "additions": 48,
+          "deletions": 0
+        },
+        {
+          "path": "examples/inference/parallel_infer_verl.py",
+          "status": "modified",
+          "kind": "example",
+          "additions": 3,
+          "deletions": 3
+        },
+        {
+          "path": "tests/uni_agent/agents/test_codex_agent.py",
+          "status": "added",
+          "kind": "test",
+          "additions": 267,
+          "deletions": 0,
+          "hunks": [
+            {
+              "header": "@@ -0,0 +1,267 @@",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 16,
+                  "text": "from uni_agent.agents.codex.agent import CodexAgent, CodexConfig, build_agent_command, parse_agent_result"
+                },
+                {
+                  "side": "after",
+                  "line": 135,
+                  "text": "def test_recipe_configures_the_sandbox_environment():"
+                },
+                {
+                  "side": "after",
+                  "line": 139,
+                  "text": "    recipe = Path(__file__).resolve().parents[3] / \"examples/blackbox_recipes/codex_swe_task/task_config_codex.yaml\""
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "tests/uni_agent/tasks/test_codex_infer_launcher.py",
+          "status": "added",
+          "kind": "test",
+          "additions": 113,
+          "deletions": 0
+        },
+        {
+          "path": "tests/uni_agent/tasks/test_parallel_infer_verl_config.py",
+          "status": "modified",
+          "kind": "test",
+          "additions": 29,
+          "deletions": 0
+        },
+        {
+          "path": "uni_agent/agents/codex/__init__.py",
+          "status": "added",
+          "kind": "implementation",
+          "additions": 7,
+          "deletions": 0
+        },
+        {
+          "path": "uni_agent/agents/codex/agent.py",
+          "status": "added",
+          "kind": "implementation",
+          "additions": 279,
+          "deletions": 0,
+          "hunks": [
+            {
+              "header": "@@ -0,0 +1,279 @@",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 165,
+                  "text": "    The Codex sidecar accepts one task string.  Like mini-swe-agent, an optional"
+                },
+                {
+                  "side": "after",
+                  "line": 193,
+                  "text": "class CodexConfig(AgentConfig):"
+                },
+                {
+                  "side": "after",
+                  "line": 209,
+                  "text": "class CodexAgent(Agent):"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "uni_agent/agents/registry.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 1,
+          "deletions": 0
+        }
+      ],
+      "role": "cited",
+      "cited_by": [
+        224
+      ]
+    },
+    {
+      "number": 273,
+      "date": "2026-10-31T09:40:08Z",
+      "subject": "[gateway] feat: add shared-prefix tree trajectory manager",
+      "status": "merged",
+      "revision": "d7415466c9b4b3ff7f59a3298ee3e0f5e1297a2f",
+      "base_revision": "c099b3b393308e7e4acc20400fdfd3aded91306a",
+      "comparison": "first-parent",
+      "url": "https://github.com/verl-project/uni-agent/pull/273",
+      "diff_url": "https://github.com/verl-project/uni-agent/commit/d7415466c9b4b3ff7f59a3298ee3e0f5e1297a2f",
+      "files": [
+        {
+          "path": "docs/source/concepts/gateway-and-trajectories.md",
+          "status": "modified",
+          "kind": "documentation",
+          "additions": 49,
+          "deletions": 0,
+          "hunks": [
+            {
+              "header": "@@ -305,4 +305,53 @@ by default and can be disabled with",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 310,
+                  "text": "Actor selects `TreeGatewaySession` when `use_tree_trajectory_manager` is `true`"
+                },
+                {
+                  "side": "after",
+                  "line": 312,
+                  "text": "`uni_agent/gateway/session/tree_session.py`, directly manages shared message"
+                },
+                {
+                  "side": "after",
+                  "line": 320,
+                  "text": "        use_tree_trajectory_manager: true"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "tests/uni_agent/gateway/test_session_trajectory_tree_on_cpu.py",
+          "status": "added",
+          "kind": "test",
+          "additions": 992,
+          "deletions": 0,
+          "hunks": [
+            {
+              "header": "@@ -0,0 +1,992 @@",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 789,
+                  "text": "        options = {\"use_tree_trajectory_manager\": True} if use_tree else {}"
+                },
+                {
+                  "side": "after",
+                  "line": 899,
+                  "text": "    with pytest.raises(ValueError, match=\"use_tree_trajectory_manager must be a bool\"):"
+                },
+                {
+                  "side": "after",
+                  "line": 900,
+                  "text": "        GatewayActorConfig(tokenizer=FakeTokenizer(), use_tree_trajectory_manager=\"true\")"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "uni_agent/framework/entry.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "uni_agent/framework/framework.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "uni_agent/gateway/config.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 6,
+          "deletions": 0
+        },
+        {
+          "path": "uni_agent/gateway/gateway.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 4,
+          "deletions": 1
+        },
+        {
+          "path": "uni_agent/gateway/session/codec.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 9,
+          "deletions": 5
+        },
+        {
+          "path": "uni_agent/gateway/session/tree_session.py",
+          "status": "added",
+          "kind": "implementation",
+          "additions": 917,
+          "deletions": 0,
+          "hunks": [
+            {
+              "header": "@@ -0,0 +1,917 @@",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 1,
+                  "text": "\"\"\"Tree gateway session and trajectory management with optional terminal snapshots.\"\"\""
+                },
+                {
+                  "side": "after",
+                  "line": 98,
+                  "text": "class TreeGatewaySession(GatewaySession):"
+                },
+                {
+                  "side": "after",
+                  "line": 99,
+                  "text": "    \"\"\"Own, synchronize, and optionally persist a shared-prefix trajectory tree.\"\"\""
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "role": "cited",
+      "cited_by": [
+        64
+      ]
+    },
+    {
+      "number": 333,
+      "date": "2026-11-19T02:58:01Z",
+      "subject": "[gateway] fix: discard observation-only rollback chains at capacity",
+      "status": "merged",
+      "revision": "27455aecadd58ae9170a2a6023f8609bd35cf3c2",
+      "base_revision": "521efceb651d35a4ca67f4720020f474d4878a8f",
+      "comparison": "first-parent",
+      "url": "https://github.com/verl-project/uni-agent/pull/333",
+      "diff_url": "https://github.com/verl-project/uni-agent/commit/27455aecadd58ae9170a2a6023f8609bd35cf3c2",
+      "files": [
+        {
+          "path": "tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py",
+          "status": "modified",
+          "kind": "test",
+          "additions": 62,
+          "deletions": 0,
+          "hunks": [
+            {
+              "header": "@@ -418,4 +418,66 @@ async def test_first_assistant_rollback_drops_chain_when_replacement_exceeds_cap",
+              "lines": [
+                {
+                  "side": "after",
+                  "line": 421,
+                  "text": "async def test_repeated_rollback_at_capacity_keeps_only_trainable_prefixes(keep_earlier_output):"
+                },
+                {
+                  "side": "after",
+                  "line": 422,
+                  "text": "    \"\"\"An observation-only response prefix is not a trainable trajectory.\"\"\""
+                },
+                {
+                  "side": "after",
+                  "line": 436,
+                  "text": "        \"repeated-rollback-capacity\","
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "uni_agent/gateway/session/session.py",
+          "status": "modified",
+          "kind": "implementation",
+          "additions": 3,
+          "deletions": 2,
+          "hunks": [
+            {
+              "header": "@@ -946,6 +946,7 @@ class GatewaySession:",
+              "lines": [
+                {
+                  "side": "before",
+                  "line": 948,
+                  "text": "        if encoded.rollback_applied and chain.last_assistant_start.response_ids_len == 0:"
+                },
+                {
+                  "side": "after",
+                  "line": 948,
+                  "text": "        if encoded.rollback_applied and not any(encoded.buffer.response_mask):"
+                },
+                {
+                  "side": "after",
+                  "line": 949,
+                  "text": "            # A nonempty response prefix can contain only observation tokens."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "role": "primary",
+      "cited_by": [
+        333
+      ]
+    }
+  ]
+}

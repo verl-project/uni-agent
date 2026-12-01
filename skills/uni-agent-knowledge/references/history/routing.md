@@ -9,3 +9,5 @@
 **后来谁复用。** [#335](https://github.com/verl-project/uni-agent/pull/335)维护的是 #302 已有的[同地址重启回归用例](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/tests/uni_agent/agent_aware_router/collectors/test_zmq_transport.py#L183-L210)：让旧订阅退出、旧发布者 context 完全关闭后，再用同一地址和同一 transport 验证序号 40 → 0；改的是测试偶发的重绑竞态，没有改变生产游标契约。
 
 **今天怎么核对。** 2026-12-01 静态核对上游 `main@be7acb00`。先看 [ZMQ transport 的 `stop()`](https://github.com/verl-project/uni-agent/blob/be7acb0039dc4302ceb19c1c04cf3c085641d76a/uni_agent/agent_aware_router/collectors/transport/zmq.py#L180-L188) 关闭连接并清空游标，再看[会话开始及中断时按副本丢弃游标的分支](https://github.com/verl-project/uni-agent/blob/be7acb0039dc4302ceb19c1c04cf3c085641d76a/uni_agent/agent_aware_router/collectors/transport/zmq.py#L278-L325)。换端口或新建 transport 都可能让测试变绿，却绕开“同一订阅对象重连后不能沿用旧游标”这个要验证的条件。本卡未重跑真实 vLLM 后端。
+
+> EN: A publisher can restart at the same address and reset sequence numbers. End the old session and discard its cursor before replay; within a session deduplication still matters. #335 preserves the same transport and address and fixes test teardown, not production semantics.

@@ -19,6 +19,121 @@ def row(n):
 
 
 class KnowledgeTests(unittest.TestCase):
+    def test_changed_paths_and_symbols_need_file_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            evidence = root / "references/evidence"
+            evidence.mkdir(parents=True)
+            history = root / "references/history"
+            history.mkdir()
+            (history / "routing.md").write_text("# Routing\n## #2: Restart\nReason.", encoding="utf-8")
+            (history / "pr-index.json").write_text(
+                json.dumps(
+                    {"pull_requests": [row(99) | {"title": "node.py restart_cursor", "url": sync.WEB + "/pull/99"}]}
+                )
+            )
+            changed = {
+                "path": "src/node.py",
+                "kind": "implementation",
+                "previous_path": "lib/old_node.py",
+                "hunks": [
+                    {
+                        "header": "@@ -1 +1 @@ def restart_cursor():",
+                        "lines": [{"side": "after", "line": 1, "text": "return 10"}],
+                    }
+                ],
+            }
+            digest = {
+                "number": 2,
+                "status": "merged",
+                "revision": "a" * 40,
+                "date": "2026-01-10",
+                "subject": "Changed",
+                "files": [changed, {"kind": "test", "path": "tests/test_node.py"}],
+                "url": sync.WEB + "/pull/2",
+                "diff_url": sync.WEB + "/commit/" + "a" * 40,
+                "cited_by": [2],
+            }
+            (evidence / "routing.json").write_text(json.dumps({"entries": [digest]}))
+            stream = {
+                "commit": "b" * 40,
+                "number": 4,
+                "topics": ["routing"],
+                "paths": ["src/node.py", "src/unrelated.py"],
+                "title": "Recent",
+                "date": "2026-02-03",
+                "coverage": "unreviewed",
+            }
+            (evidence / "source-history.json").write_text(
+                json.dumps(
+                    {"entries": [stream], "source_files": {"src/node.py": ["routing"], "src/unrelated.py": ["gateway"]}}
+                )
+            )
+            results = query.search(root, modules=["router"], source_path="src/node.py")["results"]
+            self.assertEqual(
+                [(x["number"], x["kind"]) for x in results], [(2, "inspected_diff"), (4, "source_history")]
+            )
+            self.assertEqual(results[0]["test_paths"], ["tests/test_node.py"])
+            self.assertEqual(results[1]["card_coverage"], "unreviewed")
+            self.assertEqual(query.search(root, modules=["router"], source_path="src/unrelated.py")["total_matches"], 0)
+            self.assertEqual(
+                query.search(root, source_path="lib/old_node.py", symbol="restart_cursor")["total_matches"], 1
+            )
+            self.assertEqual(
+                query.search(root, source_path="tests/test_node.py", symbol="restart_cursor")["total_matches"], 0
+            )
+            self.assertEqual(query.search(root, symbol="start_cursor")["total_matches"], 0)
+
+            # Mechanical backfills have a real source hunk, but are not reviewed cards.
+            fresh = dict(digest, number=4, topics=["routing"], cited_by=[], comparison="scoped-first-parent")
+            (evidence / "backfill-diffs.json").write_text(json.dumps({"entries": [fresh]}))
+            hits = query.search(root, prs=[4], symbol="restart_cursor")["results"]
+            self.assertEqual([(h["kind"], h["card_coverage"]) for h in hits], [("backfill_diff", "unreviewed")])
+            self.assertEqual(hits[0]["matching_files"][0]["path"], "src/node.py")
+            self.assertEqual(hits[0]["test_paths"], [])  # fixture's test was outside this topic's scope
+
+    def test_atlas_paths_respect_topic_language_pr_and_unique_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            history = root / "references/history"
+            history.mkdir(parents=True)
+            for topic in ["architecture", "routing"]:
+                atlas = root / "references/atlas" / topic
+                atlas.mkdir(parents=True)
+                for lang in ["en", "zh"]:
+                    (atlas / f"README.{lang}.md").write_text("Do not index duplicate rendered cards.")
+                (history / f"{topic}.md").write_text(
+                    f"# {topic}\n## #2: Choice\nCross-ref #7.\n> EN: Discard the previous replay cursor."
+                )
+
+            def cli(*args):
+                out = io.StringIO()
+                with (
+                    patch.object(query, "SKILL", root),
+                    patch("sys.argv", ["query.py", *args]),
+                    contextlib.redirect_stdout(out),
+                ):
+                    query.main()
+                return out.getvalue().splitlines()
+
+            self.assertEqual(
+                cli("--list", "--module", "router", "--lang", "en"), ["routing\treferences/atlas/routing/README.en.md"]
+            )
+            self.assertEqual(
+                cli("--paths-only", "--lang", "zh", "--pr", "7", "--limit", "1"),
+                ["references/atlas/architecture/README.zh.md"],
+            )
+            self.assertEqual(
+                cli("--paths-only", "--module", "router", "--lang", "both", "--pr", "7"),
+                ["references/atlas/routing/README.en.md", "references/atlas/routing/README.zh.md"],
+            )
+            self.assertEqual(cli("--paths-only", "--module", "router", "--pr", "71"), [])
+            self.assertEqual(
+                cli("--paths-only", "--lang", "en", "--module", "router", "previous replay cursor"),
+                ["references/atlas/routing/README.en.md"],
+            )
+            self.assertEqual(query.search(root, queries=["duplicate rendered cards"])["total_matches"], 0)
+
     def test_reuse_pr_finds_the_parent_card_and_its_reference(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

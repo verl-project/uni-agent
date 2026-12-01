@@ -1,0 +1,266 @@
+{
+  "schema_version": 1,
+  "repository": "verl-project/uni-agent",
+  "revision": "be7acb0039dc4302ceb19c1c04cf3c085641d76a",
+  "scope": "Newest-first first-parent touches of exact scoped paths. GitHub squash/merge subjects identify PRs. Paths before renames and unselected files are outside coverage. A path hit is not a manual audit.",
+  "source_files": {
+    ".github/workflows/ci-cpu.yml": [
+      "testing"
+    ],
+    ".github/workflows/ci-gpu.yml": [
+      "testing"
+    ],
+    "tests/uni_agent/agent_aware_router/collectors/test_route_data_provider_gpu_prefix_hit_rate.py": [
+      "testing"
+    ],
+    "tests/uni_agent/agent_aware_router/collectors/test_zmq_transport.py": [
+      "routing",
+      "testing"
+    ],
+    "tests/uni_agent/framework/test_generate_sequences_on_cpu.py": [
+      "testing"
+    ],
+    "tests/uni_agent/framework/test_task_runner.py": [
+      "architecture"
+    ],
+    "tests/uni_agent/framework/test_trajectory_selection_on_cpu.py": [
+      "testing"
+    ],
+    "tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py": [
+      "gateway"
+    ],
+    "tests/uni_agent/tools/test_edit_file_formatting.py": [
+      "tools"
+    ],
+    "uni_agent/agent_aware_router/balancer.py": [
+      "routing"
+    ],
+    "uni_agent/agent_aware_router/collectors/collector.py": [
+      "routing"
+    ],
+    "uni_agent/agent_aware_router/collectors/transport/zmq.py": [
+      "routing"
+    ],
+    "uni_agent/agent_aware_router/store/contracts.py": [
+      "routing"
+    ],
+    "uni_agent/agent_aware_router/store/data_store.py": [
+      "routing"
+    ],
+    "uni_agent/agent_aware_router/strategies/kvc_aware.py": [
+      "routing"
+    ],
+    "uni_agent/agent_aware_router/strategies/routing.py": [
+      "routing"
+    ],
+    "uni_agent/agents/base.py": [
+      "agent-integration"
+    ],
+    "uni_agent/agents/claude_code/agent.py": [
+      "agent-integration"
+    ],
+    "uni_agent/agents/codex/agent.py": [
+      "agent-integration"
+    ],
+    "uni_agent/agents/deepseek_harness/agent.py": [
+      "agent-integration"
+    ],
+    "uni_agent/agents/hermes/agent.py": [
+      "agent-integration"
+    ],
+    "uni_agent/agents/mini_swe_agent/agent.py": [
+      "agent-integration"
+    ],
+    "uni_agent/agents/openclaw/agent.py": [
+      "agent-integration"
+    ],
+    "uni_agent/agents/registry.py": [
+      "agent-integration"
+    ],
+    "uni_agent/framework/base.py": [
+      "architecture"
+    ],
+    "uni_agent/framework/framework.py": [
+      "architecture"
+    ],
+    "uni_agent/framework/task_runner.py": [
+      "architecture"
+    ],
+    "uni_agent/framework/trajectory_selection.py": [
+      "architecture"
+    ],
+    "uni_agent/gateway/adapters/anthropic.py": [
+      "gateway"
+    ],
+    "uni_agent/gateway/adapters/openai_response.py": [
+      "gateway"
+    ],
+    "uni_agent/gateway/config.py": [
+      "gateway"
+    ],
+    "uni_agent/gateway/gateway.py": [
+      "gateway"
+    ],
+    "uni_agent/gateway/manager.py": [
+      "gateway"
+    ],
+    "uni_agent/gateway/session/codec.py": [
+      "gateway"
+    ],
+    "uni_agent/gateway/session/session.py": [
+      "gateway"
+    ],
+    "uni_agent/gateway/session/tree_session.py": [
+      "gateway"
+    ],
+    "uni_agent/sandbox/agent_dx.py": [
+      "sandbox"
+    ],
+    "uni_agent/sandbox/base.py": [
+      "sandbox",
+      "tools"
+    ],
+    "uni_agent/sandbox/docker.py": [
+      "sandbox"
+    ],
+    "uni_agent/sandbox/local.py": [
+      "sandbox"
+    ],
+    "uni_agent/sandbox/modal.py": [
+      "sandbox"
+    ],
+    "uni_agent/sandbox/openyuanrong.py": [
+      "sandbox"
+    ],
+    "uni_agent/sandbox/registry.py": [
+      "sandbox"
+    ],
+    "uni_agent/sandbox/vefaas.py": [
+      "sandbox"
+    ],
+    "uni_agent/tasks/base.py": [
+      "architecture"
+    ],
+    "uni_agent/tasks/config.py": [
+      "architecture"
+    ],
+    "uni_agent/tools/base.py": [
+      "tools"
+    ],
+    "uni_agent/tools/edit_file.py": [
+      "tools"
+    ],
+    "uni_agent/tools/shell.py": [
+      "tools"
+    ]
+  },
+  "entries": [
+    {"commit": "be7acb0039dc4302ceb19c1c04cf3c085641d76a", "date": "2026-12-01", "title": "[gateway] fix: preserve routes across generation turns (#364)", "paths": ["tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/gateway/session/session.py", "uni_agent/gateway/session/tree_session.py"], "topics": ["gateway"], "number": 364, "coverage": "unreviewed", "cards": []},
+    {"commit": "81e6237ef274a2ef3aef2e10970a0791f20d0793", "date": "2026-12-01", "title": "[framework, gateway] feat: support sampler top-k heads for score centering (#362)", "paths": ["uni_agent/framework/framework.py", "uni_agent/gateway/session/codec.py", "uni_agent/gateway/session/session.py", "uni_agent/gateway/session/tree_session.py"], "topics": ["architecture", "gateway"], "number": 362, "coverage": "unreviewed", "cards": []},
+    {"commit": "13ea8e25e7aa8bc3e70d9683c0c2a6b3f3d31d50", "date": "2026-11-25", "title": "[router] feat: expose native vLLM cache metadata (#347)", "paths": [".github/workflows/ci-cpu.yml"], "topics": ["testing"], "number": 347, "coverage": "unreviewed", "cards": []},
+    {"commit": "795e40d85f98ecf5dfc25990009347821823eaae", "date": "2026-11-24", "title": "[BREAKING][router] refactor: decouple collector application and store capabilities (#311)", "paths": ["tests/uni_agent/agent_aware_router/collectors/test_route_data_provider_gpu_prefix_hit_rate.py", "uni_agent/agent_aware_router/balancer.py", "uni_agent/agent_aware_router/collectors/collector.py", "uni_agent/agent_aware_router/store/contracts.py", "uni_agent/agent_aware_router/store/data_store.py", "uni_agent/agent_aware_router/strategies/kvc_aware.py", "uni_agent/agent_aware_router/strategies/routing.py"], "topics": ["routing", "testing"], "number": 311, "coverage": "unreviewed", "cards": []},
+    {"commit": "3445cdaa6ae023d78e32e94078a6d452a45dc6f6", "date": "2026-11-24", "title": "[gateway] feat: bind HTTP addresses from the node environment (#346)", "paths": ["uni_agent/gateway/gateway.py"], "topics": ["gateway"], "number": 346, "coverage": "unreviewed", "cards": []},
+    {"commit": "6d895be5bbddb0dd7c9b191b4b5aeeeddee25735", "date": "2026-11-23", "title": "[sandbox] feat: Add GKE Sandbox for TPU DeepSWE recipe (#341)", "paths": ["uni_agent/sandbox/registry.py"], "topics": ["sandbox"], "number": 341, "coverage": "unreviewed", "cards": []},
+    {"commit": "aa33dab753beb2294dad727207dee59b19bf7eb2", "date": "2026-11-20", "title": "[framework, gateway, examples] feat: support custom trajectory selection (#310)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "tests/uni_agent/framework/test_trajectory_selection_on_cpu.py", "tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/framework/framework.py", "uni_agent/framework/trajectory_selection.py", "uni_agent/gateway/gateway.py", "uni_agent/gateway/session/session.py", "uni_agent/gateway/session/tree_session.py"], "topics": ["architecture", "gateway", "testing"], "number": 310, "coverage": "unreviewed", "cards": []},
+    {"commit": "c35c13ca1608b1999afa8c858ccca57c7e9f75c4", "date": "2026-11-19", "title": "[router] test: wait for publisher shutdown before rebinding (#335)", "paths": ["tests/uni_agent/agent_aware_router/collectors/test_zmq_transport.py"], "topics": ["routing", "testing"], "number": 335, "coverage": "reference", "cards": [302]},
+    {"commit": "27455aecadd58ae9170a2a6023f8609bd35cf3c2", "date": "2026-11-19", "title": "[gateway] fix: discard observation-only rollback chains at capacity (#333)", "paths": ["tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/gateway/session/session.py"], "topics": ["gateway"], "number": 333, "coverage": "primary", "cards": [333]},
+    {"commit": "521efceb651d35a4ca67f4720020f474d4878a8f", "date": "2026-11-19", "title": "[framework] feat: publish per-session status markers to TransferQueue (#264)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "uni_agent/framework/framework.py"], "topics": ["architecture", "testing"], "number": 264, "coverage": "unreviewed", "cards": []},
+    {"commit": "91db9e064aaf929d5e968d85fc50e4e2f2a711e6", "date": "2026-11-18", "title": "[sandbox] fix: stream Docker file writes through stdin (#305)", "paths": ["uni_agent/sandbox/docker.py"], "topics": ["sandbox"], "number": 305, "coverage": "reference", "cards": [325]},
+    {"commit": "ee49233df7b817c08643228e3a46a70e1310ea00", "date": "2026-11-17", "title": "[sandbox] fix: chunk large write_file payloads to avoid E2BIG (#325)", "paths": ["uni_agent/sandbox/base.py"], "topics": ["sandbox", "tools"], "number": 325, "coverage": "primary", "cards": [325]},
+    {"commit": "ed1e932e876de7dcccfb80a05faf1b64158c59c2", "date": "2026-11-16", "title": "[router] fix: recover KV streams after disconnects and harden cleanup (#302)", "paths": ["tests/uni_agent/agent_aware_router/collectors/test_route_data_provider_gpu_prefix_hit_rate.py", "tests/uni_agent/agent_aware_router/collectors/test_zmq_transport.py", "uni_agent/agent_aware_router/balancer.py", "uni_agent/agent_aware_router/collectors/collector.py", "uni_agent/agent_aware_router/collectors/transport/zmq.py", "uni_agent/agent_aware_router/store/data_store.py", "uni_agent/agent_aware_router/strategies/kvc_aware.py"], "topics": ["routing", "testing"], "number": 302, "coverage": "primary", "cards": [302]},
+    {"commit": "1fb99945acbe14dd870161bd55c4f9718f472ee3", "date": "2026-11-12", "title": "[build] feat: add a reproducible uv workspace (#304)", "paths": [".github/workflows/ci-cpu.yml", ".github/workflows/ci-gpu.yml"], "topics": ["testing"], "number": 304, "coverage": "unreviewed", "cards": []},
+    {"commit": "3874e05db2a2fed2113cfc80faa80bd3b936b8d9", "date": "2026-11-12", "title": "[tools] fix: keep tabs, line endings and the final newline in str_replace_editor edits (#316)", "paths": ["tests/uni_agent/tools/test_edit_file_formatting.py", "uni_agent/tools/edit_file.py"], "topics": ["tools"], "number": 316, "coverage": "primary", "cards": [316]},
+    {"commit": "3e752058bc421bfe5bdd2196d02cdc825b56dd0f", "date": "2026-11-10", "title": "[gateway] fix: preserve call order for Claude Code parallel tool results (#323)", "paths": ["uni_agent/gateway/adapters/anthropic.py"], "topics": ["gateway"], "number": 323, "coverage": "unreviewed", "cards": []},
+    {"commit": "37848b910ea5941bfbaa26907b92929e02a0b74f", "date": "2026-11-06", "title": "[gateway] fix: preserve legacy CT API for text-only VL contexts (#313)", "paths": ["uni_agent/gateway/session/codec.py"], "topics": ["gateway"], "number": 313, "coverage": "unreviewed", "cards": []},
+    {"commit": "02760c3d222366d513845401833caed06be79b47", "date": "2026-11-04", "title": "[framework, gateway, training, examples] feat: add multi-agent multi-policy training recipe (#283)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "uni_agent/framework/base.py", "uni_agent/framework/framework.py", "uni_agent/framework/task_runner.py", "uni_agent/gateway/gateway.py", "uni_agent/gateway/manager.py"], "topics": ["architecture", "gateway", "testing"], "number": 283, "coverage": "unreviewed", "cards": []},
+    {"commit": "df07daaa9ebef24bd84915e8f660b0a5f3de1f21", "date": "2026-11-04", "title": "[router, examples, docs] feat: dispatch-time in-flight block book for cold-start-free capacity routing and remaining-cap sticky rebind (#257)", "paths": ["uni_agent/agent_aware_router/collectors/collector.py", "uni_agent/agent_aware_router/store/data_store.py", "uni_agent/agent_aware_router/strategies/kvc_aware.py"], "topics": ["routing"], "number": 257, "coverage": "unreviewed", "cards": []},
+    {"commit": "38162da64de6c39c6ef5ddef5df16c2fe7b1c92f", "date": "2026-11-02", "title": "[sandbox, framework] feat: support OpenJiuwen agent-dx sandbox (#280)", "paths": ["tests/uni_agent/framework/test_task_runner.py", "uni_agent/framework/task_runner.py", "uni_agent/sandbox/agent_dx.py", "uni_agent/sandbox/base.py", "uni_agent/sandbox/openyuanrong.py", "uni_agent/sandbox/registry.py"], "topics": ["architecture", "sandbox", "tools"], "number": 280, "coverage": "reference", "cards": [128]},
+    {"commit": "d7415466c9b4b3ff7f59a3298ee3e0f5e1297a2f", "date": "2026-10-31", "title": "[gateway] feat: add shared-prefix tree trajectory manager (#273)", "paths": ["uni_agent/framework/framework.py", "uni_agent/gateway/config.py", "uni_agent/gateway/gateway.py", "uni_agent/gateway/session/codec.py", "uni_agent/gateway/session/tree_session.py"], "topics": ["architecture", "gateway"], "number": 273, "coverage": "reference", "cards": [64]},
+    {"commit": "c099b3b393308e7e4acc20400fdfd3aded91306a", "date": "2026-10-31", "title": "[ci] refactor: fix detect logic (#293)", "paths": [".github/workflows/ci-cpu.yml", ".github/workflows/ci-gpu.yml"], "topics": ["testing"], "number": 293, "coverage": "reference", "cards": [274]},
+    {"commit": "b8dc6100c39adddd8351899659369a2e12ec7e39", "date": "2026-10-30", "title": "[tasks, gateway] feat: support Harbor endpoint allowlisting and DeepSeek V4 prompts (#291)", "paths": ["uni_agent/gateway/session/codec.py"], "topics": ["gateway"], "number": 291, "coverage": "unreviewed", "cards": []},
+    {"commit": "6b0015a3e0fec2f2fccab46cf3c2196beaaa5d6d", "date": "2026-10-29", "title": "[ci] refactor: add test cases filter (#284)", "paths": [".github/workflows/ci-cpu.yml", ".github/workflows/ci-gpu.yml"], "topics": ["testing"], "number": 284, "coverage": "reference", "cards": [274]},
+    {"commit": "c3edb1a6515e96e9cedc6d024a75d2865599afe0", "date": "2026-10-25", "title": "[ci] refactor: optimize codecov upload (#279)", "paths": [".github/workflows/ci-gpu.yml"], "topics": ["testing"], "number": 279, "coverage": "unreviewed", "cards": []},
+    {"commit": "2353341a05ac695e5e093dd4e426e7b51a51b4b6", "date": "2026-10-22", "title": "[agents, examples] feat: add Hermes SWE-bench inference recipe (#220)", "paths": ["uni_agent/agents/hermes/agent.py", "uni_agent/agents/registry.py"], "topics": ["agent-integration"], "number": 220, "coverage": "unreviewed", "cards": []},
+    {"commit": "b61482bf3137bcdd80df4debb9d9fbc55dbe2b13", "date": "2026-10-22", "title": "[router] fix: support mapping-formatted vLLM KV events (#216)", "paths": ["tests/uni_agent/agent_aware_router/collectors/test_route_data_provider_gpu_prefix_hit_rate.py"], "topics": ["testing"], "number": 216, "coverage": "reference", "cards": [141]},
+    {"commit": "f12695b0207a242df07eaa55799fb92a06f35286", "date": "2026-10-21", "title": "[agents, examples] feat: add Codex SWE-bench inference recipe (#168)", "paths": ["uni_agent/agents/codex/agent.py", "uni_agent/agents/registry.py"], "topics": ["agent-integration"], "number": 168, "coverage": "primary", "cards": [168, 174, 224, 235]},
+    {"commit": "7ea3874f811b3bbf91041239277c9e6346e58ea0", "date": "2026-10-20", "title": "[gateway] feat: preserve harness identity through generation (#270)", "paths": ["uni_agent/gateway/gateway.py", "uni_agent/gateway/session/session.py"], "topics": ["gateway"], "number": 270, "coverage": "unreviewed", "cards": []},
+    {"commit": "2cd74c2ecdd7a8545e5020117a1e84069be0bb1b", "date": "2026-10-20", "title": "[agents, tasks, examples] feat: add DeepEyes training recipe (#150)", "paths": ["uni_agent/agents/registry.py"], "topics": ["agent-integration"], "number": 150, "coverage": "unreviewed", "cards": []},
+    {"commit": "b2bbf83b0ee54fe31d68f4363ddb8aba72fe9913", "date": "2026-10-16", "title": "[gateway] feat: add Responses API and continuous-token normalization (#224)", "paths": ["tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/gateway/adapters/openai_response.py", "uni_agent/gateway/gateway.py", "uni_agent/gateway/session/codec.py", "uni_agent/gateway/session/session.py"], "topics": ["gateway"], "number": 224, "coverage": "primary", "cards": [224, 25, 168]},
+    {"commit": "074b1ab142d85410b9233a4f728b8c74ad7f3273", "date": "2026-10-15", "title": "[agents, examples] feat: add DeepSeek Harness blackbox SWE recipe (#259)", "paths": ["uni_agent/agents/deepseek_harness/agent.py", "uni_agent/agents/registry.py"], "topics": ["agent-integration"], "number": 259, "coverage": "reference", "cards": [128]},
+    {"commit": "2bc86ea8b763312a3d3a7a88413fad226eed0fff", "date": "2026-10-15", "title": "[gateway] feat: support incremental images in Continuous Token context merging (#214)", "paths": ["tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/gateway/session/codec.py", "uni_agent/gateway/session/session.py"], "topics": ["gateway"], "number": 214, "coverage": "unreviewed", "cards": []},
+    {"commit": "544ffa643137259c77738a82763954b2d5af9ad2", "date": "2026-10-14", "title": "[gateway] perf: skip streaming deltas for all ParserEngine complete responses (#260)", "paths": ["uni_agent/gateway/session/codec.py"], "topics": ["gateway"], "number": 260, "coverage": "unreviewed", "cards": []},
+    {"commit": "31a499eb2e4b16bb5fdc609ddf444b9a3b5d11f3", "date": "2026-10-14", "title": "[ci] refactor: add gpu ci (#198)", "paths": [".github/workflows/ci-cpu.yml", ".github/workflows/ci-gpu.yml"], "topics": ["testing"], "number": 198, "coverage": "unreviewed", "cards": []},
+    {"commit": "8f2fb688587d05a5601965fe0a3843ae667e3a9f", "date": "2026-10-14", "title": "[sandbox] feat: support e2b sandbox (#261)", "paths": ["uni_agent/sandbox/registry.py"], "topics": ["sandbox"], "number": 261, "coverage": "unreviewed", "cards": []},
+    {"commit": "1f585238f8e9a6c41fea8b916bf0367b818ae194", "date": "2026-10-13", "title": "[agents, examples] feat: add OpenClaw SWE-bench inference recipe (#174)", "paths": ["uni_agent/agents/openclaw/agent.py", "uni_agent/agents/registry.py"], "topics": ["agent-integration"], "number": 174, "coverage": "primary", "cards": [174, 235]},
+    {"commit": "13f14f361912bf0c4cd53701bfe1e9d09510a3df", "date": "2026-10-13", "title": "[gateway] feat: capacity_token_aware soft random pick top one (#225)", "paths": ["uni_agent/agent_aware_router/strategies/kvc_aware.py"], "topics": ["routing"], "number": 225, "coverage": "unreviewed", "cards": []},
+    {"commit": "1622670bf156c0c11bb1a7317e4eb1f3c3fc7680", "date": "2026-10-09", "title": "[BREAKING][sandbox] feat: support mounted agent runtime images (#235)", "paths": ["uni_agent/sandbox/base.py", "uni_agent/sandbox/docker.py", "uni_agent/sandbox/local.py", "uni_agent/sandbox/modal.py", "uni_agent/sandbox/openyuanrong.py", "uni_agent/sandbox/vefaas.py"], "topics": ["sandbox", "tools"], "number": 235, "coverage": "primary", "cards": [235]},
+    {"commit": "00b20d72d35816a3d66e6137c424a5b60e92d062", "date": "2026-10-01", "title": "[framework, tasks] feat: retain runner scoring diagnostics in trajectories (#237)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "uni_agent/framework/framework.py"], "topics": ["architecture", "testing"], "number": 237, "coverage": "unreviewed", "cards": []},
+    {"commit": "54618af66196e388eb00731edb85330e47d5dd2c", "date": "2026-10-01", "title": "[sandbox] fix: clean up cancelled sandbox startup (#239)", "paths": ["uni_agent/sandbox/base.py"], "topics": ["sandbox", "tools"], "number": 239, "coverage": "unreviewed", "cards": []},
+    {"commit": "aebea726e0d15183f02e691226a1c76094dd3133", "date": "2026-09-30", "title": "[gateway] perf: skip unused Qwen3 argument deltas for complete responses (#236)", "paths": ["uni_agent/gateway/session/codec.py"], "topics": ["gateway"], "number": 236, "coverage": "unreviewed", "cards": []},
+    {"commit": "bf2a3744e6adc819c64f083728ff3ea06b446cfa", "date": "2026-09-28", "title": "[gateway, framework, docs] feat: expose trajectory observability (#221)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/framework/framework.py", "uni_agent/gateway/session/session.py"], "topics": ["architecture", "gateway", "testing"], "number": 221, "coverage": "unreviewed", "cards": []},
+    {"commit": "7426af3a7d588293e06984938140ceade9d78eac", "date": "2026-09-22", "title": "[examples, agents] fix: Claude runtime settings and kernel recipe documentation (#226)", "paths": ["uni_agent/agents/claude_code/agent.py"], "topics": ["agent-integration"], "number": 226, "coverage": "unreviewed", "cards": []},
+    {"commit": "092fdb0b78bfa24be2def642e050a687aa2045aa", "date": "2026-09-20", "title": "[framework] feat: discover vLLM KV event sources for agent-aware routing (#212)", "paths": ["uni_agent/agent_aware_router/balancer.py"], "topics": ["routing"], "number": 212, "coverage": "unreviewed", "cards": []},
+    {"commit": "e797b955d41117d7274e5a0ffcaf9f768ecebd98", "date": "2026-09-17", "title": "[tasks, sandbox] feat: add SWE-bench Pro support (#208)", "paths": ["uni_agent/sandbox/modal.py"], "topics": ["sandbox"], "number": 208, "coverage": "unreviewed", "cards": []},
+    {"commit": "87e6b7fd02f3e021c8d24a82e903ffe37666fb67", "date": "2026-09-17", "title": "[BREAKING][gateway, framework, docs] feat: coalesce all exact in-flight requests by default (#204)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/gateway/config.py", "uni_agent/gateway/session/session.py"], "topics": ["gateway", "testing"], "number": 204, "coverage": "unreviewed", "cards": []},
+    {"commit": "ffc2d5d1db4d68d7be66e968db13abf4b4df5ed6", "date": "2026-09-17", "title": "[agents, framework, gateway, docs, examples] refactor: align white-box sampling configuration (#193)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "uni_agent/agents/base.py", "uni_agent/framework/framework.py", "uni_agent/gateway/config.py", "uni_agent/gateway/gateway.py"], "topics": ["agent-integration", "architecture", "gateway", "testing"], "number": 193, "coverage": "unreviewed", "cards": []},
+    {"commit": "9ec78f76c03c5307fb78b981e329edd2b8676dd9", "date": "2026-09-17", "title": "[gateway] fix: warn when trajectory capacity stops generation (#203)", "paths": ["tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/gateway/session/session.py"], "topics": ["gateway"], "number": 203, "coverage": "unreviewed", "cards": []},
+    {"commit": "2114bda5b74abb585f0dc37ab29ed57b1982c968", "date": "2026-09-17", "title": "[sandbox] fix: preserve OpenYuanRong command exit results (#206)", "paths": ["uni_agent/sandbox/openyuanrong.py"], "topics": ["sandbox"], "number": 206, "coverage": "unreviewed", "cards": []},
+    {"commit": "06f4931d41988768ccfdbba59eadd2ad25b91b69", "date": "2026-09-17", "title": "[gateway] fix: exclude chains with a positive assistant span (#189)", "paths": ["tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/gateway/session/session.py"], "topics": ["gateway"], "number": 189, "coverage": "unreviewed", "cards": []},
+    {"commit": "ef9e784f9b05d43a775b10e106dfaac3c9c53485", "date": "2026-09-17", "title": "[logging, docs, ci] feat: enhance terminal logger (#177)", "paths": ["uni_agent/agent_aware_router/balancer.py", "uni_agent/agent_aware_router/collectors/collector.py", "uni_agent/agent_aware_router/collectors/transport/zmq.py", "uni_agent/agent_aware_router/strategies/kvc_aware.py", "uni_agent/agent_aware_router/strategies/routing.py", "uni_agent/gateway/adapters/anthropic.py", "uni_agent/gateway/gateway.py"], "topics": ["gateway", "routing"], "number": 177, "coverage": "unreviewed", "cards": []},
+    {"commit": "f723e283d79749bdae4158af577b7fa67c523b37", "date": "2026-09-17", "title": "[gateway] feat: coalesce exact in-flight retries (#187)", "paths": ["tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/gateway/config.py", "uni_agent/gateway/gateway.py", "uni_agent/gateway/session/session.py"], "topics": ["gateway"], "number": 187, "coverage": "unreviewed", "cards": []},
+    {"commit": "cb8118b28bbb47ca5a3f0ce9eb16c02bb1a90aa2", "date": "2026-09-17", "title": "[agents, examples] refactor: declare mini-swe-agent conda env path in task config (#200)", "paths": ["uni_agent/agents/mini_swe_agent/agent.py"], "topics": ["agent-integration"], "number": 200, "coverage": "unreviewed", "cards": []},
+    {"commit": "5eaaa92e2105cc0d4bf610d39f4a2f3009698661", "date": "2026-09-16", "title": "[agents] feat: forward system messages to Claude Code (#194)", "paths": ["uni_agent/agents/claude_code/agent.py"], "topics": ["agent-integration"], "number": 194, "coverage": "unreviewed", "cards": []},
+    {"commit": "a6e8b08e1d58aa145bc5a22df659f2a00281b8b4", "date": "2026-09-14", "title": "[framework] fix: mark prompt groups running before rollout (#190)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "uni_agent/framework/framework.py"], "topics": ["architecture", "testing"], "number": 190, "coverage": "unreviewed", "cards": []},
+    {"commit": "8724f8f38db6fafc8783de11bdbf7a5740e2d905", "date": "2026-09-14", "title": "[sandbox] feat: switch OpenYuanrong provider to yr_sandbox SDK (#178)", "paths": ["uni_agent/sandbox/openyuanrong.py"], "topics": ["sandbox"], "number": 178, "coverage": "unreviewed", "cards": []},
+    {"commit": "10743439dd0a19da44a94cccad069b135d957bf1", "date": "2026-09-11", "title": "[BREAKING][framework, docs] feat: pass task results to trajectory postprocessors (#144)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "uni_agent/framework/framework.py"], "topics": ["architecture", "testing"], "number": 144, "coverage": "unreviewed", "cards": []},
+    {"commit": "472c875a97f9a2764c81a6ec7581167632bd8bcc", "date": "2026-09-11", "title": "[gateway] feat: integrate Continuous Token encoding (#164)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/framework/framework.py", "uni_agent/gateway/config.py", "uni_agent/gateway/gateway.py", "uni_agent/gateway/session/codec.py", "uni_agent/gateway/session/session.py"], "topics": ["architecture", "gateway", "testing"], "number": 164, "coverage": "unreviewed", "cards": []},
+    {"commit": "9f7b02413f883257a1f8cc84dd783beb9ad27985", "date": "2026-09-11", "title": "[framework, gateway] feat: add agent-aware router (#141)", "paths": ["tests/uni_agent/agent_aware_router/collectors/test_route_data_provider_gpu_prefix_hit_rate.py", "uni_agent/agent_aware_router/balancer.py", "uni_agent/agent_aware_router/collectors/collector.py", "uni_agent/agent_aware_router/collectors/transport/zmq.py", "uni_agent/agent_aware_router/store/data_store.py", "uni_agent/agent_aware_router/strategies/kvc_aware.py", "uni_agent/agent_aware_router/strategies/routing.py", "uni_agent/framework/framework.py", "uni_agent/framework/task_runner.py", "uni_agent/gateway/session/session.py"], "topics": ["architecture", "gateway", "routing", "testing"], "number": 141, "coverage": "primary", "cards": [141]},
+    {"commit": "f22f6f6080b3a16ab905a3fc70d8b089c0c6242d", "date": "2026-09-11", "title": "[agents, examples] feat: support Claude Code on OpenYuanRong (#170)", "paths": ["uni_agent/agents/claude_code/agent.py", "uni_agent/sandbox/openyuanrong.py"], "topics": ["agent-integration", "sandbox"], "number": 170, "coverage": "primary", "cards": [170]},
+    {"commit": "bb96ecab183bdf0c3dba6958fd81d3bd96a024cd", "date": "2026-09-09", "title": "[sandbox, docs] feat: add pull_timeout and start_timeout to DockerSan… (#176)", "paths": ["uni_agent/sandbox/docker.py"], "topics": ["sandbox"], "number": 176, "coverage": "unreviewed", "cards": []},
+    {"commit": "9aed3fadb38038ae0802efb687722b009f08767e", "date": "2026-09-04", "title": "[BREAKING][framework, gateway, tasks] refactor: replace mixed reward info with typed runner results (#109)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "tests/uni_agent/framework/test_task_runner.py", "tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/agents/base.py", "uni_agent/framework/base.py", "uni_agent/framework/framework.py", "uni_agent/framework/task_runner.py", "uni_agent/gateway/gateway.py", "uni_agent/gateway/session/session.py", "uni_agent/tasks/base.py"], "topics": ["agent-integration", "architecture", "gateway", "testing"], "number": 109, "coverage": "unreviewed", "cards": []},
+    {"commit": "d1b6e6dbe6b9a7f7f4a5a22c800e4f3bbfdd8fda", "date": "2026-09-01", "title": "[ci] refactor: add cpu and level label (#159)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "tests/uni_agent/framework/test_task_runner.py", "tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py"], "topics": ["architecture", "gateway", "testing"], "number": 159, "coverage": "unreviewed", "cards": []},
+    {"commit": "cb653b8ba518c11fd06820ca47fe6a8871f9b81b", "date": "2026-08-26", "title": "[framework] chore: clarify Gateway framework and runner names (#153)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "uni_agent/framework/framework.py"], "topics": ["architecture", "testing"], "number": 153, "coverage": "unreviewed", "cards": []},
+    {"commit": "f10649bb33dd77b5c33bc268380875db24f60097", "date": "2026-08-25", "title": "[framework] fix: clean up cancelled runner sessions (#145)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "uni_agent/framework/framework.py"], "topics": ["architecture", "testing"], "number": 145, "coverage": "unreviewed", "cards": []},
+    {"commit": "dd5776108937148cd45fae6a17602730b38cd66f", "date": "2026-08-25", "title": "[framework] feat: add trajectory postprocessor hook (#143)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "uni_agent/framework/framework.py"], "topics": ["architecture", "testing"], "number": 143, "coverage": "unreviewed", "cards": []},
+    {"commit": "d414c3ebc25cbe85965980f50f2d44acfd6e86ed", "date": "2026-08-25", "title": "[tools, agents] feat: Instrument Uni-Agent with RL-Insight Agent Loop Observability (#124)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "uni_agent/framework/framework.py", "uni_agent/framework/task_runner.py", "uni_agent/gateway/gateway.py", "uni_agent/gateway/session/session.py"], "topics": ["architecture", "gateway", "testing"], "number": 124, "coverage": "unreviewed", "cards": []},
+    {"commit": "b4b502cd9913ec5f4899a3208fe1d9f03b48c0ad", "date": "2026-08-25", "title": "[BREAKING][agents, tasks] feat: refine Claude Code rollouts and add workdir support (#138)", "paths": ["uni_agent/agents/base.py", "uni_agent/agents/claude_code/agent.py", "uni_agent/agents/mini_swe_agent/agent.py", "uni_agent/tools/base.py"], "topics": ["agent-integration", "tools"], "number": 138, "coverage": "unreviewed", "cards": []},
+    {"commit": "eac798589593503924dba0e340c6a6b8f186896e", "date": "2026-08-24", "title": "[examples, sandbox] fix: map SWE parquet images onto OpenYuanrong SWR paths (#142)", "paths": ["uni_agent/sandbox/base.py"], "topics": ["sandbox", "tools"], "number": 142, "coverage": "unreviewed", "cards": []},
+    {"commit": "3cbaecc4dc5175fbde61e6cb5d4336a75a7035e4", "date": "2026-08-23", "title": "[examples] feat: blackbox mini-swe-agent training recipe (#128)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "tests/uni_agent/framework/test_task_runner.py", "uni_agent/agents/mini_swe_agent/agent.py", "uni_agent/framework/framework.py", "uni_agent/framework/task_runner.py", "uni_agent/sandbox/openyuanrong.py"], "topics": ["agent-integration", "architecture", "sandbox", "testing"], "number": 128, "coverage": "primary", "cards": [128, 235]},
+    {"commit": "603aa6073d67c17ed45c749f814ba7a9975a675e", "date": "2026-08-23", "title": "[docs, sandbox] chore: remove unused app and clarify local sandbox behavior (#136)", "paths": ["uni_agent/sandbox/base.py"], "topics": ["sandbox", "tools"], "number": 136, "coverage": "unreviewed", "cards": []},
+    {"commit": "66fbcc9f7c85758bc9d77a64e07d0ab7f536a884", "date": "2026-08-22", "title": "[BREAKING][framework, tasks, examples, docs] feat: render task prompts from recipes (#134)", "paths": ["tests/uni_agent/framework/test_task_runner.py", "uni_agent/framework/framework.py", "uni_agent/framework/task_runner.py", "uni_agent/tasks/base.py", "uni_agent/tasks/config.py"], "topics": ["architecture"], "number": 134, "coverage": "unreviewed", "cards": []},
+    {"commit": "f0ba3c05d4795ff342c885433a2e12a7683d774b", "date": "2026-08-22", "title": "[sandbox, tasks] feat: map sandbox images at run time via image_map (#125)", "paths": ["uni_agent/sandbox/base.py", "uni_agent/sandbox/vefaas.py"], "topics": ["sandbox", "tools"], "number": 125, "coverage": "unreviewed", "cards": []},
+    {"commit": "77a98987e3ef79f313ac57f1b49a14913ec10b74", "date": "2026-08-21", "title": "[sandbox] feat: run OpenYuanrong commands through base exec via _exec (#133)", "paths": ["uni_agent/sandbox/openyuanrong.py"], "topics": ["sandbox"], "number": 133, "coverage": "unreviewed", "cards": []},
+    {"commit": "759200f8efd95b62922a5edf8117185746cffff4", "date": "2026-08-21", "title": "[gateway] feat: add tool parser cache opt-out (#131)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "uni_agent/gateway/config.py", "uni_agent/gateway/gateway.py", "uni_agent/gateway/session/codec.py"], "topics": ["gateway", "testing"], "number": 131, "coverage": "unreviewed", "cards": []},
+    {"commit": "e8fa5d669cfc26b8f130058546528b9a083d683e", "date": "2026-08-19", "title": "[gateway] perf: add tool parser cache (#127)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/gateway/config.py", "uni_agent/gateway/gateway.py", "uni_agent/gateway/session/codec.py"], "topics": ["gateway", "testing"], "number": 127, "coverage": "unreviewed", "cards": []},
+    {"commit": "4b791b6f4661a7e39bab17d0b86b03c3edc2851b", "date": "2026-08-18", "title": "[gateway] feat: fall back to a builtin Hermes tool-call parser (#115)", "paths": ["tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/gateway/session/codec.py"], "topics": ["gateway"], "number": 115, "coverage": "unreviewed", "cards": []},
+    {"commit": "2fd79d78d090ad699802397168db23e3709f9a33", "date": "2026-08-17", "title": "[gateway] fix: reuse first-assistant rollback chains (#123)", "paths": ["tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/gateway/session/session.py"], "topics": ["gateway"], "number": 123, "coverage": "reference", "cards": [333]},
+    {"commit": "a9be4083eec486ce6de248dc3a9aa067d444fdea", "date": "2026-08-13", "title": "[tools] fix: align text editor behavior (#120)", "paths": ["uni_agent/tools/edit_file.py"], "topics": ["tools"], "number": 120, "coverage": "unreviewed", "cards": []},
+    {"commit": "c8b0af137b184cb70ba9416548f67135dc858596", "date": "2026-08-12", "title": "[gateway] fix: support vLLM 0.18 tool parsers (#116)", "paths": ["uni_agent/gateway/session/codec.py"], "topics": ["gateway"], "number": 116, "coverage": "unreviewed", "cards": []},
+    {"commit": "c8d17ee0d4853f593203a8b51c6eab3d10502d60", "date": "2026-08-11", "title": "[agents, framework, tasks] feat: add modular context management (#100)", "paths": ["uni_agent/agents/registry.py"], "topics": ["agent-integration"], "number": 100, "coverage": "unreviewed", "cards": []},
+    {"commit": "8896151eaf54e3f8cc6e94ee2f4dd870a9d6ddc0", "date": "2026-08-11", "title": "[sandbox] fix: align OpenYuanrong with native SDK command and file APIs (#113)", "paths": ["uni_agent/sandbox/base.py", "uni_agent/sandbox/openyuanrong.py"], "topics": ["sandbox", "tools"], "number": 113, "coverage": "unreviewed", "cards": []},
+    {"commit": "6f4a7c974b71cac30019c1209bf4c6ca54f8613a", "date": "2026-08-07", "title": "[tasks] feat: support swe bench multiligual (#110)", "paths": ["uni_agent/sandbox/base.py"], "topics": ["sandbox", "tools"], "number": 110, "coverage": "unreviewed", "cards": []},
+    {"commit": "85ec5ca4a9268c58592b0d817b686efbc0a11a48", "date": "2026-08-04", "title": "[gateway, agents] fix: align Gateway tokenization and ReAct tool execution (#101)", "paths": ["uni_agent/gateway/session/codec.py", "uni_agent/tools/base.py", "uni_agent/tools/shell.py"], "topics": ["gateway", "tools"], "number": 101, "coverage": "unreviewed", "cards": []},
+    {"commit": "f6fa8303964b791fb25037a8d4764d6e12c9a47a", "date": "2026-08-04", "title": "[gateway] fix: remove stale generation prompt on rollback (#106)", "paths": ["tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/gateway/session/codec.py", "uni_agent/gateway/session/session.py"], "topics": ["gateway"], "number": 106, "coverage": "unreviewed", "cards": []},
+    {"commit": "81dcff931b600c1f54c24584dd52ca3f6d329b13", "date": "2026-07-30", "title": "[gateway, framework] fix: propagate gateway-reported weight versions to trajectories (#103)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/framework/framework.py", "uni_agent/gateway/session/session.py"], "topics": ["architecture", "gateway", "testing"], "number": 103, "coverage": "unreviewed", "cards": []},
+    {"commit": "06b5b4524b7d99a2406fca6470c322f6ed5d3a77", "date": "2026-07-29", "title": "[core] fix: enforce total trajectory capacity instead of response length (#97)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/gateway/config.py", "uni_agent/gateway/session/session.py"], "topics": ["gateway", "testing"], "number": 97, "coverage": "unreviewed", "cards": []},
+    {"commit": "a241d90dfd4cf68cf913e68643d47caf6148180f", "date": "2026-07-28", "title": "[agents, framework, tasks] feat: add trainability-aware trajectory masking (#96)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "tests/uni_agent/framework/test_task_runner.py", "uni_agent/agents/base.py", "uni_agent/agents/claude_code/agent.py", "uni_agent/framework/framework.py", "uni_agent/framework/task_runner.py", "uni_agent/tasks/base.py"], "topics": ["agent-integration", "architecture", "testing"], "number": 96, "coverage": "unreviewed", "cards": []},
+    {"commit": "3dbeb34faa2fb443ff2a7ac3576c875553ba0cba", "date": "2026-07-28", "title": "[tools, examples] refactor: refactor openyuanrong sandbox (#95)", "paths": ["uni_agent/sandbox/base.py", "uni_agent/sandbox/openyuanrong.py", "uni_agent/sandbox/registry.py", "uni_agent/tools/shell.py"], "topics": ["sandbox", "tools"], "number": 95, "coverage": "unreviewed", "cards": []},
+    {"commit": "5b1277ba55f0c5b28d65c557e01286a0388bb36c", "date": "2026-07-26", "title": "[core] feat: support multiple veFaaS functions and fix KillSandbox hang (#94)", "paths": ["uni_agent/sandbox/vefaas.py"], "topics": ["sandbox"], "number": 94, "coverage": "unreviewed", "cards": []},
+    {"commit": "c466364cfbcc13be930544ff3406d2bdb1697325", "date": "2026-07-24", "title": "[examples, docs] feat: add end-to-end Agent RL training recipes (#90)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "uni_agent/agents/claude_code/agent.py", "uni_agent/framework/framework.py"], "topics": ["agent-integration", "architecture", "testing"], "number": 90, "coverage": "unreviewed", "cards": []},
+    {"commit": "38c655f360f67a1eabae011830cc9443f5850af8", "date": "2026-07-24", "title": "[core] fix: stop fabricating rollout log probabilities (#92)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "uni_agent/framework/framework.py", "uni_agent/gateway/config.py", "uni_agent/gateway/gateway.py"], "topics": ["architecture", "gateway", "testing"], "number": 92, "coverage": "unreviewed", "cards": []},
+    {"commit": "9734a6acbbf639102bc853831b97de8c45146f7f", "date": "2026-07-23", "title": "[env] feat: add local Docker sandbox provider (#89)", "paths": ["uni_agent/sandbox/docker.py", "uni_agent/sandbox/registry.py"], "topics": ["sandbox"], "number": 89, "coverage": "unreviewed", "cards": []},
+    {"commit": "c9956616cf19073b65f242226f144a59668c2371", "date": "2026-07-23", "title": "[core] feat: support rollback for rewritten last assistant messages (#88)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/gateway/config.py", "uni_agent/gateway/gateway.py", "uni_agent/gateway/session/session.py"], "topics": ["gateway", "testing"], "number": 88, "coverage": "reference", "cards": [333]},
+    {"commit": "16260f060eca5cd862abf97ff50e838ca26b819a", "date": "2026-07-21", "title": "[BREAKING][core] refactor: centralize distributed session logging (#85)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "uni_agent/agents/claude_code/agent.py", "uni_agent/framework/framework.py", "uni_agent/tasks/base.py", "uni_agent/tools/edit_file.py"], "topics": ["agent-integration", "architecture", "testing", "tools"], "number": 85, "coverage": "unreviewed", "cards": []},
+    {"commit": "55ff16b440b622455cc1e878f6e78976bdcce4fa", "date": "2026-07-20", "title": "[BREAKING][core] refactor: unify agent runtime and training interfaces (#83)", "paths": ["uni_agent/agents/base.py", "uni_agent/agents/claude_code/agent.py", "uni_agent/agents/mini_swe_agent/agent.py", "uni_agent/agents/registry.py", "uni_agent/framework/framework.py", "uni_agent/framework/task_runner.py", "uni_agent/gateway/gateway.py", "uni_agent/gateway/session/codec.py", "uni_agent/gateway/session/session.py", "uni_agent/sandbox/base.py", "uni_agent/sandbox/local.py", "uni_agent/sandbox/modal.py", "uni_agent/sandbox/registry.py", "uni_agent/sandbox/vefaas.py", "uni_agent/tasks/base.py", "uni_agent/tasks/config.py", "uni_agent/tools/base.py", "uni_agent/tools/edit_file.py", "uni_agent/tools/shell.py"], "topics": ["agent-integration", "architecture", "gateway", "sandbox", "tools"], "number": 83, "coverage": "unreviewed", "cards": []},
+    {"commit": "2745611f64746580538b279f37a17f59ef73bbe5", "date": "2026-07-20", "title": "[core] fix: wrap TQ write in try-except to prevent training hang on write failure (#81)", "paths": ["uni_agent/framework/framework.py"], "topics": ["architecture"], "number": 81, "coverage": "unreviewed", "cards": []},
+    {"commit": "1a1a11e97b02b078b624ce66c7b895fa15093760", "date": "2026-07-17", "title": "[train] feat: Multiple Linear Chains for Gateway Sessions (#66)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "tests/uni_agent/gateway/test_session_multiple_chains_on_cpu.py", "uni_agent/framework/framework.py", "uni_agent/gateway/adapters/anthropic.py", "uni_agent/gateway/config.py", "uni_agent/gateway/gateway.py", "uni_agent/gateway/session/codec.py", "uni_agent/gateway/session/session.py"], "topics": ["architecture", "gateway", "testing"], "number": 66, "coverage": "unreviewed", "cards": []},
+    {"commit": "6e334f2758d9f14bf5653f89115ef52f2733f85d", "date": "2026-07-16", "title": "[examples] feat: add Claude Code blackbox training recipe (#78)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "uni_agent/framework/framework.py", "uni_agent/gateway/adapters/anthropic.py", "uni_agent/gateway/config.py", "uni_agent/gateway/gateway.py", "uni_agent/gateway/session/codec.py", "uni_agent/gateway/session/session.py"], "topics": ["architecture", "gateway", "testing"], "number": 78, "coverage": "unreviewed", "cards": []},
+    {"commit": "ee613747fae57b6b009b5e4a1f9cc029ca302e84", "date": "2026-06-18", "title": "[train] feat: Add AgentFramework base class and OpenAI example implementation (#58)", "paths": ["tests/uni_agent/framework/test_generate_sequences_on_cpu.py", "uni_agent/framework/base.py", "uni_agent/framework/framework.py", "uni_agent/gateway/config.py", "uni_agent/gateway/gateway.py", "uni_agent/gateway/manager.py", "uni_agent/gateway/session/codec.py", "uni_agent/gateway/session/session.py"], "topics": ["architecture", "gateway", "testing"], "number": 58, "coverage": "reference", "cards": [25]},
+    {"commit": "862314f0e5dfd4a57f6eb54d5023b454afc78960", "date": "2026-06-10", "title": "[train] feat: add blackbox agent gateway (#25)", "paths": ["uni_agent/gateway/config.py", "uni_agent/gateway/gateway.py", "uni_agent/gateway/manager.py"], "topics": ["gateway"], "number": 25, "coverage": "primary", "cards": [25]},
+    {"commit": "c25cac403321a2bf4284dc4e88ef4d03968e744e", "date": "2026-05-24", "title": "[deployment,tools] feat: add attached-docker deployment for local lark-cli run (#38)", "paths": ["uni_agent/tools/base.py"], "topics": ["tools"], "number": 38, "coverage": "unreviewed", "cards": []}
+  ],
+  "unattributed_commits": [
+    {"commit": "48badfce192498fbf4293136384e8ec19e378b8d", "date": "2026-04-02", "title": "[tool] feat: refactor tool schemas with pydantic models", "paths": ["uni_agent/tools/base.py"], "topics": ["tools"]},
+    {"commit": "8784ca81f4aaddb3c1894206c5dea544fbeb3d97", "date": "2026-03-27", "title": "[init] feat: upload first version", "paths": ["uni_agent/tools/base.py"], "topics": ["tools"]}
+  ]
+}

@@ -10,6 +10,8 @@
 
 **今天怎么核对。** 2026-11-20，上游 `main@541ec633`。[CPU 用例的说明和标记](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/tests/uni_agent/agent_aware_router/collectors/test_route_data_provider_gpu_prefix_hit_rate.py#L15-L43)写明注入 KV 事件；[具体断言](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/tests/uni_agent/agent_aware_router/collectors/test_route_data_provider_gpu_prefix_hit_rate.py#L123-L144)检查 store 返回的命中率。文件名中虽有 `gpu`，不是实卡证据；真实后端路径另看 [GPU / level1 端到端用例](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/tests/uni_agent/agent_aware_router/e2e/test_router_e2e.py#L26-L36)，该用例的 sandbox 仍是模拟的。[25.84 秒](https://github.com/verl-project/uni-agent/pull/141#issuecomment-5534552311)是当时参与者自报的 CPU 用时，不是今天的性能指标。
 
+> EN: CPU tests can inject cache events to check routing state without starting a model replica. They cannot validate real inference or training. #216 extended this test path for another event format; an earlier configuration split proposed in review was not adopted as written.
+
 ## #274：看到 CI 变绿，怎么知道测的是哪一个 PR？
 
 **提议了什么（关闭未合并）。** [#274](https://github.com/verl-project/uni-agent/pull/274) 尝试通过评论命令触发重测，没有把这项能力引入主线。这是一张未采纳提案的反例卡：判断某次重测前，要分清触发事件、被检出的提交、是否实际执行测试。
@@ -19,3 +21,5 @@
 **后来谁复用。** 未确认合入 PR 复用了 #274 的评论重测实现。[#284](https://github.com/verl-project/uni-agent/pull/284) 合入的是按文件变更筛选测试，[#293](https://github.com/verl-project/uni-agent/pull/293) 调整筛选逻辑；这是另一个决策，不是 #274 换了编号落地。
 
 **今天怎么核对。** 2026-11-20，上游 `main@541ec633`。[CPU workflow 的触发和 run 条件](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/.github/workflows/ci-cpu.yml#L3-L24)是面向 main 的 `pull_request`，且要求 `changes.outputs.cpu` 为真；不是 #274 提出的评论流程。复核某次实际检查，应查运行记录里的事件、checkout SHA、`run` job 是否执行及 pytest 输出，再看 [`cpu-gate` 的判定](https://github.com/verl-project/uni-agent/blob/541ec6335b406debd96c2148ceecab73369ffd76/.github/workflows/ci-cpu.yml#L77-L87)。不能从一个绿色 gate 直接推断测试运行过。
+
+> EN: Closed without merging. A successful gate is not proof that the intended PR revision ran tests. Inspect the event, checked-out revision and actual test job. Automated review of the proposal is not evidence that its behavior exists on main.
