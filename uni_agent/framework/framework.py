@@ -6,6 +6,7 @@ import inspect
 import io
 import json
 import logging
+import math
 import os
 import random
 from collections.abc import Awaitable, Callable
@@ -174,8 +175,19 @@ _TQ_NESTED_SEQUENCE_FIELDS = {
     "attention_mask",
     "position_ids",
     "rollout_log_probs",
+    "rollout_topk_ids",
+    "rollout_topk_log_probs",
+    "rollout_support_complete",
     "routed_experts",
     "rm_scores",
+    "teacher_logprobs",
+    "teacher_ids",
+}
+
+_TQ_SEQUENCE_FIRST_MULTI_DIM_FIELDS = {
+    "routed_experts",
+    "rollout_topk_ids",
+    "rollout_topk_log_probs",
     "teacher_logprobs",
     "teacher_ids",
 }
@@ -207,6 +219,65 @@ def _align_routed_experts(source: object, seq_len: int) -> torch.Tensor | None:
     return out
 
 
+def _align_rollout_topk(
+    trajectory: Trajectory,
+    *,
+    prompt_len: int,
+    response_len: int,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None] | None:
+    """Lay response-aligned sampler top-k heads over ``prompt_ids + response_ids``.
+
+    Response token ``r`` is predicted by logits row ``prompt_len - 1 + r``; prompt and
+    trailing rows carry the uniform dummy head expected by VERL's score centering loss.
+    """
+    raw_ids = trajectory.response_topk_ids
+    raw_log_probs = trajectory.response_topk_log_probs
+    raw_complete = trajectory.response_support_complete
+    if (raw_ids is None) != (raw_log_probs is None):
+        raise ValueError("Trajectory response_topk_ids and response_topk_log_probs must both be set or both be None")
+    if raw_ids is None:
+        if raw_complete is not None:
+            raise ValueError("Trajectory response_support_complete requires response_topk_ids")
+        return None
+    if prompt_len <= 0:
+        raise ValueError(f"rollout top-k alignment requires non-empty prompt_ids, got prompt_len={prompt_len}")
+
+    ids = torch.as_tensor(raw_ids, dtype=torch.int32, device="cpu")
+    log_probs = torch.as_tensor(raw_log_probs, dtype=torch.float32, device="cpu")
+    if (
+        ids.dim() != 2
+        or log_probs.dim() != 2
+        or ids.shape != log_probs.shape
+        or ids.size(0) != response_len
+        or ids.size(1) <= 0
+    ):
+        raise ValueError(
+            "Trajectory response_topk_ids and response_topk_log_probs must have matching "
+            f"2D shape ({response_len}, k>0), got {tuple(ids.shape)} and {tuple(log_probs.shape)}"
+        )
+
+    k = ids.size(1)
+    total_len = prompt_len + response_len
+    full_ids = torch.arange(k, dtype=torch.int32).expand(total_len, k).clone()
+    full_log_probs = torch.full((total_len, k), -math.log(k), dtype=torch.float32)
+    start = prompt_len - 1
+    full_ids[start : start + response_len] = ids
+    full_log_probs[start : start + response_len] = log_probs
+
+    full_complete: torch.Tensor | None = None
+    if raw_complete is not None:
+        response_complete = torch.as_tensor(raw_complete, device="cpu")
+        if response_complete.dtype != torch.bool or response_complete.shape != (response_len,):
+            raise ValueError(
+                "Trajectory response_support_complete must be a bool vector of shape "
+                f"({response_len},), got dtype={response_complete.dtype}, shape={tuple(response_complete.shape)}"
+            )
+        full_complete = torch.ones(total_len, dtype=torch.bool)
+        full_complete[start : start + response_len] = response_complete
+
+    return full_ids, full_log_probs, full_complete
+
+
 def _list_of_tq_fields_to_tensordict(fields: list[dict[str, object]]) -> TensorDict:
     # Optional per-sample fields (e.g. routed_experts) can be missing on degenerate
     # trajectories; drop any column not present on every sample so the stacker never
@@ -224,8 +295,8 @@ def _list_of_tq_fields_to_tensordict(fields: list[dict[str, object]]) -> TensorD
         values = [field[key] for field in fields]
         if not all(isinstance(value, torch.Tensor) for value in values):
             continue
-        if key == "routed_experts":
-            ragged_idx = 1  # [seq, layers, topk]: ragged on the sequence dim
+        if key in _TQ_SEQUENCE_FIRST_MULTI_DIM_FIELDS:
+            ragged_idx = 1  # [seq, ...]: ragged on the sequence dim
         elif key == "position_ids" and values[0].dim() == 2:
             ragged_idx = 2
         else:
@@ -506,6 +577,9 @@ class GatewayAgentFramework(AgentFramework):
             "repetition_penalty": 1.0,
             "logprobs": config.calculate_log_probs,
         }
+        topk_log_probs = int(getattr(config, "topk_log_probs", 0) or 0)
+        if topk_log_probs and partition_id != "val":
+            sampling_params["topk_log_probs"] = topk_log_probs
         if partition_id == "val":
             sampling_params.update(
                 temperature=config.val_kwargs.temperature,
@@ -514,6 +588,7 @@ class GatewayAgentFramework(AgentFramework):
             )
         # An explicit greedy flag overrides the partition sampling defaults.
         if "__do_sample__" in sample_fields and not bool(sample_fields["__do_sample__"]):
+            sampling_params.pop("topk_log_probs", None)
             sampling_params.update(temperature=0, top_p=1.0, top_k=-1)
         return sampling_params
 
@@ -1221,6 +1296,7 @@ class GatewayAgentFramework(AgentFramework):
             "model_token_count": sum(traj.response_mask) if traj.response_mask else 0,
             "has_routed_experts": traj.routed_experts is not None,
             "has_logprobs": traj.response_logprobs is not None,
+            "has_topk_logprobs": traj.response_topk_ids is not None,
         }
 
     async def _score_trajectories(
@@ -1361,8 +1437,22 @@ class GatewayAgentFramework(AgentFramework):
             "position_ids": position_ids,
             "multi_modal_inputs": multi_modal_inputs,
         }
+        prompt_len = prompts.size(0)
+        response_len = responses.size(0)
+
         if trajectory.response_logprobs is not None:
             field["rollout_log_probs"] = torch.tensor(trajectory.response_logprobs, dtype=torch.float32)
+        aligned_topk = _align_rollout_topk(
+            trajectory,
+            prompt_len=prompt_len,
+            response_len=response_len,
+        )
+        if aligned_topk is not None:
+            rollout_topk_ids, rollout_topk_log_probs, rollout_support_complete = aligned_topk
+            field["rollout_topk_ids"] = rollout_topk_ids
+            field["rollout_topk_log_probs"] = rollout_topk_log_probs
+            if rollout_support_complete is not None:
+                field["rollout_support_complete"] = rollout_support_complete
         if trajectory.routed_experts is not None:
             aligned_experts = _align_routed_experts(trajectory.routed_experts, input_ids.size(0))
             if aligned_experts is not None:
@@ -1394,9 +1484,6 @@ class GatewayAgentFramework(AgentFramework):
         field["session_id"] = session_index
         field["global_steps"] = global_steps
         field["num_turns"] = torch.tensor(int(trajectory.num_turns), dtype=torch.long)
-
-        prompt_len = prompts.size(0)
-        response_len = responses.size(0)
 
         # The gateway reports the weight versions a trajectory spanned. Fall back to
         # the dataloader step only when absent (backends that report no version):

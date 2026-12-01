@@ -173,11 +173,11 @@ A finalized trajectory contains:
 - `prompt_ids`: encoded initial prompt.
 - `response_ids`: generated tokens plus inter-turn continuation tokens.
 - `response_mask`: `1` for model-generated tokens and `0` for Tool results or other continuation context.
-- Optional rollout log probabilities.
+- Optional rollout log probabilities and sampler top-k heads (`response_topk_ids`, `response_topk_log_probs`, and optional `response_support_complete`) when `actor_rollout_ref.rollout.topk_log_probs > 0` is configured for score centering.
 - Session and materialization metadata. The Agent Framework attaches reward
   annotations only after the managed Runner returns.
 
-Before writing to TransferQueue, the Agent Framework derives the full training record, including `input_ids`, attention masks, position IDs, loss masks, and sparse `rm_scores`.
+Before writing to TransferQueue, the Agent Framework derives the full training record, including `input_ids`, attention masks, position IDs, loss masks, sparse `rm_scores`, and full-sequence `rollout_topk_ids` / `rollout_topk_log_probs` (plus `rollout_support_complete` when provided by the rollout backend).
 
 The Gateway uses a `MessageCodec` to:
 

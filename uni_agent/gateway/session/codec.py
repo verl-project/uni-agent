@@ -287,6 +287,28 @@ class MessageCodec:
             videos=video_data,
         )
 
+    def align_response_metadata(
+        self,
+        merge_result: MergeResult,
+        response_mask: list[int],
+        response_logprobs: list[float] | None = None,
+        *,
+        assistant_logprobs: list[float] | None = None,
+    ) -> tuple[list[int], list[float] | None]:
+        """Align response masks and logprobs for an already-computed ``MergeResult``."""
+        if assistant_logprobs is None and merge_result.kind != "assistant":
+            return self._continuous_token_builder.align_response_metadata(
+                merge_result,
+                response_mask,
+                response_logprobs,
+            )
+        return self._continuous_token_builder.align_response_metadata(
+            merge_result,
+            response_mask,
+            response_logprobs,
+            assistant_logprobs=assistant_logprobs,
+        )
+
     def merge_assistant_tokens(
         self,
         runtime_token_ids: list[int],
@@ -303,7 +325,7 @@ class MessageCodec:
         )
         if response_mask is None:
             return merge_result
-        response_mask, response_logprobs = self._continuous_token_builder.align_response_metadata(
+        response_mask, response_logprobs = self.align_response_metadata(
             merge_result,
             response_mask,
             response_logprobs,
@@ -388,7 +410,7 @@ class MessageCodec:
             )
         if response_mask is None:
             return merge_result
-        response_mask, response_logprobs = self._continuous_token_builder.align_response_metadata(
+        response_mask, response_logprobs = self.align_response_metadata(
             merge_result,
             response_mask,
             response_logprobs,
