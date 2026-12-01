@@ -198,7 +198,7 @@ class AgentKitSandbox(Sandbox):
             return False
 
     @asynccontextmanager
-    async def _request(self, method: str, route: str, *, timeout: float, **kwargs):
+    async def _request(self, method: str, route: str, *, timeout: float | None, **kwargs):
         if self._endpoint is None:
             raise AgentKitExecError("AgentKit session is not ready")
         parts = urlsplit(self._endpoint)
@@ -229,9 +229,10 @@ class AgentKitSandbox(Sandbox):
         if timeout is not None:
             seconds = max(1, int(timeout))
             body.update(timeout=seconds, hard_timeout=seconds)
-        async with self._request(
-            "POST", "/v1/bash/exec", timeout=timeout + 60 if timeout is not None else 330, json=body
-        ) as response:
+        # With no command timeout, AIO waits for completion. A fixed HTTP
+        # deadline here would drop the result while the command keeps running.
+        request_timeout = timeout + 60 if timeout is not None else None
+        async with self._request("POST", "/v1/bash/exec", timeout=request_timeout, json=body) as response:
             try:
                 payload = await response.json()
             except ValueError:

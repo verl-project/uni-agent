@@ -249,6 +249,11 @@ Uni-Agent supports multiple sandbox backends. Choose the backend that matches yo
     template image when the task requires an `image`. Runtime image mounts and
     executable path overrides are not supported.
 
+    Pass `timeout` to `sandbox.exec()` or `sandbox.exec_shell()` to set a
+    per-command deadline. If omitted, the provider waits for the command to
+    finish without a separate HTTP deadline; `runtime_timeout` still limits
+    the session lifetime.
+
 === "OpenYuanrong"
 
     **Remote or self-hosted service.** [OpenYuanrong](https://docs.openyuanrong.org/zh-cn/latest/index.html) provides elastic sandbox management for distributed agent workloads.
