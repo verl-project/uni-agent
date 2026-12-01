@@ -8,6 +8,7 @@ import threading
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+import numpy as np
 import pytest
 from fastapi import HTTPException
 
@@ -107,6 +108,30 @@ class Backend:
         )
 
 
+class RoutingBackend(Backend):
+    def __init__(self, response, route_start):
+        super().__init__(response)
+        self.route_start = route_start
+        self.routes = None
+
+    async def generate(self, **kwargs):
+        self.calls.append(kwargs)
+        response = self.responses.pop(0)
+        token_ids = list(map(ord, response))
+        self.routes = np.arange(
+            self.route_start,
+            self.route_start + len(kwargs["prompt_ids"]) + len(token_ids) - 1,
+            dtype=np.uint16,
+        ).reshape(-1, 1, 1)
+        return SimpleNamespace(
+            token_ids=token_ids,
+            log_probs=[-0.1] * len(response),
+            extra_fields={"min_global_steps": 2, "max_global_steps": 2},
+            routed_experts=self.routes,
+            stop_reason="stop",
+        )
+
+
 async def generate(session, backend, messages, *, logprobs=False, trajectory_capacity=None):
     session._trajectory_capacity = trajectory_capacity
     return await session.run_generation(
@@ -144,8 +169,57 @@ async def test_continuous_context_merge_preserves_ancestors_and_metadata():
     assert trajectory.response_ids == [65, 203, 201, 68]
     assert trajectory.response_mask == [1, 0, 0, 1]
     assert trajectory.response_logprobs == [-0.1, 0.0, 0.0, -0.1]
-    assert trajectory.routed_experts is backend.routed_experts
+    np.testing.assert_array_equal(trajectory.routed_experts, [[1]])
     assert session._routed_experts_by_chain == {}
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize("trim_boundary", [False, True])
+async def test_routes_preserve_shared_prefix_across_tree_forks_and_rewrite(trim_boundary):
+    codec = FakeContinuousCodec(trim_boundary=trim_boundary)
+    session = TreeGatewaySession(SessionHandle("test-session"), codec, enable_last_assistant_rollback=True)
+    first = [{"role": "user", "content": "task"}]
+    first_backend = RoutingBackend("AB", 100)
+    await generate(session, first_backend, first, logprobs=True)
+    history = [*first, {"role": "assistant", "content": "AB"}]
+
+    first_branch_messages = [*history, {"role": "tool", "content": "branch one"}]
+    first_branch_backend = RoutingBackend("C", 200)
+    await generate(session, first_branch_backend, first_branch_messages, logprobs=True)
+
+    second_branch_backend = RoutingBackend("D", 300)
+    await generate(
+        session,
+        second_branch_backend,
+        [*history, {"role": "tool", "content": "branch two"}],
+        logprobs=True,
+    )
+
+    rewrite_backend = RoutingBackend("E", 400)
+    await generate(
+        session,
+        rewrite_backend,
+        [*first_branch_messages, {"role": "user", "content": "rewrite"}],
+        logprobs=True,
+    )
+    trajectories = {trajectory.chain_id: trajectory for trajectory in await session.finalize()}
+
+    retained_prefix_length = len(first_backend.calls[0]["prompt_ids"]) + len("AB") - 1
+    expected_rewrite_routes = np.concatenate(
+        (
+            first_backend.routes[:retained_prefix_length],
+            rewrite_backend.routes[retained_prefix_length:],
+        ),
+        axis=0,
+    )
+    expected_fork_routes = second_branch_backend.routes
+
+    np.testing.assert_array_equal(trajectories[1].routed_experts, expected_rewrite_routes)
+    np.testing.assert_array_equal(trajectories[2].routed_experts, expected_fork_routes)
+    for trajectory in trajectories.values():
+        assert len(trajectory.routed_experts) + 1 == len(trajectory.prompt_ids) + len(trajectory.response_ids)
 
 
 @pytest.mark.cpu
@@ -545,7 +619,7 @@ async def test_chain_registry_uses_contiguous_ids_and_tracks_committed_leaves(ou
     assert list(session.leaves) == [1, 2]
     [first_node] = session.root.children
     assert [child.chain_id for child in first_node.children] == [1, 2]
-    expected_routing = {1: [[2]]}
+    expected_routing = {1: [[1]]}
     if fork_routing is not None:
         expected_routing[2] = fork_routing
 
@@ -571,8 +645,6 @@ async def test_chain_registry_uses_contiguous_ids_and_tracks_committed_leaves(ou
     assert session.snapshot_state()["num_trajectories"] == int(outcome == "capacity")
     assert [chain.chain_id for chain in session.active_chains] == ([2] if outcome == "capacity" else [1, 2])
     assert not session._inflight_exact_requests
-    if outcome == "success" and new_routing is not None:
-        expected_routing[1] = new_routing
     assert session._routed_experts_by_chain == {
         chain_id: routing for chain_id, routing in expected_routing.items() if outcome != "capacity" or chain_id != 1
     }
@@ -581,7 +653,7 @@ async def test_chain_registry_uses_contiguous_ids_and_tracks_committed_leaves(ou
     assert all(trajectory.multi_modal_data == {"images": ["image"], "videos": ["video"]} for trajectory in trajectories)
     assert {trajectory.chain_id: trajectory.routed_experts for trajectory in trajectories} == {
         1: expected_routing[1],
-        2: fork_routing,
+        2: expected_routing.get(2),
     }
     if outcome == "success":
         assert trajectories[-1].response_ids[-1] == ord("D")

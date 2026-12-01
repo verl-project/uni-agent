@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any
 
+import numpy as np
 from fastapi import HTTPException
 
 from uni_agent.gateway.session.codec import MessageCodec
@@ -64,10 +65,10 @@ class TrajectoryBuffer:
             output and ``0`` for continuation context tokens.
         response_logprobs: Log probabilities aligned with ``response_ids`` when
             present; continuation context tokens use ``0.0``.
-        routed_experts: Latest per-token expert-routing tensor from the backend,
-            spanning ``prompt + response``. The backend re-prefills the full
-            context each turn, so this is replaced (not accumulated) and the final
-            value covers the whole sequence (mirrors verl's tool_agent_loop).
+        routed_experts: Per-token expert-routing tensor spanning ``prompt +
+            response``. Earlier rows are preserved across turns because their
+            rollout logprobs were recorded under those routes; later backend
+            snapshots contribute only newly covered rows.
         generation_versions: One ``(min_global_steps, max_global_steps)`` mark
             per generation, in generation order. Rollback drops the last mark
             with the tokens it describes, so a dropped assistant no longer
@@ -91,6 +92,7 @@ class LastAssistantStart:
     """Stable chain lengths captured immediately before its latest assistant."""
 
     response_ids_len: int
+    routed_experts_len: int
     message_history_len: int
     image_data_len: int
     video_data_len: int
@@ -201,6 +203,16 @@ class GenerationOutcome:
     finish_reason: str
     prompt_tokens: int
     completion_tokens: int
+
+
+def _merge_routed_experts(previous: Any | None, latest: Any) -> Any:
+    """Preserve recorded route rows and append newly covered positions."""
+    if previous is None:
+        return latest
+    prefix_length = len(previous)
+    if prefix_length >= len(latest):
+        return previous
+    return np.concatenate((previous, latest[prefix_length:]), axis=0)
 
 
 class GatewaySession:
@@ -444,13 +456,15 @@ class GatewaySession:
             )
             self._assert_response_logprob_alignment(encoded.buffer)
 
-            # R3 router replay: the backend returns routing for the full context
-            # it just prefilled (prompt + response so far + new tokens), so keep
-            # the latest value; it supersedes prior turns. The framework aligns it
-            # to input_ids when writing to TransferQueue.
+            # Re-prefill recomputes routes for old tokens, but their rollout
+            # logprobs came from earlier turns. Keep those rows and append only
+            # positions not covered by the recorded prefix.
             routed_experts = getattr(output, "routed_experts", None)
             if routed_experts is not None:
-                encoded.buffer.routed_experts = routed_experts
+                encoded.buffer.routed_experts = _merge_routed_experts(
+                    encoded.buffer.routed_experts,
+                    routed_experts,
+                )
 
             async with self.request_lock:
                 if self.phase != SessionPhase.ACTIVE:
@@ -671,6 +685,8 @@ class GatewaySession:
                             assistant_prefix_start,
                         )
                     )
+                if buffer.routed_experts is not None:
+                    buffer.routed_experts = buffer.routed_experts[: last_assistant_start.routed_experts_len]
                 self._assert_response_logprob_alignment(buffer)
                 incremental_messages = messages[last_assistant_start.message_history_len :]
                 previous_messages = messages[: last_assistant_start.message_history_len]
@@ -731,6 +747,9 @@ class GatewaySession:
                 )
             if not capacity_exhausted and merged_token_ids is not None:
                 assert merged_response_mask is not None
+                if buffer.routed_experts is not None and merge_result.removed_prefix_token_count:
+                    retained_token_count = len(runtime_token_ids) - merge_result.removed_prefix_token_count
+                    buffer.routed_experts = buffer.routed_experts[:retained_token_count]
                 prompt_length = len(buffer.prompt_ids)
                 if merged_token_ids[:prompt_length] != buffer.prompt_ids:
                     raise RuntimeError("Continuous Token merge modified the immutable trajectory prompt")
@@ -970,6 +989,7 @@ class GatewaySession:
     ) -> LastAssistantStart:
         return LastAssistantStart(
             response_ids_len=len(buffer.response_ids),
+            routed_experts_len=len(buffer.routed_experts) if buffer.routed_experts is not None else 0,
             message_history_len=message_history_len,
             image_data_len=len(image_data or []),
             video_data_len=len(video_data or []),
