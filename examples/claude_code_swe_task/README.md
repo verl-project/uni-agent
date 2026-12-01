@@ -57,8 +57,8 @@ image's PATH. With the standard SWE image layout, `python -m pytest` uses the
 `testbed` interpreter and its installed packages. The second directory exposes
 the base `conda` executable.
 
-The agent passes `CONDA_PREFIX` and `CONDA_DEFAULT_ENV` to Claude Code and its
-child processes. Selecting the interpreter through PATH skips Conda activation
-hooks. Both reward scripts explicitly activate `testbed` before running tests.
+OpenYuanrong sets `CONDA_PREFIX` and `CONDA_DEFAULT_ENV` when creating the
+sandbox, so Claude Code and other sandbox commands inherit the same defaults.
+Selecting the interpreter through PATH skips Conda activation hooks. Both reward scripts explicitly activate `testbed` before running tests.
 If you use a different image layout, update the paths and environment variables
 together.
