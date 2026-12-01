@@ -57,7 +57,11 @@ async def test_provider_exec_and_binary_transfer(client, start_server, tmp_path)
         result = await asyncio.to_thread(
             subprocess.run, ["bash", "-c", body["command"]], capture_output=True, text=True, check=True
         )
-        return web.json_response({"data": {"status": "completed", "output": result.stdout}})
+        output = result.stdout
+        limit = body.get("max_output_length", 50_000)
+        if limit and len(output) > limit:
+            output = output[: limit // 2] + "\n... output truncated ...\n" + output[-(limit // 2) :]
+        return web.json_response({"data": {"status": "completed", "output": output}})
 
     async def upload(request):
         reader = await request.multipart()
@@ -88,6 +92,9 @@ async def test_provider_exec_and_binary_transfer(client, start_server, tmp_path)
             env={"VALUE": "with 'quotes' and spaces"},
         )
         assert (result.exit_code, result.stdout, result.stderr) == (7, "with 'quotes' and spaces", "error")
+        large = await sandbox.exec_shell("printf '%60000s' x")
+        assert large.exit_code == 0
+        assert large.stdout == " " * 59_999 + "x"
         await sandbox.write_file("/tmp/file", b"\x00\xff")
         assert await sandbox.read_file("/tmp/file") == b"\x00\xff"
     await sandbox.stop()
@@ -105,9 +112,12 @@ async def test_failed_start_deletes_platform_session(client):
 
 
 @pytest.mark.asyncio
-async def test_cancel_during_create_cleans_up_late_session(client):
+async def test_cancel_during_create_cleans_up_after_stop_timeout(client, monkeypatch):
+    monkeypatch.setenv("SANDBOX_STOP_TIMEOUT", "0.01")
     started = Event()
     finish = Event()
+    deleted = asyncio.Event()
+    loop = asyncio.get_running_loop()
 
     def create(_request):
         started.set()
@@ -115,16 +125,41 @@ async def test_cancel_during_create_cleans_up_late_session(client):
         return SimpleNamespace(session_id="platform-session")
 
     client.create_session.side_effect = create
+    client.delete_session.side_effect = lambda _: loop.call_soon_threadsafe(deleted.set)
     sandbox = AgentKitSandbox(tool_id="t-test")
     task = asyncio.create_task(sandbox.__aenter__(retry=1))
     try:
         assert await asyncio.to_thread(started.wait, 5)
         task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(task, 5)
+        client.delete_session.assert_not_called()
     finally:
         finish.set()
-    with pytest.raises(asyncio.CancelledError):
-        await asyncio.wait_for(task, 5)
+    await asyncio.wait_for(deleted.wait(), 5)
     client.delete_session.assert_called_once_with(SimpleNamespace(tool_id="t-test", session_id="platform-session"))
+
+
+@pytest.mark.asyncio
+async def test_exec_returns_timeout_when_agentkit_reports_running(client, start_server):
+    async def run(request):
+        body = await request.json()
+        if body["timeout"] == 30:  # Startup probe
+            result = await asyncio.to_thread(
+                subprocess.run, ["bash", "-c", body["command"]], capture_output=True, text=True, check=True
+            )
+            return web.json_response({"data": {"status": "completed", "output": result.stdout}})
+        assert body["timeout"] == body["hard_timeout"] == 1
+        return web.json_response({"data": {"status": "running"}})
+
+    app = web.Application()
+    app.router.add_post("/v1/bash/exec", run)
+    server = await start_server(app)
+    client.get_session.return_value.endpoint = str(server.make_url("/"))
+    async with AgentKitSandbox(tool_id="t-test") as sandbox:
+        result = await sandbox.exec_shell("sleep 5", timeout=1)
+        assert result.exit_code == -1
+        assert "timed out" in result.stderr
 
 
 @pytest.mark.asyncio

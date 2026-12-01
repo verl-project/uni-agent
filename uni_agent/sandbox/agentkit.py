@@ -1,10 +1,11 @@
-"""Volcengine AgentKit AIO sandbox provider."""
+"""Volcengine AgentKit sandbox provider."""
 
 from __future__ import annotations
 
 import asyncio
 import base64
 import binascii
+import logging
 import os
 import secrets
 import shlex
@@ -25,9 +26,18 @@ if TYPE_CHECKING:
 
     from .base import SandboxConfig
 
+logger = logging.getLogger(__name__)
+_pending_cleanup: set[asyncio.Task[None]] = set()
+
 
 class AgentKitExecError(RuntimeError):
     """The sandbox could not confirm the command's result."""
+
+
+def _cleanup_finished(task: asyncio.Task[None]) -> None:
+    _pending_cleanup.discard(task)
+    if not task.cancelled() and task.exception() is not None:
+        logger.warning("AgentKit session deletion failed (%s)", type(task.exception()).__name__)
 
 
 def _wrap_command(argv: list[str], workdir: str | None, env: dict[str, str] | None) -> tuple[str, tuple[str, str, str]]:
@@ -67,7 +77,7 @@ def _parse_result(output: str, markers: tuple[str, str, str]) -> ExecResult:
 
 @register_sandbox("agentkit")
 class AgentKitSandbox(Sandbox):
-    """Own one AgentKit session created from an existing AIO Sandbox template."""
+    """Own one AgentKit session created from a compatible sandbox template."""
 
     def __init__(
         self,
@@ -85,6 +95,7 @@ class AgentKitSandbox(Sandbox):
         self.startup_timeout = startup_timeout
         self._client: AgentkitToolsClient | None = None
         self._creation: asyncio.Task[CreateSessionResponse] | None = None
+        self._cleanup: asyncio.Task[None] | None = None
         self._session_id: str | None = None
         self._endpoint: str | None = None
 
@@ -109,7 +120,7 @@ class AgentKitSandbox(Sandbox):
             from agentkit.sdk.tools.client import AgentkitToolsClient
             from agentkit.sdk.tools.types import CreateSessionRequest, GetSessionRequest
         except ImportError as exc:
-            raise ImportError("Install AgentKit support with `pip install 'uni-agent[agentkit]'`") from exc
+            raise ImportError("Install AgentKit support with `pip install 'agentkit-sdk-python>=0.9.2,<1'`") from exc
 
         self._client = AgentkitToolsClient(region=self.region)
         create_request = CreateSessionRequest(
@@ -147,6 +158,17 @@ class AgentKitSandbox(Sandbox):
 
     async def stop(self) -> None:
         self._endpoint = None
+        if self._cleanup is None or self._cleanup.done():
+            if self._client is None:
+                return
+            self._cleanup = asyncio.create_task(self._delete_session())
+            _pending_cleanup.add(self._cleanup)
+            self._cleanup.add_done_callback(_cleanup_finished)
+        # Sandbox bounds how long it waits for stop(). The cleanup task retains
+        # ownership if session creation finishes after that limit.
+        await asyncio.shield(self._cleanup)
+
+    async def _delete_session(self) -> None:
         if self._creation is not None:
             try:
                 response = await asyncio.shield(self._creation)
@@ -203,10 +225,10 @@ class AgentKitSandbox(Sandbox):
         env: dict[str, str] | None = None,
     ) -> ExecResult:
         script, markers = _wrap_command(argv, workdir, env)
-        body: dict[str, str | int] = {"command": script}
+        body: dict[str, str | int] = {"command": script, "max_output_length": 0}
         if timeout is not None:
             seconds = max(1, int(timeout))
-            body.update(timeout=seconds, hard_timeout=seconds + 30)
+            body.update(timeout=seconds, hard_timeout=seconds)
         async with self._request(
             "POST", "/v1/bash/exec", timeout=timeout + 60 if timeout is not None else 330, json=body
         ) as response:
@@ -218,7 +240,7 @@ class AgentKitSandbox(Sandbox):
         if not isinstance(data, dict):
             raise AgentKitExecError("AgentKit command response has no data object")
         status = str(data.get("status") or "").lower()
-        if "timeout" in status or status == "timed_out":
+        if "timeout" in status or status == "timed_out" or (status == "running" and timeout is not None):
             raise TimeoutError("AgentKit command timed out")
         if status and status != "completed":
             raise AgentKitExecError("AgentKit did not confirm command completion")

@@ -221,6 +221,34 @@ Uni-Agent supports multiple sandbox backends. Choose the backend that matches yo
         egress allowlist; a private worker address or `127.0.0.1` is not
         reachable from the E2B cloud.
 
+=== "AgentKit"
+
+    **Remote cloud service.** Create an [AgentKit sandbox template](https://docs.volcengine.com/docs/agentkit/tool-overview?lang=zh)
+    and obtain its tool ID. AIO, Code, and Skills templates have been verified
+    for command execution and file transfer. ArkClaw and Hermes do not expose
+    the command endpoint used by this provider in the tested configurations.
+
+    ```bash
+    pip install 'agentkit-sdk-python>=0.9.2,<1'
+    export VOLCENGINE_ACCESS_KEY="<access-key>"
+    export VOLCENGINE_SECRET_KEY="<secret-key>"
+    export AGENTKIT_TOOL_ID="<tool-id>"
+    ```
+
+    ```python
+    from uni_agent.sandbox import SandboxConfig
+
+    config = SandboxConfig(provider="agentkit", runtime_timeout=3600)
+    ```
+
+    The region defaults to `cn-beijing`; set `AGENTKIT_REGION` or pass
+    `sandbox_kwargs={"region": "cn-beijing", "tool_id": "<tool-id>"}` to override
+    the region and tool selection. Use the start/stop example below to run a
+    command. The template supplies the image and must include `bash`, `mktemp`,
+    and `base64`. Omit `image`, or set `sandbox_kwargs.expected_image` to the
+    template image when the task requires an `image`. Runtime image mounts and
+    executable path overrides are not supported.
+
 === "OpenYuanrong"
 
     **Remote or self-hosted service.** [OpenYuanrong](https://docs.openyuanrong.org/zh-cn/latest/index.html) provides elastic sandbox management for distributed agent workloads.

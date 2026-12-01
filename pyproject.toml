@@ -31,7 +31,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-agentkit = ["agentkit-sdk-python>=0.9.2,<1"]
 modal = ["modal"]
 e2b = ["e2b"]
 vefaas = ["volcengine-python-sdk", "swe-rex"]
