@@ -132,3 +132,6 @@ outputs
 
 # Commit the reproducible uv environment (other runtime locks remain ignored).
 !uv.lock
+
+# Local provenance snapshots for the shared knowledge library
+/.cache/uni-agent-knowledge/

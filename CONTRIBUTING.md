@@ -33,6 +33,8 @@ Keep behavior in the abstraction that owns it:
 
 For example, reward policy belongs in a Task, provider failures belong in a Sandbox, and protocol encoding belongs in the Gateway. Avoid adding a cross-layer shortcut when the owning layer can expose a narrow interface instead.
 
+For module guides and the PR discussions behind design decisions, see the [contributor knowledge library](skills/README.md).
+
 ## Development Workflow
 
 - Keep each change focused on one problem.

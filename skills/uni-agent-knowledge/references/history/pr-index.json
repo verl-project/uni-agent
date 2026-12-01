@@ -1,0 +1,5099 @@
+{
+  "schema_version": 1,
+  "repository": "verl-project/uni-agent",
+  "captured_at": "2026-12-01T11:28:01.868231+00:00",
+  "complete": true,
+  "scope": "all pull requests metadata; pages are not an atomic GitHub snapshot",
+  "module_assignment": "title_heuristic; not reviewed; may be empty or incorrect",
+  "snapshot": {
+    "directory": ".cache/uni-agent-knowledge/20261201T112257.838694Z",
+    "manifest_sha256": "6b1e165b471caaf825312fe05ac4c77cbfa31dc4273852e409f3a6e4861c7aa5"
+  },
+  "pull_requests": [
+    {
+      "number": 1,
+      "title": "Bump triton-ascend from 3.2.0rc4 to 3.2.0",
+      "url": "https://github.com/verl-project/uni-agent/pull/1",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-01-22T12:22:05Z",
+      "updated_at": "2026-03-10T04:25:38Z",
+      "author": "dependabot[bot]",
+      "base_sha": "ec27b08d877389cadf56bb4a8b3318c4e9fe1b44",
+      "head_sha": "251b2936e2670e4d81751f36c7269ce5bd8b11f9",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 2,
+      "title": "Bump sglang[all] from 0.5.2 to 0.5.7",
+      "url": "https://github.com/verl-project/uni-agent/pull/2",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-01-22T12:22:13Z",
+      "updated_at": "2026-01-29T03:26:27Z",
+      "author": "dependabot[bot]",
+      "base_sha": "f2a9bf9db58302b8433fc8fe57aa05878c42b52e",
+      "head_sha": "b568eea448eb33469a773d83d9077e7c8b03de23",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 3,
+      "title": "Update numpy requirement from <2.0.0 to <3.0.0",
+      "url": "https://github.com/verl-project/uni-agent/pull/3",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-01-22T12:22:22Z",
+      "updated_at": "2026-03-10T04:25:39Z",
+      "author": "dependabot[bot]",
+      "base_sha": "ec27b08d877389cadf56bb4a8b3318c4e9fe1b44",
+      "head_sha": "ecf135f57d8aefe63904f81dbbd5cd5636e1fbd8",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 4,
+      "title": "Bump tokenizers from 0.21 to 0.22.2",
+      "url": "https://github.com/verl-project/uni-agent/pull/4",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-01-22T12:22:37Z",
+      "updated_at": "2026-03-10T04:25:40Z",
+      "author": "dependabot[bot]",
+      "base_sha": "ec27b08d877389cadf56bb4a8b3318c4e9fe1b44",
+      "head_sha": "74e76956d86309ae7cafe8059654f6d619d04bda",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 5,
+      "title": "Update tensordict requirement from !=0.9.0,<=0.10.0,>=0.8.0 to >=0.8.0,!=0.9.0,<=0.11.0",
+      "url": "https://github.com/verl-project/uni-agent/pull/5",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-01-29T03:26:19Z",
+      "updated_at": "2026-03-10T04:25:39Z",
+      "author": "dependabot[bot]",
+      "base_sha": "ec27b08d877389cadf56bb4a8b3318c4e9fe1b44",
+      "head_sha": "676ffffbc901cdf07be45b629eb346b43e81c34f",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 6,
+      "title": "Bump sglang[all] from 0.5.2 to 0.5.8",
+      "url": "https://github.com/verl-project/uni-agent/pull/6",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-01-29T03:26:24Z",
+      "updated_at": "2026-03-10T04:25:40Z",
+      "author": "dependabot[bot]",
+      "base_sha": "ec27b08d877389cadf56bb4a8b3318c4e9fe1b44",
+      "head_sha": "70513bda2d6aac35cb9f951d82d363214add2e6b",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 7,
+      "title": "[feat] compat: enhance uni-agent compatibility across models, hardware, and deployment environments",
+      "url": "https://github.com/verl-project/uni-agent/pull/7",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-04-17T07:54:11Z",
+      "updated_at": "2026-05-06T08:03:37Z",
+      "author": "HanlinDu",
+      "base_sha": "7b81991e46efb23b84b2adec8b9734cef21513ac",
+      "head_sha": "7e2377dce61d2591fcd63b4aba3d4ff7d650ccc2",
+      "modules": [
+        "agents"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 8,
+      "title": "[deployment] fix: vefaas runtime proxy setting ",
+      "url": "https://github.com/verl-project/uni-agent/pull/8",
+      "state": "closed",
+      "merged_at": "2026-04-18T10:43:28Z",
+      "created_at": "2026-04-18T10:43:02Z",
+      "updated_at": "2026-04-18T10:51:29Z",
+      "author": "yyDing1",
+      "base_sha": "7b81991e46efb23b84b2adec8b9734cef21513ac",
+      "head_sha": "5de8fb3c932b1bc8890fef72daa057472a2819e0",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 9,
+      "title": "[model] feat: support qwen3.5 and fix compatible issues about latest verl",
+      "url": "https://github.com/verl-project/uni-agent/pull/9",
+      "state": "closed",
+      "merged_at": "2026-04-18T18:21:12Z",
+      "created_at": "2026-04-18T18:20:27Z",
+      "updated_at": "2026-04-18T18:22:19Z",
+      "author": "yyDing1",
+      "base_sha": "9eb8709c4ac3e938946aafe803f5df5c12484844",
+      "head_sha": "826558de8f0d460de196db93f401ef9bbbb25a92",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 10,
+      "title": "[misc] feat: add github template and simple ci workflow",
+      "url": "https://github.com/verl-project/uni-agent/pull/10",
+      "state": "closed",
+      "merged_at": "2026-05-06T08:03:35Z",
+      "created_at": "2026-04-18T19:28:34Z",
+      "updated_at": "2026-05-08T13:15:50Z",
+      "author": "yyDing1",
+      "base_sha": "52cfd4270126b1c30f420aafbf49a1efbabc19e7",
+      "head_sha": "889c30c372d729b988c54a68e7418fced89c5047",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 11,
+      "title": "[misc] chore: add qwen3.5 4b/8b results on swebench",
+      "url": "https://github.com/verl-project/uni-agent/pull/11",
+      "state": "closed",
+      "merged_at": "2026-04-19T08:04:42Z",
+      "created_at": "2026-04-19T08:04:27Z",
+      "updated_at": "2026-04-19T08:45:03Z",
+      "author": "yyDing1",
+      "base_sha": "52cfd4270126b1c30f420aafbf49a1efbabc19e7",
+      "head_sha": "6a9414fa4917c0049760436982bd967de53ae5c9",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 12,
+      "title": "[search_agent] feat: support search agent training with LocalWiki, add search tool and host deployment",
+      "url": "https://github.com/verl-project/uni-agent/pull/12",
+      "state": "closed",
+      "merged_at": "2026-04-22T12:05:34Z",
+      "created_at": "2026-04-22T07:24:13Z",
+      "updated_at": "2026-04-22T12:05:35Z",
+      "author": "Begunner",
+      "base_sha": "01ba93d4e52bc211ec355416dc62c2fa9f41487e",
+      "head_sha": "ea9846565e06ecd60518749aafd151a61086ec4e",
+      "modules": [
+        "agents",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 13,
+      "title": "[docs] chore: add readme for search agent",
+      "url": "https://github.com/verl-project/uni-agent/pull/13",
+      "state": "closed",
+      "merged_at": "2026-04-26T11:48:22Z",
+      "created_at": "2026-04-22T12:58:17Z",
+      "updated_at": "2026-04-29T12:18:10Z",
+      "author": "Begunner",
+      "base_sha": "3c9f42fda5f9a414168777eb66824fe4ffdd97ed",
+      "head_sha": "7d4ce9bc836478dc4eb871d1dd1e60a496bb2299",
+      "modules": [
+        "agents"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 14,
+      "title": "[version] feat: bump to latest verl",
+      "url": "https://github.com/verl-project/uni-agent/pull/14",
+      "state": "closed",
+      "merged_at": "2026-04-29T06:23:30Z",
+      "created_at": "2026-04-29T04:36:24Z",
+      "updated_at": "2026-04-29T12:16:18Z",
+      "author": "yyDing1",
+      "base_sha": "4f37384c4f1a09bad3dc3dda1a320fd6ef100151",
+      "head_sha": "579a522a133f4bd863a25f40cfa8516d289697c8",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 15,
+      "title": "[train] feat: add qwen3.5 dense model training scripts",
+      "url": "https://github.com/verl-project/uni-agent/pull/15",
+      "state": "closed",
+      "merged_at": "2026-05-06T10:17:20Z",
+      "created_at": "2026-05-06T09:21:19Z",
+      "updated_at": "2026-05-08T13:15:38Z",
+      "author": "yyDing1",
+      "base_sha": "98c6cb5afa20bbb08e08f4bd86d7b777985ac89a",
+      "head_sha": "29ca1166832fa00cf22b70216651a73ef1349f1d",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 16,
+      "title": "[deployment, reward] feat: optimize deployment and reward_spec loading logic",
+      "url": "https://github.com/verl-project/uni-agent/pull/16",
+      "state": "closed",
+      "merged_at": "2026-05-10T11:25:31Z",
+      "created_at": "2026-05-10T11:15:55Z",
+      "updated_at": "2026-05-11T08:44:02Z",
+      "author": "yyDing1",
+      "base_sha": "2a8553399a83837407a1b79dc62a71dbcad9a6a3",
+      "head_sha": "b4ca868f481d4e058985e4f8ec83acee11a682ad",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 17,
+      "title": "[deployment] feat: support modal sandbox deployment",
+      "url": "https://github.com/verl-project/uni-agent/pull/17",
+      "state": "closed",
+      "merged_at": "2026-05-10T16:34:22Z",
+      "created_at": "2026-05-10T14:55:55Z",
+      "updated_at": "2026-05-10T16:34:31Z",
+      "author": "yyDing1",
+      "base_sha": "c72c6fa1b09c9ed66e60e90926ab8f948a5d7b90",
+      "head_sha": "1bc8ba5082817904143191926d72b34c4f49d1e3",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 18,
+      "title": "[env] fix: rebuild localwiki with stricter metadata and remove the wrong prefix",
+      "url": "https://github.com/verl-project/uni-agent/pull/18",
+      "state": "closed",
+      "merged_at": "2026-05-11T10:29:32Z",
+      "created_at": "2026-05-11T10:20:27Z",
+      "updated_at": "2026-05-12T02:48:22Z",
+      "author": "Begunner",
+      "base_sha": "471eb09747372467add4f164dd78ee983260b246",
+      "head_sha": "8364a6eb10e68f545c14423abfbdc3aba7851d36",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 19,
+      "title": "[env] fix: solider host deployment",
+      "url": "https://github.com/verl-project/uni-agent/pull/19",
+      "state": "closed",
+      "merged_at": "2026-05-11T12:29:26Z",
+      "created_at": "2026-05-11T12:21:53Z",
+      "updated_at": "2026-05-12T02:48:24Z",
+      "author": "Begunner",
+      "base_sha": "41bb0d547f6efb46c642a955af3618bc0b5cb547",
+      "head_sha": "337cd2b6a59cdb0f7696d6d74538727247707e47",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 20,
+      "title": "[misc] feat: update modal deployment config",
+      "url": "https://github.com/verl-project/uni-agent/pull/20",
+      "state": "closed",
+      "merged_at": "2026-05-12T02:47:31Z",
+      "created_at": "2026-05-12T02:46:04Z",
+      "updated_at": "2026-05-12T02:47:55Z",
+      "author": "yyDing1",
+      "base_sha": "26904107cf7512673c229a2e3dfb96ce0c80ec4e",
+      "head_sha": "32cda2f4e7b72a61286867a5a58953bf05ff33ac",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 21,
+      "title": "[misc] feat: update repo status",
+      "url": "https://github.com/verl-project/uni-agent/pull/21",
+      "state": "closed",
+      "merged_at": "2026-05-12T13:28:09Z",
+      "created_at": "2026-05-12T10:22:53Z",
+      "updated_at": "2026-05-12T13:28:17Z",
+      "author": "yyDing1",
+      "base_sha": "d7d474e577785a0a1784d28cd6eff40410670155",
+      "head_sha": "ca59b8d1c68dc4de5d127a9dfa55777c6a1e5dbb",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 22,
+      "title": "[deployment, docs] feat: Local deployment sandbox",
+      "url": "https://github.com/verl-project/uni-agent/pull/22",
+      "state": "closed",
+      "merged_at": "2026-05-13T10:12:03Z",
+      "created_at": "2026-05-13T03:06:56Z",
+      "updated_at": "2026-05-19T13:11:18Z",
+      "author": "Jianbing-D",
+      "base_sha": "152e937dfbd2ad94a30d7899271e4c6e17bc2102",
+      "head_sha": "b9929db48cd6f4952873eb2f5c9d888a968d685f",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 23,
+      "title": "[data] feat: fix reward hacking in swe-rebench",
+      "url": "https://github.com/verl-project/uni-agent/pull/23",
+      "state": "closed",
+      "merged_at": "2026-05-17T16:32:24Z",
+      "created_at": "2026-05-16T08:30:32Z",
+      "updated_at": "2026-05-17T16:32:28Z",
+      "author": "yyDing1",
+      "base_sha": "a563cc62e2dc29e1816de4f7b129dee21944d389",
+      "head_sha": "e7b693b86052edd592d2c0124560b0484c40b5ce",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 24,
+      "title": "[tools] fix: convertion from tool messages to tool responses in rollout cache",
+      "url": "https://github.com/verl-project/uni-agent/pull/24",
+      "state": "closed",
+      "merged_at": "2026-05-18T09:51:59Z",
+      "created_at": "2026-05-18T09:31:38Z",
+      "updated_at": "2026-05-18T10:33:51Z",
+      "author": "yyDing1",
+      "base_sha": "2438982c2b2d6e9032ce42059d2fce45f9ee5d13",
+      "head_sha": "02d4b725fb5d5848a388075122210e848cab5bc5",
+      "modules": [
+        "router",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 25,
+      "title": "[train] feat: add blackbox agent gateway",
+      "url": "https://github.com/verl-project/uni-agent/pull/25",
+      "state": "closed",
+      "merged_at": "2026-06-10T07:16:53Z",
+      "created_at": "2026-05-18T13:59:25Z",
+      "updated_at": "2026-06-10T07:16:53Z",
+      "author": "zackcxb",
+      "base_sha": "75788ab91980115fe847863fe97246b311a43f42",
+      "head_sha": "3599cf40432cc296116e38ef0bb86935adcabf32",
+      "modules": [
+        "agents",
+        "gateway",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 26,
+      "title": "[train] fix: unexpected agent loop output during agent loop break",
+      "url": "https://github.com/verl-project/uni-agent/pull/26",
+      "state": "closed",
+      "merged_at": "2026-05-18T15:26:32Z",
+      "created_at": "2026-05-18T15:25:41Z",
+      "updated_at": "2026-05-18T15:27:38Z",
+      "author": "yyDing1",
+      "base_sha": "ad9bcac691d295b516b59cceb46e9eeaa45b170d",
+      "head_sha": "f20bf78b48031168d561f548089d4dbd4bf1b586",
+      "modules": [
+        "agents",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 27,
+      "title": "[docs] feat: update uni-agent documents",
+      "url": "https://github.com/verl-project/uni-agent/pull/27",
+      "state": "closed",
+      "merged_at": "2026-05-19T06:02:01Z",
+      "created_at": "2026-05-19T05:56:55Z",
+      "updated_at": "2026-05-19T06:02:06Z",
+      "author": "yyDing1",
+      "base_sha": "281a19e1e90940b579b306776773eedcc6caf93e",
+      "head_sha": "e3dcf11cb16e9fdd1af990633c1ccb06c3d46743",
+      "modules": [
+        "agents"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 28,
+      "title": "[docs] fix: correct example script paths",
+      "url": "https://github.com/verl-project/uni-agent/pull/28",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-05-19T07:11:46Z",
+      "updated_at": "2026-05-19T07:14:17Z",
+      "author": "C23333",
+      "base_sha": "b469c20fe0358434dc1b4431efb0ec55a49745b2",
+      "head_sha": "29e72bbd55d5c0671db25cbf68e70a1c3de89083",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 29,
+      "title": "[docs] fix: correct arxiv search demo path",
+      "url": "https://github.com/verl-project/uni-agent/pull/29",
+      "state": "closed",
+      "merged_at": "2026-05-19T10:03:41Z",
+      "created_at": "2026-05-19T08:01:39Z",
+      "updated_at": "2026-05-19T10:03:42Z",
+      "author": "C23333",
+      "base_sha": "b469c20fe0358434dc1b4431efb0ec55a49745b2",
+      "head_sha": "ba4bd5a0332db8b96f7617ea4d197b38ecdd8082",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 30,
+      "title": "[docs] chore: add qwen3p5 agent rl results and fix evaluation error",
+      "url": "https://github.com/verl-project/uni-agent/pull/30",
+      "state": "closed",
+      "merged_at": "2026-05-19T13:10:23Z",
+      "created_at": "2026-05-19T13:07:55Z",
+      "updated_at": "2026-05-19T13:11:16Z",
+      "author": "yyDing1",
+      "base_sha": "b09f167c35a069f8839c1f19f859d58dacbeeef9",
+      "head_sha": "59b17c8a5109fb171bc923d3800fca0eb9f21670",
+      "modules": [
+        "agents"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 32,
+      "title": "[deployment] fix: remove hard-coded veFaaS SDK proxy",
+      "url": "https://github.com/verl-project/uni-agent/pull/32",
+      "state": "closed",
+      "merged_at": "2026-05-26T08:18:35Z",
+      "created_at": "2026-05-21T08:37:59Z",
+      "updated_at": "2026-05-26T08:18:35Z",
+      "author": "C23333",
+      "base_sha": "128dec96e96e153bb08dc7cf6f0d36b7fdf4739d",
+      "head_sha": "de42a1278d01eef0142b761d32f5dbe5b100ec34",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 33,
+      "title": "[BREAKING][data] feat: support evaluation of terminal-bench v2",
+      "url": "https://github.com/verl-project/uni-agent/pull/33",
+      "state": "closed",
+      "merged_at": "2026-05-22T03:31:00Z",
+      "created_at": "2026-05-21T17:27:18Z",
+      "updated_at": "2026-05-23T17:39:58Z",
+      "author": "yyDing1",
+      "base_sha": "41a68bc598bcb9eae703ecfb9b68a81e5118ee5e",
+      "head_sha": "6eb0ee16a1053a04d06bb57492e9562dd6b51987",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 35,
+      "title": "[docs] feat: add tbench v2 eval docs and polish",
+      "url": "https://github.com/verl-project/uni-agent/pull/35",
+      "state": "closed",
+      "merged_at": "2026-05-22T08:25:19Z",
+      "created_at": "2026-05-22T08:24:40Z",
+      "updated_at": "2026-05-23T17:39:49Z",
+      "author": "yyDing1",
+      "base_sha": "5021ffc4325ba9df34dd368cb4ecba6b641f0724",
+      "head_sha": "9416804f652ccb81fbf07f2162765e59a7287ba7",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 36,
+      "title": "[tools] feat: add lark cli tool",
+      "url": "https://github.com/verl-project/uni-agent/pull/36",
+      "state": "closed",
+      "merged_at": "2026-05-23T06:47:07Z",
+      "created_at": "2026-05-22T12:04:38Z",
+      "updated_at": "2026-05-23T06:47:08Z",
+      "author": "yyDing1",
+      "base_sha": "f086bb92f44d402bf49de89ebae9cb5dc396877e",
+      "head_sha": "f8ff433d239a9a2b7c2559ca9d17ecbfde8033f5",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 37,
+      "title": "[interaction,tools] feat: support lark agent demo + skills system",
+      "url": "https://github.com/verl-project/uni-agent/pull/37",
+      "state": "closed",
+      "merged_at": "2026-05-23T14:46:42Z",
+      "created_at": "2026-05-23T13:37:57Z",
+      "updated_at": "2026-05-23T17:39:48Z",
+      "author": "yyDing1",
+      "base_sha": "3cdf007a6450370119072363745972c08336bbff",
+      "head_sha": "2c7cefa537af366b872d143851f2ffc9d319ba4d",
+      "modules": [
+        "agents"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 38,
+      "title": "[deployment,tools] feat: add attached-docker deployment for local lark-cli run",
+      "url": "https://github.com/verl-project/uni-agent/pull/38",
+      "state": "closed",
+      "merged_at": "2026-05-23T17:39:18Z",
+      "created_at": "2026-05-23T17:37:39Z",
+      "updated_at": "2026-05-23T17:39:46Z",
+      "author": "yyDing1",
+      "base_sha": "26a770b13476908f8927d77be7d9f755df1c0e63",
+      "head_sha": "1f61d0469a2604fe25d367c867b0faefc688f668",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 39,
+      "title": "[tools] feat: support multi-tool calling per turn",
+      "url": "https://github.com/verl-project/uni-agent/pull/39",
+      "state": "closed",
+      "merged_at": "2026-05-23T22:45:27Z",
+      "created_at": "2026-05-23T20:49:47Z",
+      "updated_at": "2026-05-23T22:45:28Z",
+      "author": "yyDing1",
+      "base_sha": "c25cac403321a2bf4284dc4e88ef4d03968e744e",
+      "head_sha": "f29f1f8fd8d522f1a13a1d8af9afcf052a7adf00",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 40,
+      "title": "[BREAKING][interaction,examples] feat: multi-tool steps, chat mode, and lark_chat app",
+      "url": "https://github.com/verl-project/uni-agent/pull/40",
+      "state": "closed",
+      "merged_at": "2026-05-23T23:00:07Z",
+      "created_at": "2026-05-23T22:58:30Z",
+      "updated_at": "2026-05-24T15:02:56Z",
+      "author": "yyDing1",
+      "base_sha": "096d127e01517767ba1138a1f3bd483a83755102",
+      "head_sha": "4d72cf63128d5ce76f4aff8d1e0cf5d277c57335",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 41,
+      "title": "[docs] feat: polish lark chat code and add project future vision",
+      "url": "https://github.com/verl-project/uni-agent/pull/41",
+      "state": "closed",
+      "merged_at": "2026-05-24T14:41:29Z",
+      "created_at": "2026-05-24T14:36:01Z",
+      "updated_at": "2026-05-24T15:02:55Z",
+      "author": "yyDing1",
+      "base_sha": "128dec96e96e153bb08dc7cf6f0d36b7fdf4739d",
+      "head_sha": "0710da5b71450bc5c795938b3e656af20000004f",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 42,
+      "title": "[deployment,docs] feat: optimize lark_chat app and update docs",
+      "url": "https://github.com/verl-project/uni-agent/pull/42",
+      "state": "closed",
+      "merged_at": "2026-05-25T12:47:21Z",
+      "created_at": "2026-05-25T12:27:15Z",
+      "updated_at": "2026-05-25T12:47:25Z",
+      "author": "yyDing1",
+      "base_sha": "5012443634413981a803378661f57d15f47cd5b6",
+      "head_sha": "93604c68747ee84b6f4f1620801e7a1266d13c17",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 44,
+      "title": "[deployment,docs] fix: select local OCI runtime endpoint by network path",
+      "url": "https://github.com/verl-project/uni-agent/pull/44",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-05-27T07:04:27Z",
+      "updated_at": "2026-08-04T08:44:02Z",
+      "author": "C23333",
+      "base_sha": "8793fa59161ad48685a03e311ecf625bd1242534",
+      "head_sha": "432bbbdab9a06e7678d1a3714bb2d3578f32ca22",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 45,
+      "title": "[deployment] fix: vefaas proxy error",
+      "url": "https://github.com/verl-project/uni-agent/pull/45",
+      "state": "closed",
+      "merged_at": "2026-05-27T15:32:04Z",
+      "created_at": "2026-05-27T15:31:23Z",
+      "updated_at": "2026-05-27T15:32:04Z",
+      "author": "yyDing1",
+      "base_sha": "8793fa59161ad48685a03e311ecf625bd1242534",
+      "head_sha": "0ce5dc503504fff3882089784276b3cc0538bff0",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 46,
+      "title": "[deployment] fix: vefaas deployment proxy",
+      "url": "https://github.com/verl-project/uni-agent/pull/46",
+      "state": "closed",
+      "merged_at": "2026-05-27T15:36:12Z",
+      "created_at": "2026-05-27T15:35:07Z",
+      "updated_at": "2026-05-27T15:36:35Z",
+      "author": "yyDing1",
+      "base_sha": "ab3eb8da4746ba2ed47fc83c344c77412da13a4d",
+      "head_sha": "5738b0df6e797dee3d5c25584f683142bf744f8b",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 47,
+      "title": "[deployment] fix: harden Modal sandbox lifecycle at high concurrency",
+      "url": "https://github.com/verl-project/uni-agent/pull/47",
+      "state": "closed",
+      "merged_at": "2026-06-04T07:45:54Z",
+      "created_at": "2026-05-28T13:50:11Z",
+      "updated_at": "2026-06-04T07:45:57Z",
+      "author": "aoshen02",
+      "base_sha": "c47f4fcca7ed2d127781aea1e65b95308158f280",
+      "head_sha": "ec6134da7c6fabb0ec6b7cdd34b64a285d3220d9",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 48,
+      "title": "[interaction] fix: use safe \"{}\" template for logger calls that embed exception or LLM content",
+      "url": "https://github.com/verl-project/uni-agent/pull/48",
+      "state": "closed",
+      "merged_at": "2026-05-29T09:13:15Z",
+      "created_at": "2026-05-28T14:21:34Z",
+      "updated_at": "2026-05-29T09:13:15Z",
+      "author": "aoshen02",
+      "base_sha": "c47f4fcca7ed2d127781aea1e65b95308158f280",
+      "head_sha": "70b8244b2d4b04dc8fbd2c7e370e95be3f82096d",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 49,
+      "title": "[gui] feat: add GUI agent loop (sandbox-as-environment VLM training)",
+      "url": "https://github.com/verl-project/uni-agent/pull/49",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-05-28T14:57:23Z",
+      "updated_at": "2026-05-28T15:27:13Z",
+      "author": "aoshen02",
+      "base_sha": "c47f4fcca7ed2d127781aea1e65b95308158f280",
+      "head_sha": "5cd5a020f12f6dfed4740cc48366d92dfbf738b7",
+      "modules": [
+        "agents",
+        "sandbox",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 50,
+      "title": "[train] fix: add Layer-2 safety net and MoE shape match to UniAgentLoop failure path",
+      "url": "https://github.com/verl-project/uni-agent/pull/50",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-05-28T15:07:55Z",
+      "updated_at": "2026-05-28T15:09:36Z",
+      "author": "aoshen02",
+      "base_sha": "c47f4fcca7ed2d127781aea1e65b95308158f280",
+      "head_sha": "7c5ef8ff3c203703e650e71c1bdcf5811861b57c",
+      "modules": [
+        "agents",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 52,
+      "title": "[examples] feat: add end-to-end SWE-bench RL training recipe (swe_agent)",
+      "url": "https://github.com/verl-project/uni-agent/pull/52",
+      "state": "closed",
+      "merged_at": "2026-06-01T09:26:49Z",
+      "created_at": "2026-05-29T08:46:03Z",
+      "updated_at": "2026-06-01T09:26:59Z",
+      "author": "aoshen02",
+      "base_sha": "c47f4fcca7ed2d127781aea1e65b95308158f280",
+      "head_sha": "31b8d53c0a5fdc8ce96a21596e005b2985df8146",
+      "modules": [
+        "agents",
+        "tasks",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 53,
+      "title": "[docs] chore: add Acknowledgement section for veFaaS and Modal",
+      "url": "https://github.com/verl-project/uni-agent/pull/53",
+      "state": "closed",
+      "merged_at": "2026-06-04T07:07:01Z",
+      "created_at": "2026-06-04T06:33:19Z",
+      "updated_at": "2026-06-04T07:07:05Z",
+      "author": "yyDing1",
+      "base_sha": "bdf8ae85be76eba3f29202bd2a765566f4d2ac26",
+      "head_sha": "9a015a03d752ada832c707d7c1112e500c79893c",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 54,
+      "title": "[deps] chore: bump to latest verl 0.8.0 release",
+      "url": "https://github.com/verl-project/uni-agent/pull/54",
+      "state": "closed",
+      "merged_at": "2026-06-04T10:03:21Z",
+      "created_at": "2026-06-04T08:05:49Z",
+      "updated_at": "2026-06-04T10:03:25Z",
+      "author": "yyDing1",
+      "base_sha": "93f8c1219272998fd1926ff85171e275f62a66d8",
+      "head_sha": "0d9d1cb6d0f0da616b2044d72d891ee70fad7e47",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 55,
+      "title": "[data] feat: add support for swe bench multilingual",
+      "url": "https://github.com/verl-project/uni-agent/pull/55",
+      "state": "closed",
+      "merged_at": "2026-06-07T07:28:22Z",
+      "created_at": "2026-06-07T07:11:34Z",
+      "updated_at": "2026-06-07T07:28:28Z",
+      "author": "yyDing1",
+      "base_sha": "36871f864243a778aea2f8f7ce822cc4806c1514",
+      "head_sha": "e743727930f2352344c6c033857d7f01a308a42a",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 56,
+      "title": "[data] feat: add support for swe rebench v2",
+      "url": "https://github.com/verl-project/uni-agent/pull/56",
+      "state": "closed",
+      "merged_at": "2026-06-07T17:17:18Z",
+      "created_at": "2026-06-07T17:16:15Z",
+      "updated_at": "2026-06-07T17:18:24Z",
+      "author": "yyDing1",
+      "base_sha": "01d6c439c06e5c68f20c06bb9e77de55b02a5b57",
+      "head_sha": "66c26ca9f965b2ac0a0d26b7c5e8c6be0f507b0c",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 57,
+      "title": "[misc] fix: synthesize zero routed_experts for empty trajectories under rout…",
+      "url": "https://github.com/verl-project/uni-agent/pull/57",
+      "state": "closed",
+      "merged_at": "2026-06-07T20:09:42Z",
+      "created_at": "2026-06-07T20:07:29Z",
+      "updated_at": "2026-06-07T20:09:50Z",
+      "author": "yyDing1",
+      "base_sha": "5b7a475ed111dc117b5d7f970a2f1b0e55be7b70",
+      "head_sha": "d8dbb84f7b05ecb94de5667fe68b4c10900d5652",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 58,
+      "title": "[train] feat: Add AgentFramework base class and OpenAI example implementation",
+      "url": "https://github.com/verl-project/uni-agent/pull/58",
+      "state": "closed",
+      "merged_at": "2026-06-18T05:14:52Z",
+      "created_at": "2026-06-12T04:57:19Z",
+      "updated_at": "2026-08-29T01:49:40Z",
+      "author": "zackcxb",
+      "base_sha": "0754facf6537aee0a929ec4df3fa59f2495ed038",
+      "head_sha": "5dfeb55387d279f8dff8193677db1477e17529c9",
+      "modules": [
+        "agents",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 59,
+      "title": "[docs] chore: update github link in readme",
+      "url": "https://github.com/verl-project/uni-agent/pull/59",
+      "state": "closed",
+      "merged_at": "2026-06-12T17:40:17Z",
+      "created_at": "2026-06-12T17:24:56Z",
+      "updated_at": "2026-06-12T17:40:31Z",
+      "author": "yyDing1",
+      "base_sha": "862314f0e5dfd4a57f6eb54d5023b454afc78960",
+      "head_sha": "4326e9f9c305df13df1172c2f2a997fba9995323",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 61,
+      "title": "[misc] chore: sync latest code base",
+      "url": "https://github.com/verl-project/uni-agent/pull/61",
+      "state": "closed",
+      "merged_at": "2026-06-15T04:14:06Z",
+      "created_at": "2026-06-15T04:11:20Z",
+      "updated_at": "2026-06-15T04:14:12Z",
+      "author": "yyDing1",
+      "base_sha": "a666d6e8e211538744db1625a9de68bebb48dd72",
+      "head_sha": "dc7c77879d0a6ee952c81db24f32458d429e4fa7",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 62,
+      "title": "[reward] refactor: extract make_eval_script / parse_eval_output as public helpers",
+      "url": "https://github.com/verl-project/uni-agent/pull/62",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-06-15T06:09:22Z",
+      "updated_at": "2026-06-15T06:46:55Z",
+      "author": "aoshen02",
+      "base_sha": "1981878db8fa9de5d476d60b7633b219a9209cca",
+      "head_sha": "ed8347859d1d5f07954b0409a1420b9b9b15101a",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 63,
+      "title": "[core] fix: replace per-run log sinks with single dispatch sink to fix leaks and HDFS stalls",
+      "url": "https://github.com/verl-project/uni-agent/pull/63",
+      "state": "closed",
+      "merged_at": "2026-06-15T10:19:03Z",
+      "created_at": "2026-06-15T10:08:08Z",
+      "updated_at": "2026-06-15T10:27:43Z",
+      "author": "yyDing1",
+      "base_sha": "1981878db8fa9de5d476d60b7633b219a9209cca",
+      "head_sha": "1e26ab880587ac5b39191887f3f5b62da018868d",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 64,
+      "title": "[gateway] Prefix Trie for multi-trajectory storage (M1)",
+      "url": "https://github.com/verl-project/uni-agent/pull/64",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-06-18T05:55:50Z",
+      "updated_at": "2026-06-18T15:31:54Z",
+      "author": "ChangyiYang",
+      "base_sha": "ee613747fae57b6b009b5e4a1f9cc029ca302e84",
+      "head_sha": "7f9f42ec69cafa1dbc27d5c9a1c7f0cec73afeab",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 65,
+      "title": "[AgentGateway]feat: Prefix Trie Storage for Multi Trajectories ",
+      "url": "https://github.com/verl-project/uni-agent/pull/65",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-06-18T09:59:56Z",
+      "updated_at": "2026-09-14T01:16:52Z",
+      "author": "gxlvera",
+      "base_sha": "ee613747fae57b6b009b5e4a1f9cc029ca302e84",
+      "head_sha": "2e4dfc7b3b6d5bfcdbc7aac53443bee4e6a90064",
+      "modules": [
+        "agents",
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 66,
+      "title": "[train] feat: Multiple Linear Chains for Gateway Sessions",
+      "url": "https://github.com/verl-project/uni-agent/pull/66",
+      "state": "closed",
+      "merged_at": "2026-07-17T07:26:15Z",
+      "created_at": "2026-06-23T02:22:43Z",
+      "updated_at": "2026-07-17T07:26:15Z",
+      "author": "zhanghuiyao",
+      "base_sha": "6e334f2758d9f14bf5653f89115ef52f2733f85d",
+      "head_sha": "4b0f4f79d90c8dd5af2ac7751932c93438c22d85",
+      "modules": [
+        "gateway",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 69,
+      "title": "[misc] chore: sync latest training code",
+      "url": "https://github.com/verl-project/uni-agent/pull/69",
+      "state": "closed",
+      "merged_at": "2026-06-24T16:34:38Z",
+      "created_at": "2026-06-24T16:34:01Z",
+      "updated_at": "2026-07-23T07:29:23Z",
+      "author": "yyDing1",
+      "base_sha": "ee613747fae57b6b009b5e4a1f9cc029ca302e84",
+      "head_sha": "aa64294602265c35aca0629ff913ddbcce703cc9",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 70,
+      "title": "[train] Gateway anthropic adapter",
+      "url": "https://github.com/verl-project/uni-agent/pull/70",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-06-25T15:05:10Z",
+      "updated_at": "2026-08-29T01:49:40Z",
+      "author": "zackcxb",
+      "base_sha": "a066304467fd5b57e8dcb5e62878a224028890c2",
+      "head_sha": "c56375d774723b4763f3c65008a7c01839ea7350",
+      "modules": [
+        "gateway",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 73,
+      "title": "[examples] feat: blackbox mini-swe-agent training recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/73",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-06-29T07:24:17Z",
+      "updated_at": "2026-07-22T06:07:43Z",
+      "author": "zhaizhiqiangA",
+      "base_sha": "16260f060eca5cd862abf97ff50e838ca26b819a",
+      "head_sha": "992de1e36ee63d14e99b2bbad037830188763002",
+      "modules": [
+        "agents",
+        "tasks",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 74,
+      "title": "[examples] feat: add filtered ASearcher dataset source to the preprocess script",
+      "url": "https://github.com/verl-project/uni-agent/pull/74",
+      "state": "closed",
+      "merged_at": "2026-06-29T11:39:43Z",
+      "created_at": "2026-06-29T11:18:13Z",
+      "updated_at": "2026-07-23T07:25:40Z",
+      "author": "Begunner",
+      "base_sha": "a066304467fd5b57e8dcb5e62878a224028890c2",
+      "head_sha": "5c1a80d60792b974f9f805d537f549dad3cb976e",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 75,
+      "title": "[llm_router]feat: support kvcache-aware router",
+      "url": "https://github.com/verl-project/uni-agent/pull/75",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-07-02T01:41:22Z",
+      "updated_at": "2026-07-07T06:23:13Z",
+      "author": "zhaizhiqiangA",
+      "base_sha": "79750f512d4248c942c0ba009e85e894572ffd64",
+      "head_sha": "b92d3025e76b5e5c409be2b99cb53b2ab00051d2",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 76,
+      "title": "[train] feat: Add OpenClaw online RL/OPD/Combine training path",
+      "url": "https://github.com/verl-project/uni-agent/pull/76",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-07-03T15:03:52Z",
+      "updated_at": "2026-07-06T12:39:15Z",
+      "author": "jamindy",
+      "base_sha": "79750f512d4248c942c0ba009e85e894572ffd64",
+      "head_sha": "9581e7312e59549093da9a4c584ec7a19e7a8362",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 78,
+      "title": "[examples] feat: add Claude Code blackbox training recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/78",
+      "state": "closed",
+      "merged_at": "2026-07-16T08:30:26Z",
+      "created_at": "2026-07-09T09:24:09Z",
+      "updated_at": "2026-07-16T08:30:26Z",
+      "author": "zhaizhiqiangA",
+      "base_sha": "79750f512d4248c942c0ba009e85e894572ffd64",
+      "head_sha": "55483d4946d2e3dfc2638e4bb52ff8e9e5c4883f",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 80,
+      "title": "[docs] feat: add agent loop debug-only quick start guide",
+      "url": "https://github.com/verl-project/uni-agent/pull/80",
+      "state": "closed",
+      "merged_at": "2026-07-19T04:37:42Z",
+      "created_at": "2026-07-15T02:15:30Z",
+      "updated_at": "2026-07-20T01:43:56Z",
+      "author": "Hailey-Zh",
+      "base_sha": "79750f512d4248c942c0ba009e85e894572ffd64",
+      "head_sha": "18ab7e2998de7eb05cc49c33ddc1a3b632e2891a",
+      "modules": [
+        "agents"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 81,
+      "title": "[core] fix: wrap TQ write in try-except to prevent training hang on write failure",
+      "url": "https://github.com/verl-project/uni-agent/pull/81",
+      "state": "closed",
+      "merged_at": "2026-07-20T07:46:45Z",
+      "created_at": "2026-07-17T08:02:25Z",
+      "updated_at": "2026-07-20T07:46:45Z",
+      "author": "Erpim",
+      "base_sha": "1a1a11e97b02b078b624ce66c7b895fa15093760",
+      "head_sha": "34099e9433d68ed2f0a0a3c20a32f506c8290a1e",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 82,
+      "title": "[deployment,core] fix: harden local sandbox lifecycle",
+      "url": "https://github.com/verl-project/uni-agent/pull/82",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-07-17T22:33:31Z",
+      "updated_at": "2026-09-07T20:31:44Z",
+      "author": "FeathBow",
+      "base_sha": "1a1a11e97b02b078b624ce66c7b895fa15093760",
+      "head_sha": "ee8ed6421b7cb59d69d871eacb385cce6b90b12d",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 83,
+      "title": "[BREAKING][core] refactor: unify agent runtime and training interfaces",
+      "url": "https://github.com/verl-project/uni-agent/pull/83",
+      "state": "closed",
+      "merged_at": "2026-07-20T11:34:30Z",
+      "created_at": "2026-07-19T14:30:10Z",
+      "updated_at": "2026-07-23T07:29:16Z",
+      "author": "yyDing1",
+      "base_sha": "5b5d4ba55e1093737dc838d71ea2a11b27f0d24b",
+      "head_sha": "a37f61daea609fb0fd89180aa233f9b8646d07e0",
+      "modules": [
+        "agents",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 85,
+      "title": "[BREAKING][core] refactor: centralize distributed session logging",
+      "url": "https://github.com/verl-project/uni-agent/pull/85",
+      "state": "closed",
+      "merged_at": "2026-07-21T15:01:21Z",
+      "created_at": "2026-07-21T13:52:03Z",
+      "updated_at": "2026-07-21T15:01:29Z",
+      "author": "yyDing1",
+      "base_sha": "55ff16b440b622455cc1e878f6e78976bdcce4fa",
+      "head_sha": "20b40e8ca04e4eed179a0ee04c48954c845a8035",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 86,
+      "title": "[examples] feat: blackbox mini-swe-agent training recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/86",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-07-22T06:11:41Z",
+      "updated_at": "2026-08-31T08:39:18Z",
+      "author": "zhaizhiqiangA",
+      "base_sha": "c9956616cf19073b65f242226f144a59668c2371",
+      "head_sha": "a96e641303405aded067b322a8930eba81cb45f2",
+      "modules": [
+        "agents",
+        "tasks",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 87,
+      "title": "[example]fix: unify openYuanrong sandbox name and fix retry error",
+      "url": "https://github.com/verl-project/uni-agent/pull/87",
+      "state": "closed",
+      "merged_at": "2026-07-22T09:18:03Z",
+      "created_at": "2026-07-22T07:30:05Z",
+      "updated_at": "2026-07-22T09:18:03Z",
+      "author": "ShengDev",
+      "base_sha": "16260f060eca5cd862abf97ff50e838ca26b819a",
+      "head_sha": "617153fe2725267fdf21427d453ec2d6418ed3b9",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 88,
+      "title": "[core] feat: support rollback for rewritten last assistant messages",
+      "url": "https://github.com/verl-project/uni-agent/pull/88",
+      "state": "closed",
+      "merged_at": "2026-07-23T05:22:35Z",
+      "created_at": "2026-07-22T14:37:54Z",
+      "updated_at": "2026-08-29T01:49:39Z",
+      "author": "zackcxb",
+      "base_sha": "ecdddea110b999bfbed3c2eed322496c6ed230b9",
+      "head_sha": "bcaabdbf9a5dc157c001b0db237101529a833219",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 89,
+      "title": "[env] feat: add local Docker sandbox provider",
+      "url": "https://github.com/verl-project/uni-agent/pull/89",
+      "state": "closed",
+      "merged_at": "2026-07-23T08:56:36Z",
+      "created_at": "2026-07-23T08:43:58Z",
+      "updated_at": "2026-07-23T08:56:41Z",
+      "author": "yyDing1",
+      "base_sha": "c9956616cf19073b65f242226f144a59668c2371",
+      "head_sha": "436b5b503fe2b1f6a11de54fd19085b836a5e399",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 90,
+      "title": "[examples, docs] feat: add end-to-end Agent RL training recipes",
+      "url": "https://github.com/verl-project/uni-agent/pull/90",
+      "state": "closed",
+      "merged_at": "2026-07-24T09:55:14Z",
+      "created_at": "2026-07-23T18:21:34Z",
+      "updated_at": "2026-07-24T10:07:25Z",
+      "author": "yyDing1",
+      "base_sha": "9734a6acbbf639102bc853831b97de8c45146f7f",
+      "head_sha": "36dcee478b8d478d2834623f7221da73aad396e9",
+      "modules": [
+        "agents",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 91,
+      "title": "[examples] fix: use task-level swe-bench reward",
+      "url": "https://github.com/verl-project/uni-agent/pull/91",
+      "state": "closed",
+      "merged_at": "2026-07-24T04:32:47Z",
+      "created_at": "2026-07-24T01:31:42Z",
+      "updated_at": "2026-08-29T01:49:38Z",
+      "author": "zackcxb",
+      "base_sha": "9734a6acbbf639102bc853831b97de8c45146f7f",
+      "head_sha": "9892a4577428906be95337006a321ce800ea3748",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 92,
+      "title": "[core] fix: stop fabricating rollout log probabilities",
+      "url": "https://github.com/verl-project/uni-agent/pull/92",
+      "state": "closed",
+      "merged_at": "2026-07-24T02:16:21Z",
+      "created_at": "2026-07-24T02:07:47Z",
+      "updated_at": "2026-08-29T01:49:39Z",
+      "author": "zackcxb",
+      "base_sha": "9734a6acbbf639102bc853831b97de8c45146f7f",
+      "head_sha": "74ceecaa1a4bd301fbc288a369002ebe3c58f65f",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 93,
+      "title": "[WIP][examples] fix: use shell to run cmd in sandbox",
+      "url": "https://github.com/verl-project/uni-agent/pull/93",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-07-24T03:26:31Z",
+      "updated_at": "2026-08-11T07:17:43Z",
+      "author": "ShengDev",
+      "base_sha": "38c655f360f67a1eabae011830cc9443f5850af8",
+      "head_sha": "48893d054225a686c5f79b7a5e3d47ed9c3dbabd",
+      "modules": [
+        "sandbox",
+        "tools"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 94,
+      "title": "[core] feat: support multiple veFaaS functions and fix KillSandbox hang",
+      "url": "https://github.com/verl-project/uni-agent/pull/94",
+      "state": "closed",
+      "merged_at": "2026-07-26T06:28:07Z",
+      "created_at": "2026-07-25T09:29:50Z",
+      "updated_at": "2026-07-26T06:28:07Z",
+      "author": "xuefei199288",
+      "base_sha": "c466364cfbcc13be930544ff3406d2bdb1697325",
+      "head_sha": "dc394a087fa07adec479cc5dd565bbae0d095ce1",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 95,
+      "title": "[tools, examples] refactor: refactor openyuanrong sandbox",
+      "url": "https://github.com/verl-project/uni-agent/pull/95",
+      "state": "closed",
+      "merged_at": "2026-07-28T08:54:02Z",
+      "created_at": "2026-07-27T08:15:24Z",
+      "updated_at": "2026-07-28T08:54:02Z",
+      "author": "ShengDev",
+      "base_sha": "5b1277ba55f0c5b28d65c557e01286a0388bb36c",
+      "head_sha": "cba7a31d258152b148eddfcd7111cbf952076bcf",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 96,
+      "title": "[agents, framework, tasks] feat: add trainability-aware trajectory masking",
+      "url": "https://github.com/verl-project/uni-agent/pull/96",
+      "state": "closed",
+      "merged_at": "2026-07-28T14:09:22Z",
+      "created_at": "2026-07-27T09:31:36Z",
+      "updated_at": "2026-07-28T14:46:56Z",
+      "author": "yyDing1",
+      "base_sha": "5b1277ba55f0c5b28d65c557e01286a0388bb36c",
+      "head_sha": "86e7f298038810ff131c9c6e4919d555dffc6c20",
+      "modules": [
+        "agents",
+        "gateway",
+        "tasks",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 97,
+      "title": "[core] fix: enforce total trajectory capacity instead of response length",
+      "url": "https://github.com/verl-project/uni-agent/pull/97",
+      "state": "closed",
+      "merged_at": "2026-07-29T09:25:11Z",
+      "created_at": "2026-07-28T02:10:56Z",
+      "updated_at": "2026-08-29T01:49:39Z",
+      "author": "zackcxb",
+      "base_sha": "5b1277ba55f0c5b28d65c557e01286a0388bb36c",
+      "head_sha": "69e5bbfea40750ce7c5e543c9ffab8bdbf67d898",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 99,
+      "title": "Workflow and Context Management",
+      "url": "https://github.com/verl-project/uni-agent/pull/99",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-07-28T08:03:26Z",
+      "updated_at": "2026-07-29T05:05:27Z",
+      "author": "iiGray",
+      "base_sha": "3dbeb34faa2fb443ff2a7ac3576c875553ba0cba",
+      "head_sha": "e57d29be4bbc083bd28b0d131a10c117ae4a6ecc",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 100,
+      "title": "[agents, framework, tasks] feat: add modular context management",
+      "url": "https://github.com/verl-project/uni-agent/pull/100",
+      "state": "closed",
+      "merged_at": "2026-08-11T12:45:27Z",
+      "created_at": "2026-07-29T05:10:25Z",
+      "updated_at": "2026-08-11T12:45:27Z",
+      "author": "iiGray",
+      "base_sha": "4eb9d12c9a055b88530432ebce2ea9a7198fcf50",
+      "head_sha": "4c607e5470bdb94e470e9d3d250ac327906a88b4",
+      "modules": [
+        "agents",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 101,
+      "title": "[gateway, agents] fix: align Gateway tokenization and ReAct tool execution",
+      "url": "https://github.com/verl-project/uni-agent/pull/101",
+      "state": "closed",
+      "merged_at": "2026-08-04T14:31:44Z",
+      "created_at": "2026-07-29T07:49:48Z",
+      "updated_at": "2026-08-04T14:32:02Z",
+      "author": "yyDing1",
+      "base_sha": "f6fa8303964b791fb25037a8d4764d6e12c9a47a",
+      "head_sha": "36df14eec490fe61672d73f2ba4fd2485c8bf575",
+      "modules": [
+        "agents",
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 102,
+      "title": "[examples] fix: support task-shaped SWE-rebench in Claude Code training",
+      "url": "https://github.com/verl-project/uni-agent/pull/102",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-07-29T10:30:31Z",
+      "updated_at": "2026-08-31T08:39:40Z",
+      "author": "Mengyuyang",
+      "base_sha": "73b0f41efa88b311fd69129c6f835c012e925e73",
+      "head_sha": "e599e123cb7a3db20f62f7bc012124860bcf8862",
+      "modules": [
+        "tasks",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 103,
+      "title": "[gateway, framework] fix: propagate gateway-reported weight versions to trajectories",
+      "url": "https://github.com/verl-project/uni-agent/pull/103",
+      "state": "closed",
+      "merged_at": "2026-07-30T13:23:52Z",
+      "created_at": "2026-07-29T11:26:44Z",
+      "updated_at": "2026-08-29T01:49:39Z",
+      "author": "zackcxb",
+      "base_sha": "06b5b4524b7d99a2406fca6470c322f6ed5d3a77",
+      "head_sha": "dc588c230ee3f33f52286687ff03d506a48c304c",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 104,
+      "title": "[examples, docs] feat: add NPU RL training recipe for Qwen3-Coder-30B",
+      "url": "https://github.com/verl-project/uni-agent/pull/104",
+      "state": "closed",
+      "merged_at": "2026-07-30T04:43:28Z",
+      "created_at": "2026-07-29T12:05:09Z",
+      "updated_at": "2026-07-30T04:43:28Z",
+      "author": "wdl339",
+      "base_sha": "06b5b4524b7d99a2406fca6470c322f6ed5d3a77",
+      "head_sha": "8ce7aa78b467f145f735832c3972a094354c1abc",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 105,
+      "title": "[examples] fix: align Claude Code sandbox proxy port",
+      "url": "https://github.com/verl-project/uni-agent/pull/105",
+      "state": "closed",
+      "merged_at": "2026-07-31T07:45:50Z",
+      "created_at": "2026-07-30T08:15:21Z",
+      "updated_at": "2026-07-31T07:45:50Z",
+      "author": "Mengyuyang",
+      "base_sha": "b0a96e9c16d9520343538ec5fdbbc5cda27e2acf",
+      "head_sha": "81cc0f58462b2543f1ebdbdc9f5ca00a97f53f14",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 106,
+      "title": "[gateway] fix: remove stale generation prompt on rollback",
+      "url": "https://github.com/verl-project/uni-agent/pull/106",
+      "state": "closed",
+      "merged_at": "2026-08-04T12:43:13Z",
+      "created_at": "2026-08-03T04:43:03Z",
+      "updated_at": "2026-08-29T01:49:38Z",
+      "author": "zackcxb",
+      "base_sha": "b49d017cadbbdf8675819eadd524322487b57f2a",
+      "head_sha": "7943b825641018562f91da22b5e3d075ee900a87",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 107,
+      "title": "[WIP] mini-swe-agent blackbox recipe to unified interfaces",
+      "url": "https://github.com/verl-project/uni-agent/pull/107",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-08-04T10:52:20Z",
+      "updated_at": "2026-08-04T11:02:46Z",
+      "author": "RichardFido",
+      "base_sha": "b49d017cadbbdf8675819eadd524322487b57f2a",
+      "head_sha": "9fb33b764e521defb9848b14d04bd69477f46133",
+      "modules": [
+        "agents",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 108,
+      "title": "[misc] chore: upgrade to latest verl",
+      "url": "https://github.com/verl-project/uni-agent/pull/108",
+      "state": "closed",
+      "merged_at": "2026-08-04T17:27:30Z",
+      "created_at": "2026-08-04T17:26:14Z",
+      "updated_at": "2026-08-04T17:27:38Z",
+      "author": "yyDing1",
+      "base_sha": "85ec5ca4a9268c58592b0d817b686efbc0a11a48",
+      "head_sha": "bc6298dd20ceb7c17156eab7d15ec370a07b8201",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 109,
+      "title": "[BREAKING][framework, gateway, tasks] refactor: replace mixed reward info with typed runner results",
+      "url": "https://github.com/verl-project/uni-agent/pull/109",
+      "state": "closed",
+      "merged_at": "2026-09-04T08:03:26Z",
+      "created_at": "2026-08-07T06:57:43Z",
+      "updated_at": "2026-09-04T08:03:26Z",
+      "author": "zackcxb",
+      "base_sha": "d1b6e6dbe6b9a7f7f4a5a22c800e4f3bbfdd8fda",
+      "head_sha": "c76982e1e7d0d471281221e3ac5012272d73e56e",
+      "modules": [
+        "gateway",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 110,
+      "title": "[tasks] feat: support swe bench multiligual",
+      "url": "https://github.com/verl-project/uni-agent/pull/110",
+      "state": "closed",
+      "merged_at": "2026-08-07T09:26:46Z",
+      "created_at": "2026-08-07T07:34:02Z",
+      "updated_at": "2026-08-07T09:26:53Z",
+      "author": "yyDing1",
+      "base_sha": "73b0f41efa88b311fd69129c6f835c012e925e73",
+      "head_sha": "1ddbb6ae3054cb710bc38f8dafcf79c2bbdd6725",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 111,
+      "title": "[training, docs] feat: refresh async RL recipes and results",
+      "url": "https://github.com/verl-project/uni-agent/pull/111",
+      "state": "closed",
+      "merged_at": "2026-08-09T15:25:27Z",
+      "created_at": "2026-08-09T15:15:29Z",
+      "updated_at": "2026-08-09T15:25:31Z",
+      "author": "yyDing1",
+      "base_sha": "6f4a7c974b71cac30019c1209bf4c6ca54f8613a",
+      "head_sha": "38bb2c48fe1814c8cf46143c0fc81b4e0f9a02ef",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 112,
+      "title": "[tasks] feat: Add Terminal-Bench v2 and v2.1 support",
+      "url": "https://github.com/verl-project/uni-agent/pull/112",
+      "state": "closed",
+      "merged_at": "2026-08-11T06:52:16Z",
+      "created_at": "2026-08-10T08:53:37Z",
+      "updated_at": "2026-08-11T06:52:19Z",
+      "author": "yyDing1",
+      "base_sha": "6e8fe9051295f976a87396214af8c9409b41dda0",
+      "head_sha": "d373893b40f85a1011ea5c02ef368fc5a263fe48",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 113,
+      "title": "[sandbox] fix: align OpenYuanrong with native SDK command and file APIs",
+      "url": "https://github.com/verl-project/uni-agent/pull/113",
+      "state": "closed",
+      "merged_at": "2026-08-11T06:42:51Z",
+      "created_at": "2026-08-10T09:12:01Z",
+      "updated_at": "2026-08-11T06:42:51Z",
+      "author": "ShengDev",
+      "base_sha": "6e8fe9051295f976a87396214af8c9409b41dda0",
+      "head_sha": "0b9572a8698a3b4b5b5a07440e6fa966e7126776",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 115,
+      "title": "[gateway] feat: fall back to a builtin Hermes tool-call parser",
+      "url": "https://github.com/verl-project/uni-agent/pull/115",
+      "state": "closed",
+      "merged_at": "2026-08-18T11:25:16Z",
+      "created_at": "2026-08-11T19:12:56Z",
+      "updated_at": "2026-08-18T20:56:10Z",
+      "author": "omersajid9",
+      "base_sha": "c8b0af137b184cb70ba9416548f67135dc858596",
+      "head_sha": "b1eaf5b603aeead6b2c1a2a092f85a006dcc1ee8",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 116,
+      "title": "[gateway] fix: support vLLM 0.18 tool parsers",
+      "url": "https://github.com/verl-project/uni-agent/pull/116",
+      "state": "closed",
+      "merged_at": "2026-08-12T06:07:17Z",
+      "created_at": "2026-08-12T02:09:32Z",
+      "updated_at": "2026-08-29T01:49:40Z",
+      "author": "zackcxb",
+      "base_sha": "c8d17ee0d4853f593203a8b51c6eab3d10502d60",
+      "head_sha": "0b8ee60c62b4ace6b265f02b50f0dc2a7ddd8761",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 117,
+      "title": "[tasks] feat: add Harbor CLI evaluation support",
+      "url": "https://github.com/verl-project/uni-agent/pull/117",
+      "state": "closed",
+      "merged_at": "2026-08-25T09:39:08Z",
+      "created_at": "2026-08-12T05:48:00Z",
+      "updated_at": "2026-08-26T10:04:19Z",
+      "author": "yyDing1",
+      "base_sha": "c8d17ee0d4853f593203a8b51c6eab3d10502d60",
+      "head_sha": "01bcbce8e0854d7eb1e3c7ed3f44e51b39e7d172",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 118,
+      "title": "[tasks, sandbox] feat: bake image rewrite via DATASET_RULES, drop veFaaS mapping",
+      "url": "https://github.com/verl-project/uni-agent/pull/118",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-08-12T07:39:59Z",
+      "updated_at": "2026-08-17T12:11:53Z",
+      "author": "ShengDev",
+      "base_sha": "c8b0af137b184cb70ba9416548f67135dc858596",
+      "head_sha": "c37337d3300a02229b1e15b430d4317f8a95657d",
+      "modules": [
+        "sandbox",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 120,
+      "title": "[tools] fix: align text editor behavior",
+      "url": "https://github.com/verl-project/uni-agent/pull/120",
+      "state": "closed",
+      "merged_at": "2026-08-13T11:54:31Z",
+      "created_at": "2026-08-13T09:26:57Z",
+      "updated_at": "2026-08-13T11:54:37Z",
+      "author": "yyDing1",
+      "base_sha": "c8b0af137b184cb70ba9416548f67135dc858596",
+      "head_sha": "4a3b8b64e31f61a142bcfa84508dc3cf78edca6e",
+      "modules": [
+        "tools"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 121,
+      "title": "[sandbox] feat: add native local shell for local provider",
+      "url": "https://github.com/verl-project/uni-agent/pull/121",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-08-13T11:52:00Z",
+      "updated_at": "2026-08-17T06:28:26Z",
+      "author": "tardis-key",
+      "base_sha": "a9be4083eec486ce6de248dc3a9aa067d444fdea",
+      "head_sha": "9ddf868b2893b1a36b26d63cc11f1d878ecb5960",
+      "modules": [
+        "sandbox",
+        "tools"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 123,
+      "title": "[gateway] fix: reuse first-assistant rollback chains",
+      "url": "https://github.com/verl-project/uni-agent/pull/123",
+      "state": "closed",
+      "merged_at": "2026-08-17T07:46:10Z",
+      "created_at": "2026-08-16T13:54:56Z",
+      "updated_at": "2026-08-29T01:49:38Z",
+      "author": "zackcxb",
+      "base_sha": "a9be4083eec486ce6de248dc3a9aa067d444fdea",
+      "head_sha": "2131665115e0e4af6c39324b98f54dac3742a0ca",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 124,
+      "title": "[tools, agents] feat: Instrument Uni-Agent with RL-Insight Agent Loop Observability",
+      "url": "https://github.com/verl-project/uni-agent/pull/124",
+      "state": "closed",
+      "merged_at": "2026-08-25T05:37:47Z",
+      "created_at": "2026-08-17T08:45:19Z",
+      "updated_at": "2026-08-25T05:37:48Z",
+      "author": "tardis-key",
+      "base_sha": "5f21efd1b72a8ddb59442168b012f89025dca48f",
+      "head_sha": "28514fc12f365bc3a01976506570cbaa8b8c3563",
+      "modules": [
+        "agents"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 125,
+      "title": "[sandbox, tasks] feat: map sandbox images at run time via image_map",
+      "url": "https://github.com/verl-project/uni-agent/pull/125",
+      "state": "closed",
+      "merged_at": "2026-08-22T07:30:45Z",
+      "created_at": "2026-08-17T09:25:43Z",
+      "updated_at": "2026-08-22T07:30:45Z",
+      "author": "ShengDev",
+      "base_sha": "77a98987e3ef79f313ac57f1b49a14913ec10b74",
+      "head_sha": "dba6b59939db97fe7bb5077e14aa66a8b0e2d8e4",
+      "modules": [
+        "sandbox",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 126,
+      "title": "[ci] refactor: add ci workflow",
+      "url": "https://github.com/verl-project/uni-agent/pull/126",
+      "state": "closed",
+      "merged_at": "2026-08-24T07:26:18Z",
+      "created_at": "2026-08-18T02:00:22Z",
+      "updated_at": "2026-08-24T07:26:18Z",
+      "author": "moran365",
+      "base_sha": "5f21efd1b72a8ddb59442168b012f89025dca48f",
+      "head_sha": "8ba07a7f6d91c24073f07f2f798bf4464d958a09",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 127,
+      "title": "[gateway] perf: add tool parser cache",
+      "url": "https://github.com/verl-project/uni-agent/pull/127",
+      "state": "closed",
+      "merged_at": "2026-08-19T09:00:42Z",
+      "created_at": "2026-08-18T06:06:09Z",
+      "updated_at": "2026-08-29T01:49:39Z",
+      "author": "zackcxb",
+      "base_sha": "4b791b6f4661a7e39bab17d0b86b03c3edc2851b",
+      "head_sha": "a004a6fc1d4d7b943bce2c6a61084bf20eaadc4a",
+      "modules": [
+        "gateway",
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 128,
+      "title": "[examples] feat: blackbox mini-swe-agent training recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/128",
+      "state": "closed",
+      "merged_at": "2026-08-23T11:28:35Z",
+      "created_at": "2026-08-18T07:19:27Z",
+      "updated_at": "2026-08-23T11:28:36Z",
+      "author": "RichardFido",
+      "base_sha": "603aa6073d67c17ed45c749f814ba7a9975a675e",
+      "head_sha": "b739df0512fdb0fc5aec22bd3628d07f32fe0c00",
+      "modules": [
+        "agents",
+        "tasks",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 130,
+      "title": "[examples] fix: disable sleep mode for standalone inference",
+      "url": "https://github.com/verl-project/uni-agent/pull/130",
+      "state": "closed",
+      "merged_at": "2026-08-20T08:14:25Z",
+      "created_at": "2026-08-20T01:29:38Z",
+      "updated_at": "2026-08-29T01:49:38Z",
+      "author": "zackcxb",
+      "base_sha": "e8fa5d669cfc26b8f130058546528b9a083d683e",
+      "head_sha": "3e87a9d5db64b8d21ed76def876809fd03c34a8e",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 131,
+      "title": "[gateway] feat: add tool parser cache opt-out",
+      "url": "https://github.com/verl-project/uni-agent/pull/131",
+      "state": "closed",
+      "merged_at": "2026-08-21T06:22:20Z",
+      "created_at": "2026-08-20T02:39:34Z",
+      "updated_at": "2026-08-29T01:49:39Z",
+      "author": "zackcxb",
+      "base_sha": "e8fa5d669cfc26b8f130058546528b9a083d683e",
+      "head_sha": "681234989f02828cf153321469f9b8f63b4cc60b",
+      "modules": [
+        "gateway",
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 133,
+      "title": "[sandbox] feat: run OpenYuanrong commands through base exec via _exec",
+      "url": "https://github.com/verl-project/uni-agent/pull/133",
+      "state": "closed",
+      "merged_at": "2026-08-21T10:03:21Z",
+      "created_at": "2026-08-20T09:23:01Z",
+      "updated_at": "2026-08-21T10:03:21Z",
+      "author": "ShengDev",
+      "base_sha": "26a49e2646dfe2cb1caa668df2b112ed0afc3ad1",
+      "head_sha": "a571232bfa0bac6c19d6db3891b925d0d8df9450",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 134,
+      "title": "[BREAKING][framework, tasks, examples, docs] feat: render task prompts from recipes",
+      "url": "https://github.com/verl-project/uni-agent/pull/134",
+      "state": "closed",
+      "merged_at": "2026-08-22T14:03:19Z",
+      "created_at": "2026-08-20T13:55:52Z",
+      "updated_at": "2026-08-29T01:49:39Z",
+      "author": "zackcxb",
+      "base_sha": "77a98987e3ef79f313ac57f1b49a14913ec10b74",
+      "head_sha": "017b21130bfdb72f1821f6052d39430d55737591",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 135,
+      "title": "[examples, docs] feat: oracle solution verification",
+      "url": "https://github.com/verl-project/uni-agent/pull/135",
+      "state": "closed",
+      "merged_at": "2026-08-22T12:44:17Z",
+      "created_at": "2026-08-22T11:33:15Z",
+      "updated_at": "2026-08-22T12:44:22Z",
+      "author": "yyDing1",
+      "base_sha": "f0ba3c05d4795ff342c885433a2e12a7683d774b",
+      "head_sha": "3b4d4e72a9f237566bfc57aee3209f0f19efdc5f",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 136,
+      "title": "[docs, sandbox] chore: remove unused app and clarify local sandbox behavior",
+      "url": "https://github.com/verl-project/uni-agent/pull/136",
+      "state": "closed",
+      "merged_at": "2026-08-23T06:52:41Z",
+      "created_at": "2026-08-22T13:19:42Z",
+      "updated_at": "2026-08-23T06:52:47Z",
+      "author": "yyDing1",
+      "base_sha": "928d8b1e25cb8fc995b3bab0b31e0746736e58b9",
+      "head_sha": "84fa1d8ef7990f21f7685eec1b315937e518b990",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 137,
+      "title": "[tasks] fix: align SWE prompt fixtures with image maps",
+      "url": "https://github.com/verl-project/uni-agent/pull/137",
+      "state": "closed",
+      "merged_at": "2026-08-23T04:59:12Z",
+      "created_at": "2026-08-23T04:18:50Z",
+      "updated_at": "2026-08-29T01:49:39Z",
+      "author": "zackcxb",
+      "base_sha": "66fbcc9f7c85758bc9d77a64e07d0ab7f536a884",
+      "head_sha": "d389672d19c10474c8911e031823f69ea9506b3a",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 138,
+      "title": "[BREAKING][agents, tasks] feat: refine Claude Code rollouts and add workdir support",
+      "url": "https://github.com/verl-project/uni-agent/pull/138",
+      "state": "closed",
+      "merged_at": "2026-08-25T05:37:22Z",
+      "created_at": "2026-08-23T07:20:03Z",
+      "updated_at": "2026-08-26T10:04:20Z",
+      "author": "yyDing1",
+      "base_sha": "eac798589593503924dba0e340c6a6b8f186896e",
+      "head_sha": "bead31f45f70cacd8d9663eda5aa193e6779333f",
+      "modules": [
+        "agents",
+        "tasks",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 139,
+      "title": "[examples] fix: keep SWE image path when mapping mini-swe-agent registries",
+      "url": "https://github.com/verl-project/uni-agent/pull/139",
+      "state": "closed",
+      "merged_at": "2026-08-24T03:34:28Z",
+      "created_at": "2026-08-24T01:59:13Z",
+      "updated_at": "2026-08-24T03:34:28Z",
+      "author": "ShengDev",
+      "base_sha": "3cbaecc4dc5175fbde61e6cb5d4336a75a7035e4",
+      "head_sha": "620bd86db379acaf154b5f801bb6540a40b96dd9",
+      "modules": [
+        "agents",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 140,
+      "title": "[ci] refactor: fix dependency",
+      "url": "https://github.com/verl-project/uni-agent/pull/140",
+      "state": "closed",
+      "merged_at": "2026-08-24T08:44:46Z",
+      "created_at": "2026-08-24T08:37:52Z",
+      "updated_at": "2026-08-24T08:44:46Z",
+      "author": "moran365",
+      "base_sha": "28174fdab3787d307ae3a96d32d3737b600575a0",
+      "head_sha": "4e778e116c6b2c7b855a2a52aaccb5dc081eb4e5",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 141,
+      "title": "[framework, gateway] feat: add agent-aware router",
+      "url": "https://github.com/verl-project/uni-agent/pull/141",
+      "state": "closed",
+      "merged_at": "2026-09-11T06:33:23Z",
+      "created_at": "2026-08-24T08:48:34Z",
+      "updated_at": "2026-09-11T07:02:51Z",
+      "author": "touch869",
+      "base_sha": "4f04d954caa8a4852a6865d3300a506c6f4e5bce",
+      "head_sha": "926d51ca6df98bbcd6a7c6067f971786874474a8",
+      "modules": [
+        "agents",
+        "gateway",
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 142,
+      "title": "[examples, sandbox] fix: map SWE parquet images onto OpenYuanrong SWR paths",
+      "url": "https://github.com/verl-project/uni-agent/pull/142",
+      "state": "closed",
+      "merged_at": "2026-08-24T11:21:28Z",
+      "created_at": "2026-08-24T08:54:01Z",
+      "updated_at": "2026-08-24T11:21:29Z",
+      "author": "ShengDev",
+      "base_sha": "576d25608367cf21b8187d4a861a81e5d3a53b65",
+      "head_sha": "4621e963cabfd392f6a90a791fa3adb9cb42baa6",
+      "modules": [
+        "sandbox",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 143,
+      "title": "[framework] feat: add trajectory postprocessor hook",
+      "url": "https://github.com/verl-project/uni-agent/pull/143",
+      "state": "closed",
+      "merged_at": "2026-08-25T08:23:51Z",
+      "created_at": "2026-08-24T09:03:40Z",
+      "updated_at": "2026-08-25T08:23:52Z",
+      "author": "qiangyupei",
+      "base_sha": "576d25608367cf21b8187d4a861a81e5d3a53b65",
+      "head_sha": "32da460723aa062c660c9d2590ee545756a12e83",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 144,
+      "title": "[BREAKING][framework, docs] feat: pass task results to trajectory postprocessors",
+      "url": "https://github.com/verl-project/uni-agent/pull/144",
+      "state": "closed",
+      "merged_at": "2026-09-11T10:59:05Z",
+      "created_at": "2026-08-24T09:33:55Z",
+      "updated_at": "2026-09-11T10:59:06Z",
+      "author": "qiangyupei",
+      "base_sha": "472c875a97f9a2764c81a6ec7581167632bd8bcc",
+      "head_sha": "4ad4e173d0d21092cea7117e1eff6f9ae27c8b53",
+      "modules": [
+        "gateway",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 145,
+      "title": "[framework] fix: clean up cancelled runner sessions",
+      "url": "https://github.com/verl-project/uni-agent/pull/145",
+      "state": "closed",
+      "merged_at": "2026-08-25T09:44:32Z",
+      "created_at": "2026-08-24T12:42:01Z",
+      "updated_at": "2026-08-29T01:49:38Z",
+      "author": "zackcxb",
+      "base_sha": "dd5776108937148cd45fae6a17602730b38cd66f",
+      "head_sha": "b6c19f3d03b118182f2aff88cca02bd8d88d92bf",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 150,
+      "title": "[agents, tasks, examples] feat: add DeepEyes training recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/150",
+      "state": "closed",
+      "merged_at": "2026-10-20T09:33:43Z",
+      "created_at": "2026-08-25T08:48:03Z",
+      "updated_at": "2026-10-20T09:33:43Z",
+      "author": "Fvvs-iu",
+      "base_sha": "b2bbf83b0ee54fe31d68f4363ddb8aba72fe9913",
+      "head_sha": "c1c03c83944db0829a7377e525c1f363d5d5c0fc",
+      "modules": [
+        "agents",
+        "tasks",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 151,
+      "title": "[docs, examples, deps] chore: refresh benchmarks and public recipes",
+      "url": "https://github.com/verl-project/uni-agent/pull/151",
+      "state": "closed",
+      "merged_at": "2026-08-25T11:12:04Z",
+      "created_at": "2026-08-25T10:00:59Z",
+      "updated_at": "2026-08-26T10:04:16Z",
+      "author": "yyDing1",
+      "base_sha": "f10649bb33dd77b5c33bc268380875db24f60097",
+      "head_sha": "4bab06f8188d6ec5e7c8e18deaa510c998b5ae7b",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 152,
+      "title": "[framework] fix: emit reward=0 trajectory for failed validation sessions",
+      "url": "https://github.com/verl-project/uni-agent/pull/152",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-08-25T11:59:10Z",
+      "updated_at": "2026-09-14T01:16:34Z",
+      "author": "RichardFido",
+      "base_sha": "234abcc6554fdd41d47883ae33bca15cdcf8c53c",
+      "head_sha": "5d1f8597dc151603cb21a6b8b579e969a5a55f63",
+      "modules": [
+        "gateway",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 153,
+      "title": "[framework] chore: clarify Gateway framework and runner names",
+      "url": "https://github.com/verl-project/uni-agent/pull/153",
+      "state": "closed",
+      "merged_at": "2026-08-26T05:58:23Z",
+      "created_at": "2026-08-25T13:52:52Z",
+      "updated_at": "2026-08-26T05:58:23Z",
+      "author": "zackcxb",
+      "base_sha": "234abcc6554fdd41d47883ae33bca15cdcf8c53c",
+      "head_sha": "927f4a4bc0694572618459179887e54cca5d0175",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 154,
+      "title": "[misc] chore: fix ci bugs and add version file",
+      "url": "https://github.com/verl-project/uni-agent/pull/154",
+      "state": "closed",
+      "merged_at": "2026-08-26T06:14:28Z",
+      "created_at": "2026-08-25T14:38:58Z",
+      "updated_at": "2026-08-26T10:04:15Z",
+      "author": "yyDing1",
+      "base_sha": "234abcc6554fdd41d47883ae33bca15cdcf8c53c",
+      "head_sha": "c5129cb63bcde11d6bb51cebf4fe748280ff03ff",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 155,
+      "title": "[ci] refactor: add vllm to requirements",
+      "url": "https://github.com/verl-project/uni-agent/pull/155",
+      "state": "closed",
+      "merged_at": "2026-08-28T08:31:16Z",
+      "created_at": "2026-08-28T07:56:19Z",
+      "updated_at": "2026-08-28T08:31:16Z",
+      "author": "moran365",
+      "base_sha": "fb196a659d59dcc6262a1934a019b948be229116",
+      "head_sha": "36b3567ddd257c425a34c142029860f2fb6d1218",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 156,
+      "title": "[ci] refactor: add vllm to requirements",
+      "url": "https://github.com/verl-project/uni-agent/pull/156",
+      "state": "closed",
+      "merged_at": "2026-08-28T08:30:57Z",
+      "created_at": "2026-08-28T08:22:08Z",
+      "updated_at": "2026-08-28T08:30:58Z",
+      "author": "moran365",
+      "base_sha": "c431eb5b86d458b23b4e8e6221e4aa667743248a",
+      "head_sha": "36b3567ddd257c425a34c142029860f2fb6d1218",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 157,
+      "title": "[ci] refactor: add gpu ci",
+      "url": "https://github.com/verl-project/uni-agent/pull/157",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-08-28T08:44:43Z",
+      "updated_at": "2026-08-28T08:55:41Z",
+      "author": "moran365",
+      "base_sha": "1eba574ae142c0030a3b40d10485738401fb70e5",
+      "head_sha": "3ad8a0c6e1c109c1c94fc18b222c5d5eff879567",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 158,
+      "title": "[misc] fix: load checkpoint weights for standalone verl inference",
+      "url": "https://github.com/verl-project/uni-agent/pull/158",
+      "state": "closed",
+      "merged_at": "2026-08-30T14:50:55Z",
+      "created_at": "2026-08-30T14:16:18Z",
+      "updated_at": "2026-09-17T18:54:56Z",
+      "author": "yyDing1",
+      "base_sha": "1eba574ae142c0030a3b40d10485738401fb70e5",
+      "head_sha": "22cc45b0a6600c013bc39d13360272fdb73452ea",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 159,
+      "title": "[ci] refactor: add cpu and level label",
+      "url": "https://github.com/verl-project/uni-agent/pull/159",
+      "state": "closed",
+      "merged_at": "2026-09-01T05:19:42Z",
+      "created_at": "2026-08-31T03:35:10Z",
+      "updated_at": "2026-09-01T05:19:42Z",
+      "author": "moran365",
+      "base_sha": "6e00d8312d3d78996b2cb2de4061fea0d7c18680",
+      "head_sha": "41fb4a4164d9f4781d09814601ca7cf79eff204d",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 160,
+      "title": "[ci] refactor: add cpu and level label",
+      "url": "https://github.com/verl-project/uni-agent/pull/160",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-08-31T06:54:36Z",
+      "updated_at": "2026-08-31T07:12:06Z",
+      "author": "moran365",
+      "base_sha": "2984303ad9b03bbb383c70def3abc4016b3799a5",
+      "head_sha": "147eb5d0bfa1915c621f871184636de6215ba5f1",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 162,
+      "title": "[agents] feat: add Codex black-box recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/162",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-09-01T03:20:38Z",
+      "updated_at": "2026-09-03T03:22:55Z",
+      "author": "zzzzzzzxh",
+      "base_sha": "d1b6e6dbe6b9a7f7f4a5a22c800e4f3bbfdd8fda",
+      "head_sha": "ea3d5c3f7e7cf450771716c64228d197b4b019cc",
+      "modules": [
+        "agents"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 163,
+      "title": "[WIP][framework, tasks, gateway] feat: collect agent metrics and score from TaskResult",
+      "url": "https://github.com/verl-project/uni-agent/pull/163",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-09-01T03:57:30Z",
+      "updated_at": "2026-09-14T02:34:40Z",
+      "author": "ShengDev",
+      "base_sha": "6e00d8312d3d78996b2cb2de4061fea0d7c18680",
+      "head_sha": "6c1c3030b542d4df42a49b82e71f85415aded631",
+      "modules": [
+        "agents",
+        "gateway",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 164,
+      "title": "[gateway] feat: integrate Continuous Token encoding",
+      "url": "https://github.com/verl-project/uni-agent/pull/164",
+      "state": "closed",
+      "merged_at": "2026-09-11T08:34:33Z",
+      "created_at": "2026-09-01T10:35:55Z",
+      "updated_at": "2026-09-11T08:34:39Z",
+      "author": "yyDing1",
+      "base_sha": "d1b6e6dbe6b9a7f7f4a5a22c800e4f3bbfdd8fda",
+      "head_sha": "e0e6449c61d0171639c3dee22e9666058d9a1695",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 165,
+      "title": "[tasks] fix: sanitize SWE-rebench git history before agent rollout",
+      "url": "https://github.com/verl-project/uni-agent/pull/165",
+      "state": "closed",
+      "merged_at": "2026-09-04T08:09:56Z",
+      "created_at": "2026-09-02T06:28:54Z",
+      "updated_at": "2026-09-17T18:54:54Z",
+      "author": "yyDing1",
+      "base_sha": "d1b6e6dbe6b9a7f7f4a5a22c800e4f3bbfdd8fda",
+      "head_sha": "f680dc49e8e8f4a862691eed2b1c7c0f75767c3f",
+      "modules": [
+        "agents",
+        "tasks",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 168,
+      "title": "[agents, examples] feat: add Codex SWE-bench inference recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/168",
+      "state": "closed",
+      "merged_at": "2026-10-21T03:54:34Z",
+      "created_at": "2026-09-03T02:48:28Z",
+      "updated_at": "2026-10-21T03:54:34Z",
+      "author": "zzzzzzzxh",
+      "base_sha": "b2bbf83b0ee54fe31d68f4363ddb8aba72fe9913",
+      "head_sha": "ffdca86b421c45517fffd7ee4b302a318dda08c2",
+      "modules": [
+        "agents",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 169,
+      "title": "[UniAgent]打通端到端训练流程",
+      "url": "https://github.com/verl-project/uni-agent/pull/169",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-09-03T09:06:40Z",
+      "updated_at": "2026-09-03T09:52:36Z",
+      "author": "Artimislyy",
+      "base_sha": "d1b6e6dbe6b9a7f7f4a5a22c800e4f3bbfdd8fda",
+      "head_sha": "d1b6e6dbe6b9a7f7f4a5a22c800e4f3bbfdd8fda",
+      "modules": [
+        "agents"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 170,
+      "title": "[agents, examples] feat: support Claude Code on OpenYuanRong",
+      "url": "https://github.com/verl-project/uni-agent/pull/170",
+      "state": "closed",
+      "merged_at": "2026-09-11T05:08:26Z",
+      "created_at": "2026-09-03T12:02:10Z",
+      "updated_at": "2026-09-11T05:08:26Z",
+      "author": "Mengyuyang",
+      "base_sha": "3ccb572b7e254a75e4a9cf17cadaa548c310aabc",
+      "head_sha": "16f7ebb80521121360c28939b9814a04e7b60596",
+      "modules": [
+        "agents"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 172,
+      "title": "[ci] refactor: add tests Guide",
+      "url": "https://github.com/verl-project/uni-agent/pull/172",
+      "state": "closed",
+      "merged_at": "2026-09-10T07:32:08Z",
+      "created_at": "2026-09-04T06:37:18Z",
+      "updated_at": "2026-09-10T07:32:08Z",
+      "author": "moran365",
+      "base_sha": "89733ec81a69c3cc93ac90479de7ea7f01e51c1f",
+      "head_sha": "3e9e9d2340666e207214b767e6898d1355056567",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 173,
+      "title": "[docs] docs: add claude code rl results",
+      "url": "https://github.com/verl-project/uni-agent/pull/173",
+      "state": "closed",
+      "merged_at": "2026-09-04T10:15:53Z",
+      "created_at": "2026-09-04T09:19:27Z",
+      "updated_at": "2026-09-04T10:15:58Z",
+      "author": "yyDing1",
+      "base_sha": "07b72ac86a97adfc8b591988efd01ecf31fb52a9",
+      "head_sha": "b07afc77a16d8cdf05281d9e19e25b5443f591e2",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 174,
+      "title": "[agents, examples] feat: add OpenClaw SWE-bench inference recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/174",
+      "state": "closed",
+      "merged_at": "2026-10-13T06:21:52Z",
+      "created_at": "2026-09-08T08:01:42Z",
+      "updated_at": "2026-10-13T06:21:52Z",
+      "author": "zzzzzzzxh",
+      "base_sha": "1622670bf156c0c11bb1a7317e4eb1f3c3fc7680",
+      "head_sha": "1427c71332948f562269de3a6e4f87ef3f28dfdf",
+      "modules": [
+        "agents",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 176,
+      "title": "[sandbox, docs] feat: add pull_timeout and start_timeout to DockerSan…",
+      "url": "https://github.com/verl-project/uni-agent/pull/176",
+      "state": "closed",
+      "merged_at": "2026-09-09T07:38:12Z",
+      "created_at": "2026-09-09T02:11:22Z",
+      "updated_at": "2026-09-09T07:38:12Z",
+      "author": "omersajid9",
+      "base_sha": "89733ec81a69c3cc93ac90479de7ea7f01e51c1f",
+      "head_sha": "24ac8c1fce828a4f7a64676a5fb743448b4b3c7a",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 177,
+      "title": "[logging, docs, ci] feat: enhance terminal logger",
+      "url": "https://github.com/verl-project/uni-agent/pull/177",
+      "state": "closed",
+      "merged_at": "2026-09-17T06:13:12Z",
+      "created_at": "2026-09-09T07:13:31Z",
+      "updated_at": "2026-09-17T06:13:12Z",
+      "author": "yyyyrrrrif",
+      "base_sha": "ce26d1250290225d9e703dde80e355c81772529c",
+      "head_sha": "0ae05d3c9872b6c6d741a5dfb1b4088b0df14742",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 178,
+      "title": "[sandbox] feat: switch OpenYuanrong provider to yr_sandbox SDK",
+      "url": "https://github.com/verl-project/uni-agent/pull/178",
+      "state": "closed",
+      "merged_at": "2026-09-14T03:41:21Z",
+      "created_at": "2026-09-09T08:39:47Z",
+      "updated_at": "2026-09-14T03:41:21Z",
+      "author": "ShengDev",
+      "base_sha": "9f7b02413f883257a1f8cc84dd783beb9ad27985",
+      "head_sha": "50a519d73fc7aeab684934dc6721bb5144e208e7",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 179,
+      "title": "[gateway] feat: add agent-aware KV cache offload",
+      "url": "https://github.com/verl-project/uni-agent/pull/179",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-09-09T15:46:02Z",
+      "updated_at": "2026-11-13T08:57:05Z",
+      "author": "Vito-Yang",
+      "base_sha": "1fb99945acbe14dd870161bd55c4f9718f472ee3",
+      "head_sha": "2e7a537789233d47d8db0a22916cc76f4b5ed6d5",
+      "modules": [
+        "agents",
+        "gateway",
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 180,
+      "title": "[logging] feat: record tool call arguments and split reasoning in generation spans",
+      "url": "https://github.com/verl-project/uni-agent/pull/180",
+      "state": "closed",
+      "merged_at": "2026-09-15T09:45:02Z",
+      "created_at": "2026-09-10T03:21:12Z",
+      "updated_at": "2026-09-15T09:45:02Z",
+      "author": "attack204",
+      "base_sha": "8724f8f38db6fafc8783de11bdbf7a5740e2d905",
+      "head_sha": "97e798d0110cd715fc587746dcc802f5fb1fbf71",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 183,
+      "title": "[examples, tasks, training] fix: align MemAgent reward and PPO settings",
+      "url": "https://github.com/verl-project/uni-agent/pull/183",
+      "state": "closed",
+      "merged_at": "2026-09-14T03:36:55Z",
+      "created_at": "2026-09-10T08:12:53Z",
+      "updated_at": "2026-09-14T03:36:55Z",
+      "author": "iiGray",
+      "base_sha": "3ccb572b7e254a75e4a9cf17cadaa548c310aabc",
+      "head_sha": "b15da7953cc81466355d110fb65d8859a55bf3bd",
+      "modules": [
+        "agents",
+        "tasks",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 184,
+      "title": "[examples] feat: add CLaude Code sidecar script",
+      "url": "https://github.com/verl-project/uni-agent/pull/184",
+      "state": "closed",
+      "merged_at": "2026-09-10T19:01:20Z",
+      "created_at": "2026-09-10T11:32:00Z",
+      "updated_at": "2026-09-10T19:01:21Z",
+      "author": "Erpim",
+      "base_sha": "3ccb572b7e254a75e4a9cf17cadaa548c310aabc",
+      "head_sha": "6677000492f49af5881bb59c59144733a5a24af2",
+      "modules": [
+        "agents"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 186,
+      "title": "[gateway] feat: support opt-in repeated-prompt rollback",
+      "url": "https://github.com/verl-project/uni-agent/pull/186",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-09-11T03:20:53Z",
+      "updated_at": "2026-09-14T12:58:58Z",
+      "author": "gaohongkui",
+      "base_sha": "4f04d954caa8a4852a6865d3300a506c6f4e5bce",
+      "head_sha": "654de7d67ac0d60b4b0dbddf262a568ce6e3b504",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 187,
+      "title": "[gateway] feat: coalesce exact in-flight retries",
+      "url": "https://github.com/verl-project/uni-agent/pull/187",
+      "state": "closed",
+      "merged_at": "2026-09-17T06:09:57Z",
+      "created_at": "2026-09-11T03:21:07Z",
+      "updated_at": "2026-09-17T06:09:57Z",
+      "author": "gaohongkui",
+      "base_sha": "4f04d954caa8a4852a6865d3300a506c6f4e5bce",
+      "head_sha": "893987ff0dee06725bcf7a5e160bbe4bed20e980",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 188,
+      "title": "[examples, tasks] feat: add single-node agent RL training quickstart",
+      "url": "https://github.com/verl-project/uni-agent/pull/188",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-09-11T16:15:44Z",
+      "updated_at": "2026-09-14T07:33:24Z",
+      "author": "cyyecao-lappland",
+      "base_sha": "10743439dd0a19da44a94cccad069b135d957bf1",
+      "head_sha": "4cd51d63ba81fc88142863933a029798550866c4",
+      "modules": [
+        "agents",
+        "tasks",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 189,
+      "title": "[gateway] fix: exclude chains with a positive assistant span",
+      "url": "https://github.com/verl-project/uni-agent/pull/189",
+      "state": "closed",
+      "merged_at": "2026-09-17T08:25:22Z",
+      "created_at": "2026-09-12T09:46:38Z",
+      "updated_at": "2026-09-17T08:25:22Z",
+      "author": "qiangyupei",
+      "base_sha": "10743439dd0a19da44a94cccad069b135d957bf1",
+      "head_sha": "ccef4625650bf861fe6500d69ba041a10235e8dd",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 190,
+      "title": "[framework] fix: mark prompt groups running before rollout",
+      "url": "https://github.com/verl-project/uni-agent/pull/190",
+      "state": "closed",
+      "merged_at": "2026-09-14T08:29:14Z",
+      "created_at": "2026-09-12T10:36:07Z",
+      "updated_at": "2026-09-14T08:29:14Z",
+      "author": "qiangyupei",
+      "base_sha": "10743439dd0a19da44a94cccad069b135d957bf1",
+      "head_sha": "c0a0a60ce072a06af1e22e304e81ceb58749c00e",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 192,
+      "title": "[gateway] fix: enforce response length per generation",
+      "url": "https://github.com/verl-project/uni-agent/pull/192",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-09-14T06:39:18Z",
+      "updated_at": "2026-09-22T07:41:39Z",
+      "author": "qiangyupei",
+      "base_sha": "8724f8f38db6fafc8783de11bdbf7a5740e2d905",
+      "head_sha": "1661fc0ed7486da49a6493d73673c4eac3b477e3",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 193,
+      "title": "[agents, framework, gateway, docs, examples] refactor: align white-box sampling configuration",
+      "url": "https://github.com/verl-project/uni-agent/pull/193",
+      "state": "closed",
+      "merged_at": "2026-09-17T12:18:10Z",
+      "created_at": "2026-09-14T09:32:30Z",
+      "updated_at": "2026-09-17T12:18:10Z",
+      "author": "zackcxb",
+      "base_sha": "2114bda5b74abb585f0dc37ab29ed57b1982c968",
+      "head_sha": "c7b331517bb4affb102c70d0889a12c53906b7d0",
+      "modules": [
+        "agents",
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 194,
+      "title": "[agents] feat: forward system messages to Claude Code",
+      "url": "https://github.com/verl-project/uni-agent/pull/194",
+      "state": "closed",
+      "merged_at": "2026-09-16T09:05:13Z",
+      "created_at": "2026-09-14T13:42:53Z",
+      "updated_at": "2026-09-16T09:05:13Z",
+      "author": "qiangyupei",
+      "base_sha": "a6e8b08e1d58aa145bc5a22df659f2a00281b8b4",
+      "head_sha": "64796126d8f2739457b14b58e0169ee69e724c2d",
+      "modules": [
+        "agents"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 195,
+      "title": "[ci] refactor: add gpu ci",
+      "url": "https://github.com/verl-project/uni-agent/pull/195",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-09-15T01:59:30Z",
+      "updated_at": "2026-09-17T02:10:42Z",
+      "author": "moran365",
+      "base_sha": "a6e8b08e1d58aa145bc5a22df659f2a00281b8b4",
+      "head_sha": "e21a3801d84454b385bd274977047c05eb7cf551",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 196,
+      "title": "[framework, gateway, sandbox] feat: add runtime integration for Laminar async rollouts",
+      "url": "https://github.com/verl-project/uni-agent/pull/196",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-09-15T05:57:50Z",
+      "updated_at": "2026-09-29T06:35:00Z",
+      "author": "tongyx361",
+      "base_sha": "a6e8b08e1d58aa145bc5a22df659f2a00281b8b4",
+      "head_sha": "15c8eb3696d58c129a2fa0793397636453b0057b",
+      "modules": [
+        "gateway",
+        "sandbox",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 197,
+      "title": "[agents, sandbox, examples] feat: add Hermes black-box recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/197",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-09-15T12:18:57Z",
+      "updated_at": "2026-09-22T03:31:23Z",
+      "author": "zzzzzzzxh",
+      "base_sha": "48b25bee4fc91f39a46814f7c5faf50a754c242e",
+      "head_sha": "8b59e05a9352b63ec522fcf125a5b311cbbcb494",
+      "modules": [
+        "agents",
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 198,
+      "title": "[ci] refactor: add gpu ci",
+      "url": "https://github.com/verl-project/uni-agent/pull/198",
+      "state": "closed",
+      "merged_at": "2026-10-14T08:13:43Z",
+      "created_at": "2026-09-16T01:52:16Z",
+      "updated_at": "2026-10-14T08:13:43Z",
+      "author": "moran365",
+      "base_sha": "91618ea065e3f02a004442ca08521521b0ce0698",
+      "head_sha": "68b658176a43b9875a9da33ca6c734a45c614be1",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 199,
+      "title": "[BREAKING][sandbox] fix: clean up interrupted Docker rollouts and writes",
+      "url": "https://github.com/verl-project/uni-agent/pull/199",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-09-16T05:56:18Z",
+      "updated_at": "2026-11-17T06:22:20Z",
+      "author": "JiaXtian",
+      "base_sha": "ed1e932e876de7dcccfb80a05faf1b64158c59c2",
+      "head_sha": "08fb6cff9ae88d1c86a6a97d1da95dae43d5b8b3",
+      "modules": [
+        "sandbox",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 200,
+      "title": "[agents, examples] refactor: declare mini-swe-agent conda env path in task config",
+      "url": "https://github.com/verl-project/uni-agent/pull/200",
+      "state": "closed",
+      "merged_at": "2026-09-17T03:16:28Z",
+      "created_at": "2026-09-16T09:27:04Z",
+      "updated_at": "2026-09-17T03:16:28Z",
+      "author": "Erpim",
+      "base_sha": "5eaaa92e2105cc0d4bf610d39f4a2f3009698661",
+      "head_sha": "5e1f70539abf8d3da3c7d1b2931c67f3b77833be",
+      "modules": [
+        "agents",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 201,
+      "title": "[examples] fix: add filter group for mini swe agent recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/201",
+      "state": "closed",
+      "merged_at": "2026-09-17T03:29:07Z",
+      "created_at": "2026-09-17T02:58:46Z",
+      "updated_at": "2026-09-17T03:29:07Z",
+      "author": "RichardFido",
+      "base_sha": "5eaaa92e2105cc0d4bf610d39f4a2f3009698661",
+      "head_sha": "194262412e27b54b1c3ae40c89d6702a9a63b6e2",
+      "modules": [
+        "agents",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 202,
+      "title": "[framework] fix: align router E2E runner with TaskResult interface",
+      "url": "https://github.com/verl-project/uni-agent/pull/202",
+      "state": "closed",
+      "merged_at": "2026-09-17T06:07:18Z",
+      "created_at": "2026-09-17T03:49:19Z",
+      "updated_at": "2026-09-17T06:07:19Z",
+      "author": "myliu569",
+      "base_sha": "ce26d1250290225d9e703dde80e355c81772529c",
+      "head_sha": "b4ecb1263155302c161d81152a1528fa47b7ede4",
+      "modules": [
+        "router",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 203,
+      "title": "[gateway] fix: warn when trajectory capacity stops generation",
+      "url": "https://github.com/verl-project/uni-agent/pull/203",
+      "state": "closed",
+      "merged_at": "2026-09-17T12:17:54Z",
+      "created_at": "2026-09-17T06:38:30Z",
+      "updated_at": "2026-09-17T12:17:55Z",
+      "author": "zackcxb",
+      "base_sha": "ef9e784f9b05d43a775b10e106dfaac3c9c53485",
+      "head_sha": "6b214670560ec8f696039eb1b8158d2c6b587f40",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 204,
+      "title": "[BREAKING][gateway, framework, docs] feat: coalesce all exact in-flight requests by default",
+      "url": "https://github.com/verl-project/uni-agent/pull/204",
+      "state": "closed",
+      "merged_at": "2026-09-17T12:41:02Z",
+      "created_at": "2026-09-17T06:47:59Z",
+      "updated_at": "2026-09-17T12:41:02Z",
+      "author": "zackcxb",
+      "base_sha": "ffc2d5d1db4d68d7be66e968db13abf4b4df5ed6",
+      "head_sha": "c082277f54a46487cf6854b6811ea0d4d624248a",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 205,
+      "title": "[examples] fix: fix gen tp and train tp by default",
+      "url": "https://github.com/verl-project/uni-agent/pull/205",
+      "state": "closed",
+      "merged_at": "2026-09-17T07:58:53Z",
+      "created_at": "2026-09-17T07:16:47Z",
+      "updated_at": "2026-09-17T07:58:53Z",
+      "author": "RichardFido",
+      "base_sha": "ef9e784f9b05d43a775b10e106dfaac3c9c53485",
+      "head_sha": "e6fe54f02dff28fe173c2b61da312be4ffb31435",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 206,
+      "title": "[sandbox] fix: preserve OpenYuanRong command exit results",
+      "url": "https://github.com/verl-project/uni-agent/pull/206",
+      "state": "closed",
+      "merged_at": "2026-09-17T09:09:35Z",
+      "created_at": "2026-09-17T07:25:09Z",
+      "updated_at": "2026-09-17T09:09:35Z",
+      "author": "zackcxb",
+      "base_sha": "06f4931d41988768ccfdbba59eadd2ad25b91b69",
+      "head_sha": "496440b3892ca5a75575b0e0ce8868a76f3405ca",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 207,
+      "title": "[examples] feat: add Claude Code SWE training recipe for OpenYuanRong",
+      "url": "https://github.com/verl-project/uni-agent/pull/207",
+      "state": "closed",
+      "merged_at": "2026-09-21T01:24:52Z",
+      "created_at": "2026-09-17T07:59:45Z",
+      "updated_at": "2026-09-21T01:24:53Z",
+      "author": "Mengyuyang",
+      "base_sha": "90fdd465bbc1c9c55dd7f0c0fe563e3338bd720c",
+      "head_sha": "e3ae80c9652d57c8a1c4924dcc64fdc658bcc456",
+      "modules": [
+        "tasks",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 208,
+      "title": "[tasks, sandbox] feat: add SWE-bench Pro support",
+      "url": "https://github.com/verl-project/uni-agent/pull/208",
+      "state": "closed",
+      "merged_at": "2026-09-17T12:48:51Z",
+      "created_at": "2026-09-17T10:23:11Z",
+      "updated_at": "2026-09-17T12:48:57Z",
+      "author": "yyDing1",
+      "base_sha": "2114bda5b74abb585f0dc37ab29ed57b1982c968",
+      "head_sha": "0ff38537474d323edb02e519d72a0dd232ca9a53",
+      "modules": [
+        "sandbox",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 209,
+      "title": "[misc] feat: add vllm kv cache dtype option in inference script",
+      "url": "https://github.com/verl-project/uni-agent/pull/209",
+      "state": "closed",
+      "merged_at": "2026-09-17T14:06:05Z",
+      "created_at": "2026-09-17T13:53:34Z",
+      "updated_at": "2026-09-17T18:54:54Z",
+      "author": "yyDing1",
+      "base_sha": "e797b955d41117d7274e5a0ffcaf9f768ecebd98",
+      "head_sha": "9ab02bc8ab895ddaf4775c98322b4bb9c3007b06",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 210,
+      "title": "[agents] feat: jiuwenswarm blackbox agent for SWE-bench",
+      "url": "https://github.com/verl-project/uni-agent/pull/210",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-09-18T08:37:36Z",
+      "updated_at": "2026-09-18T08:43:21Z",
+      "author": "Erpim",
+      "base_sha": "1fad72252de951b3e65ed1e238304ffd1671c2b9",
+      "head_sha": "a0b1d4d5d38b3555afbe29f8d1e0e769c8235b11",
+      "modules": [
+        "agents",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 211,
+      "title": "[examples, tasks] feat: add Claude Code recipe for Ascend Triton kernel training",
+      "url": "https://github.com/verl-project/uni-agent/pull/211",
+      "state": "closed",
+      "merged_at": "2026-09-21T06:07:16Z",
+      "created_at": "2026-09-18T09:23:07Z",
+      "updated_at": "2026-09-21T06:07:16Z",
+      "author": "qiangyupei",
+      "base_sha": "90fdd465bbc1c9c55dd7f0c0fe563e3338bd720c",
+      "head_sha": "87e9c43a26c835d4d638c3dcb20e0a4642fc2b69",
+      "modules": [
+        "tasks",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 212,
+      "title": "[framework] feat: discover vLLM KV event sources for agent-aware routing",
+      "url": "https://github.com/verl-project/uni-agent/pull/212",
+      "state": "closed",
+      "merged_at": "2026-09-20T11:37:05Z",
+      "created_at": "2026-09-20T01:06:15Z",
+      "updated_at": "2026-09-20T11:37:05Z",
+      "author": "touch869",
+      "base_sha": "90fdd465bbc1c9c55dd7f0c0fe563e3338bd720c",
+      "head_sha": "22e5fede84419ffcf30e23a9dc1933b9aa368ccc",
+      "modules": [
+        "agents",
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 213,
+      "title": "[deps] chore: pin verl to release v0.9.1",
+      "url": "https://github.com/verl-project/uni-agent/pull/213",
+      "state": "closed",
+      "merged_at": "2026-09-20T06:18:20Z",
+      "created_at": "2026-09-20T06:11:47Z",
+      "updated_at": "2026-09-20T06:18:32Z",
+      "author": "yyDing1",
+      "base_sha": "1fad72252de951b3e65ed1e238304ffd1671c2b9",
+      "head_sha": "cecd579883edaeb161ec9f1d45bd4d8591c6a6a4",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 214,
+      "title": "[gateway] feat: support incremental images in Continuous Token context merging",
+      "url": "https://github.com/verl-project/uni-agent/pull/214",
+      "state": "closed",
+      "merged_at": "2026-10-15T10:59:35Z",
+      "created_at": "2026-09-20T08:26:33Z",
+      "updated_at": "2026-10-15T10:59:35Z",
+      "author": "Fvvs-iu",
+      "base_sha": "31a499eb2e4b16bb5fdc609ddf444b9a3b5d11f3",
+      "head_sha": "67c635d203752a0c6ee74688c7b83826c5036c14",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 215,
+      "title": "Collector",
+      "url": "https://github.com/verl-project/uni-agent/pull/215",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-09-20T08:55:06Z",
+      "updated_at": "2026-10-27T07:20:46Z",
+      "author": "touch869",
+      "base_sha": "8cbdea0ff2baa1e8a403b1d0ecc7fc3163f3a296",
+      "head_sha": "6be5a4e6396267b09e176c89f2a3b4a5548ece11",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 216,
+      "title": "[router] fix: support mapping-formatted vLLM KV events",
+      "url": "https://github.com/verl-project/uni-agent/pull/216",
+      "state": "closed",
+      "merged_at": "2026-10-22T03:47:46Z",
+      "created_at": "2026-09-21T05:44:43Z",
+      "updated_at": "2026-10-22T03:47:46Z",
+      "author": "myliu569",
+      "base_sha": "f00da1cf77d3c70fa0c7a75094cf1d5a2fe41520",
+      "head_sha": "42c47feee993bcf4c8934d3505e7e7476fe60dd5",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 217,
+      "title": "[examples] fix: remove grad offload for swe mini agent recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/217",
+      "state": "closed",
+      "merged_at": "2026-09-21T08:15:18Z",
+      "created_at": "2026-09-21T07:27:46Z",
+      "updated_at": "2026-09-21T08:15:18Z",
+      "author": "RichardFido",
+      "base_sha": "0825e1ea00640896fec04535e6f8bbf734210df4",
+      "head_sha": "a634be5f7d47fe181e56f6f47e38ea53f677629e",
+      "modules": [
+        "agents",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 218,
+      "title": "[gateway, framework] feat: annotate inferred trajectory split signals",
+      "url": "https://github.com/verl-project/uni-agent/pull/218",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-09-21T11:40:57Z",
+      "updated_at": "2026-09-22T07:18:51Z",
+      "author": "zackcxb",
+      "base_sha": "48b25bee4fc91f39a46814f7c5faf50a754c242e",
+      "head_sha": "b5c170d1a4f5528ca7ff6a79c5d40021fe1d9835",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 219,
+      "title": "[docs] docs: update mini-swe-agent README",
+      "url": "https://github.com/verl-project/uni-agent/pull/219",
+      "state": "closed",
+      "merged_at": "2026-09-22T09:22:26Z",
+      "created_at": "2026-09-22T01:28:39Z",
+      "updated_at": "2026-09-22T09:22:27Z",
+      "author": "Erpim",
+      "base_sha": "48b25bee4fc91f39a46814f7c5faf50a754c242e",
+      "head_sha": "233ce7033019a57b1d8e1c51c3f27f86925e4d81",
+      "modules": [
+        "agents",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 220,
+      "title": "[agents, examples] feat: add Hermes SWE-bench inference recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/220",
+      "state": "closed",
+      "merged_at": "2026-10-22T07:31:04Z",
+      "created_at": "2026-09-22T03:41:54Z",
+      "updated_at": "2026-10-22T07:54:11Z",
+      "author": "zzzzzzzxh",
+      "base_sha": "f12695b0207a242df07eaa55799fb92a06f35286",
+      "head_sha": "70042121a234f7c1556c93832e3dfa38d7729647",
+      "modules": [
+        "agents",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 221,
+      "title": "[gateway, framework, docs] feat: expose trajectory observability",
+      "url": "https://github.com/verl-project/uni-agent/pull/221",
+      "state": "closed",
+      "merged_at": "2026-09-28T08:04:00Z",
+      "created_at": "2026-09-22T07:13:25Z",
+      "updated_at": "2026-09-28T08:04:01Z",
+      "author": "zackcxb",
+      "base_sha": "f00da1cf77d3c70fa0c7a75094cf1d5a2fe41520",
+      "head_sha": "b43a76d1da73773cce80267f6bf6e9c31f3be44a",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 222,
+      "title": "feat(collectors): add local event metrics slice",
+      "url": "https://github.com/verl-project/uni-agent/pull/222",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-09-22T08:42:07Z",
+      "updated_at": "2026-09-22T08:49:09Z",
+      "author": "touch869",
+      "base_sha": "48b25bee4fc91f39a46814f7c5faf50a754c242e",
+      "head_sha": "5e37532e89720db3e87cc21caa3f431ccf62a80e",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 223,
+      "title": "feat(collectors): add local event metrics slice",
+      "url": "https://github.com/verl-project/uni-agent/pull/223",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-09-22T08:47:02Z",
+      "updated_at": "2026-10-27T07:20:30Z",
+      "author": "touch869",
+      "base_sha": "8cbdea0ff2baa1e8a403b1d0ecc7fc3163f3a296",
+      "head_sha": "3650c99d6feadf10482904cf1bfdd0b701ed672f",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 224,
+      "title": "[gateway] feat: add Responses API and continuous-token normalization",
+      "url": "https://github.com/verl-project/uni-agent/pull/224",
+      "state": "closed",
+      "merged_at": "2026-10-16T03:43:27Z",
+      "created_at": "2026-09-22T09:30:39Z",
+      "updated_at": "2026-10-16T03:43:27Z",
+      "author": "zzzzzzzxh",
+      "base_sha": "074b1ab142d85410b9233a4f728b8c74ad7f3273",
+      "head_sha": "aeb2f5b7ff5092d99e096012a4722e42d1c0a428",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 225,
+      "title": "[gateway] feat: capacity_token_aware soft random pick top one",
+      "url": "https://github.com/verl-project/uni-agent/pull/225",
+      "state": "closed",
+      "merged_at": "2026-10-13T03:41:21Z",
+      "created_at": "2026-09-22T11:40:59Z",
+      "updated_at": "2026-10-13T03:41:21Z",
+      "author": "yyyyrrrrif",
+      "base_sha": "00b20d72d35816a3d66e6137c424a5b60e92d062",
+      "head_sha": "db6eb9e854e11802f45d4ed5087d8946ef11a6cd",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 226,
+      "title": "[examples, agents] fix: Claude runtime settings and kernel recipe documentation",
+      "url": "https://github.com/verl-project/uni-agent/pull/226",
+      "state": "closed",
+      "merged_at": "2026-09-22T12:33:27Z",
+      "created_at": "2026-09-22T12:09:48Z",
+      "updated_at": "2026-09-22T12:33:27Z",
+      "author": "qiangyupei",
+      "base_sha": "45bc21c4c629cd5675f56da6243becf71fce796d",
+      "head_sha": "195d02bf45b89f0f14bacdfc2f28f629490c72ae",
+      "modules": [
+        "agents"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 227,
+      "title": "[examples] fix: fix ddp bug for loss is nan",
+      "url": "https://github.com/verl-project/uni-agent/pull/227",
+      "state": "closed",
+      "merged_at": "2026-09-22T13:00:42Z",
+      "created_at": "2026-09-22T12:51:55Z",
+      "updated_at": "2026-09-22T13:00:42Z",
+      "author": "RichardFido",
+      "base_sha": "7426af3a7d588293e06984938140ceade9d78eac",
+      "head_sha": "26f55e903f7a39a19da8606eed2784332cad6017",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 229,
+      "title": "[docs] docs: update mini_swe_agent README",
+      "url": "https://github.com/verl-project/uni-agent/pull/229",
+      "state": "closed",
+      "merged_at": "2026-09-23T09:04:28Z",
+      "created_at": "2026-09-23T08:40:33Z",
+      "updated_at": "2026-09-23T09:04:28Z",
+      "author": "Erpim",
+      "base_sha": "f00da1cf77d3c70fa0c7a75094cf1d5a2fe41520",
+      "head_sha": "5e5a0b4602cd6f8ce1db802cfe37bc07aaca0c6d",
+      "modules": [
+        "agents",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 230,
+      "title": "[docs] docs: update mini_swe_agent README",
+      "url": "https://github.com/verl-project/uni-agent/pull/230",
+      "state": "closed",
+      "merged_at": "2026-09-23T09:04:15Z",
+      "created_at": "2026-09-23T08:45:54Z",
+      "updated_at": "2026-09-23T09:04:16Z",
+      "author": "Erpim",
+      "base_sha": "f353c58f744b5e6e9b1907663113a01c5fd989fc",
+      "head_sha": "5e5a0b4602cd6f8ce1db802cfe37bc07aaca0c6d",
+      "modules": [
+        "agents",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 231,
+      "title": "[examples] feat: mount router dashboard via rl-insight --extra-dashboard-dir",
+      "url": "https://github.com/verl-project/uni-agent/pull/231",
+      "state": "closed",
+      "merged_at": "2026-10-10T09:05:11Z",
+      "created_at": "2026-09-24T02:57:43Z",
+      "updated_at": "2026-10-10T09:05:11Z",
+      "author": "touch869",
+      "base_sha": "8cbdea0ff2baa1e8a403b1d0ecc7fc3163f3a296",
+      "head_sha": "c6d4a598dfe4c07668c4be1ca4eae76edb969f60",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 233,
+      "title": "[sandbox] perf: single-exec snapshot shell and pooled connections for veFaaS",
+      "url": "https://github.com/verl-project/uni-agent/pull/233",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-09-24T12:11:14Z",
+      "updated_at": "2026-10-09T07:07:28Z",
+      "author": "FZYsheep",
+      "base_sha": "8cbdea0ff2baa1e8a403b1d0ecc7fc3163f3a296",
+      "head_sha": "fecea0793a922187acceca0447d37a1dc3ebdc15",
+      "modules": [
+        "sandbox",
+        "tools"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 234,
+      "title": "[sandbox] fix: kill the local exec process group on timeout or cancellation",
+      "url": "https://github.com/verl-project/uni-agent/pull/234",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-09-24T13:28:45Z",
+      "updated_at": "2026-11-02T15:33:03Z",
+      "author": "FZYsheep",
+      "base_sha": "8cbdea0ff2baa1e8a403b1d0ecc7fc3163f3a296",
+      "head_sha": "51ab29fe8b56d6c45dce7d4fc50c61f332374bf7",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 235,
+      "title": "[BREAKING][sandbox] feat: support mounted agent runtime images",
+      "url": "https://github.com/verl-project/uni-agent/pull/235",
+      "state": "closed",
+      "merged_at": "2026-10-09T09:46:29Z",
+      "created_at": "2026-09-25T17:33:08Z",
+      "updated_at": "2026-10-14T07:16:08Z",
+      "author": "yyDing1",
+      "base_sha": "8cbdea0ff2baa1e8a403b1d0ecc7fc3163f3a296",
+      "head_sha": "5894ea8365c03f8b40f45bc2740c7641e0616af1",
+      "modules": [
+        "agents",
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 236,
+      "title": "[gateway] perf: skip unused Qwen3 argument deltas for complete responses",
+      "url": "https://github.com/verl-project/uni-agent/pull/236",
+      "state": "closed",
+      "merged_at": "2026-09-30T09:25:21Z",
+      "created_at": "2026-09-29T06:27:41Z",
+      "updated_at": "2026-09-30T09:25:21Z",
+      "author": "tongyx361",
+      "base_sha": "bf2a3744e6adc819c64f083728ff3ea06b446cfa",
+      "head_sha": "ec120b05ae388401e26a34f96e2737a3d2bd0b8a",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 237,
+      "title": "[framework, tasks] feat: retain runner scoring diagnostics in trajectories",
+      "url": "https://github.com/verl-project/uni-agent/pull/237",
+      "state": "closed",
+      "merged_at": "2026-10-01T15:35:41Z",
+      "created_at": "2026-09-29T06:27:50Z",
+      "updated_at": "2026-10-01T15:35:42Z",
+      "author": "tongyx361",
+      "base_sha": "bf2a3744e6adc819c64f083728ff3ea06b446cfa",
+      "head_sha": "3f461aa9f64e1833b16ce71e2ce8af6db129a17d",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 238,
+      "title": "[sandbox] feat: discover external provider modules",
+      "url": "https://github.com/verl-project/uni-agent/pull/238",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-09-29T06:27:58Z",
+      "updated_at": "2026-10-08T12:59:40Z",
+      "author": "tongyx361",
+      "base_sha": "00b20d72d35816a3d66e6137c424a5b60e92d062",
+      "head_sha": "eac0698b77c1d90f5dfcf661869946dc87823cb3",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 239,
+      "title": "[sandbox] fix: clean up cancelled sandbox startup",
+      "url": "https://github.com/verl-project/uni-agent/pull/239",
+      "state": "closed",
+      "merged_at": "2026-10-01T15:34:17Z",
+      "created_at": "2026-09-29T06:28:06Z",
+      "updated_at": "2026-10-01T15:34:17Z",
+      "author": "tongyx361",
+      "base_sha": "bf2a3744e6adc819c64f083728ff3ea06b446cfa",
+      "head_sha": "6df02be14645105836b1c984220aa85fda5b7b22",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 240,
+      "title": "[framework] feat: add explicit session admission backpressure",
+      "url": "https://github.com/verl-project/uni-agent/pull/240",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-09-29T06:32:26Z",
+      "updated_at": "2026-10-15T12:31:45Z",
+      "author": "tongyx361",
+      "base_sha": "31a499eb2e4b16bb5fdc609ddf444b9a3b5d11f3",
+      "head_sha": "89e4464bede910dbe6c8e99ce8fd60fcc33c76fc",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 241,
+      "title": "[framework, gateway] fix: settle cancelled session creation",
+      "url": "https://github.com/verl-project/uni-agent/pull/241",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-09-29T06:32:34Z",
+      "updated_at": "2026-10-14T11:43:58Z",
+      "author": "tongyx361",
+      "base_sha": "31a499eb2e4b16bb5fdc609ddf444b9a3b5d11f3",
+      "head_sha": "e4290f4715268faf471ad301a43405336b72c3d0",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 242,
+      "title": "[framework, gateway] feat: expose model request and session admission metrics",
+      "url": "https://github.com/verl-project/uni-agent/pull/242",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-09-29T06:32:42Z",
+      "updated_at": "2026-10-14T20:04:03Z",
+      "author": "tongyx361",
+      "base_sha": "00b20d72d35816a3d66e6137c424a5b60e92d062",
+      "head_sha": "aa9489f4b3adae9433a874f3e82ca8010d3a36c7",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 243,
+      "title": "[gateway] fix: normalize completion token limit alias",
+      "url": "https://github.com/verl-project/uni-agent/pull/243",
+      "state": "closed",
+      "merged_at": "2026-10-09T05:34:14Z",
+      "created_at": "2026-10-07T20:41:55Z",
+      "updated_at": "2026-10-09T05:34:14Z",
+      "author": "yueyiming2009",
+      "base_sha": "00b20d72d35816a3d66e6137c424a5b60e92d062",
+      "head_sha": "1ff3ce7dd87219c319e3569e972d1b6976193161",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 244,
+      "title": "[framework, gateway] feat: bind backend routes inside gateway sessions",
+      "url": "https://github.com/verl-project/uni-agent/pull/244",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-10-08T12:26:52Z",
+      "updated_at": "2026-10-14T13:59:26Z",
+      "author": "tongyx361",
+      "base_sha": "544ffa643137259c77738a82763954b2d5af9ad2",
+      "head_sha": "651ed673bed4b48acdc046f6ca7b108c74f5ace4",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 245,
+      "title": "[tools] fix: capture normal shell exit and reopen on the next command",
+      "url": "https://github.com/verl-project/uni-agent/pull/245",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-10-08T12:27:56Z",
+      "updated_at": "2026-10-08T12:33:55Z",
+      "author": "tongyx361",
+      "base_sha": "00b20d72d35816a3d66e6137c424a5b60e92d062",
+      "head_sha": "006295f4f37878858f7c62f2221fad8eb58a1c2b",
+      "modules": [
+        "tools"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 246,
+      "title": "[tasks] fix: restore official tests before SWE evaluation",
+      "url": "https://github.com/verl-project/uni-agent/pull/246",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-10-08T12:28:02Z",
+      "updated_at": "2026-10-08T13:04:07Z",
+      "author": "tongyx361",
+      "base_sha": "00b20d72d35816a3d66e6137c424a5b60e92d062",
+      "head_sha": "87232d931880d6c9b8f68d8090a66e28286d6ff1",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 247,
+      "title": "[tasks] fix: expose Sphinx pytest results to the official scorer",
+      "url": "https://github.com/verl-project/uni-agent/pull/247",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-10-08T12:28:08Z",
+      "updated_at": "2026-10-08T12:34:25Z",
+      "author": "tongyx361",
+      "base_sha": "00b20d72d35816a3d66e6137c424a5b60e92d062",
+      "head_sha": "6a637143f6b55a4b6c5a6f5cb3cc0cc783528f4e",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 248,
+      "title": "[framework, sandbox, tasks, tools] feat: report rollout stage durations",
+      "url": "https://github.com/verl-project/uni-agent/pull/248",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-10-08T12:28:50Z",
+      "updated_at": "2026-10-14T20:13:08Z",
+      "author": "tongyx361",
+      "base_sha": "00b20d72d35816a3d66e6137c424a5b60e92d062",
+      "head_sha": "896d00c4dfb3e8522cf0c568f048b1bc0179914f",
+      "modules": [
+        "sandbox",
+        "tasks",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 249,
+      "title": "[examples] feat: enable native SGLang inference",
+      "url": "https://github.com/verl-project/uni-agent/pull/249",
+      "state": "closed",
+      "merged_at": "2026-10-20T10:11:11Z",
+      "created_at": "2026-10-09T01:36:43Z",
+      "updated_at": "2026-10-20T10:11:11Z",
+      "author": "zzzzzzzxh",
+      "base_sha": "b2bbf83b0ee54fe31d68f4363ddb8aba72fe9913",
+      "head_sha": "588519832fc9ca42928a187abfe949807f2faf19",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 250,
+      "title": "[framework] feat: run agent framework across multiple Ray workers",
+      "url": "https://github.com/verl-project/uni-agent/pull/250",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-10-10T13:18:11Z",
+      "updated_at": "2026-10-12T07:30:12Z",
+      "author": "Begunner",
+      "base_sha": "12e2de3e6695f226a36f1d516053c97936de12ee",
+      "head_sha": "75388191e95d8d0d866bb8c362ea061b4957d8c4",
+      "modules": [
+        "agents"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 251,
+      "title": "[misc] fix: pin SWE-bench Pro v1 preprocessing and demo logging",
+      "url": "https://github.com/verl-project/uni-agent/pull/251",
+      "state": "closed",
+      "merged_at": "2026-10-11T05:17:08Z",
+      "created_at": "2026-10-11T05:04:35Z",
+      "updated_at": "2026-10-14T07:16:07Z",
+      "author": "yyDing1",
+      "base_sha": "12e2de3e6695f226a36f1d516053c97936de12ee",
+      "head_sha": "6b497857cb5cf4f9e0c44c435b411bc6c5ea5808",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 252,
+      "title": "[examples, docs] feat: add Harbor Gateway rollout recipes",
+      "url": "https://github.com/verl-project/uni-agent/pull/252",
+      "state": "closed",
+      "merged_at": "2026-10-11T16:46:40Z",
+      "created_at": "2026-10-11T12:17:25Z",
+      "updated_at": "2026-10-12T03:46:32Z",
+      "author": "yyDing1",
+      "base_sha": "58bf7bdaf72a61534cd6411d38f601d661516e9d",
+      "head_sha": "ef76fdc8f1cb5e6bed7f9c34b085591c5759fec6",
+      "modules": [
+        "gateway",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 253,
+      "title": "[misc] chore: add coderabbit configation file",
+      "url": "https://github.com/verl-project/uni-agent/pull/253",
+      "state": "closed",
+      "merged_at": "2026-10-12T09:43:26Z",
+      "created_at": "2026-10-12T09:36:00Z",
+      "updated_at": "2026-10-14T07:16:03Z",
+      "author": "yyDing1",
+      "base_sha": "c72af4e4dd07e3e1eaf5a9169838ee821ea41da1",
+      "head_sha": "6760d8cc61e17842afd0c833100e17e2d3f43ddf",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 254,
+      "title": "[examples, docs] feat: add Qwen3.5-4B H100 64-GPU colocate_async ReAct recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/254",
+      "state": "closed",
+      "merged_at": "2026-10-13T05:05:59Z",
+      "created_at": "2026-10-12T10:03:48Z",
+      "updated_at": "2026-10-13T05:05:59Z",
+      "author": "FZYsheep",
+      "base_sha": "1d76cab7d89066e0eb52e1474ad418b6501e582f",
+      "head_sha": "842b355b1efd6758b1733cede35611458966b99c",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 255,
+      "title": "[ci] refactor: add npu ci",
+      "url": "https://github.com/verl-project/uni-agent/pull/255",
+      "state": "closed",
+      "merged_at": "2026-10-21T03:49:56Z",
+      "created_at": "2026-10-13T01:31:42Z",
+      "updated_at": "2026-10-21T07:05:16Z",
+      "author": "moran365",
+      "base_sha": "b2bbf83b0ee54fe31d68f4363ddb8aba72fe9913",
+      "head_sha": "ed24811d0fdba3852d5d32747e28283c3d5e8238",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 256,
+      "title": "[gateway] fix: settle generation before aborting session ownership",
+      "url": "https://github.com/verl-project/uni-agent/pull/256",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-10-13T08:01:02Z",
+      "updated_at": "2026-10-13T12:29:21Z",
+      "author": "tongyx361",
+      "base_sha": "1f585238f8e9a6c41fea8b916bf0367b818ae194",
+      "head_sha": "71744f24af49c51339622fd0399df81c85916b45",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 257,
+      "title": "[router, examples, docs] feat: dispatch-time in-flight block book for cold-start-free capacity routing and remaining-cap sticky rebind",
+      "url": "https://github.com/verl-project/uni-agent/pull/257",
+      "state": "closed",
+      "merged_at": "2026-11-04T02:08:32Z",
+      "created_at": "2026-10-13T08:05:32Z",
+      "updated_at": "2026-11-04T02:08:39Z",
+      "author": "yyyyrrrrif",
+      "base_sha": "38162da64de6c39c6ef5ddef5df16c2fe7b1c92f",
+      "head_sha": "aa47f95478ebcfd3ed50c37bdbf943e580114147",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 258,
+      "title": "[docs] feat: add Qwen3.5-4B RL training case",
+      "url": "https://github.com/verl-project/uni-agent/pull/258",
+      "state": "closed",
+      "merged_at": "2026-10-13T09:27:27Z",
+      "created_at": "2026-10-13T08:08:50Z",
+      "updated_at": "2026-10-13T09:27:27Z",
+      "author": "FZYsheep",
+      "base_sha": "1f585238f8e9a6c41fea8b916bf0367b818ae194",
+      "head_sha": "bf58c7bdaa6cb7eb84a273437ec63238a1cc81f3",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 259,
+      "title": "[agents, examples] feat: add DeepSeek Harness blackbox SWE recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/259",
+      "state": "closed",
+      "merged_at": "2026-10-15T12:09:31Z",
+      "created_at": "2026-10-14T02:40:08Z",
+      "updated_at": "2026-10-15T12:09:31Z",
+      "author": "RichardFido",
+      "base_sha": "04d38d47b9085709c2e3700bd913020d601a82bc",
+      "head_sha": "eb458b2574e152302912d2f4e38542e683e9ea8b",
+      "modules": [
+        "agents",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 260,
+      "title": "[gateway] perf: skip streaming deltas for all ParserEngine complete responses",
+      "url": "https://github.com/verl-project/uni-agent/pull/260",
+      "state": "closed",
+      "merged_at": "2026-10-14T11:44:14Z",
+      "created_at": "2026-10-14T03:45:18Z",
+      "updated_at": "2026-10-14T11:44:15Z",
+      "author": "zackcxb",
+      "base_sha": "31a499eb2e4b16bb5fdc609ddf444b9a3b5d11f3",
+      "head_sha": "222b9f8b746b11eb900ed037cb70b2d9160f1683",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 261,
+      "title": "[sandbox] feat: support e2b sandbox",
+      "url": "https://github.com/verl-project/uni-agent/pull/261",
+      "state": "closed",
+      "merged_at": "2026-10-14T07:40:55Z",
+      "created_at": "2026-10-14T07:24:28Z",
+      "updated_at": "2026-10-14T07:40:55Z",
+      "author": "yyDing1",
+      "base_sha": "7ca60e232457012b5d8951fae722ee2cbcaad381",
+      "head_sha": "6b73bfe9b3ef5921eda12a60f53f06398e0861d1",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 262,
+      "title": "[deps] chore: pin verl to latest upstream",
+      "url": "https://github.com/verl-project/uni-agent/pull/262",
+      "state": "closed",
+      "merged_at": "2026-10-14T07:49:59Z",
+      "created_at": "2026-10-14T07:30:16Z",
+      "updated_at": "2026-10-14T07:49:59Z",
+      "author": "zackcxb",
+      "base_sha": "7ca60e232457012b5d8951fae722ee2cbcaad381",
+      "head_sha": "60466e432fb6eb2687be2db357d99902ac19c919",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 263,
+      "title": "[logging] feat: gate rl-insight emitter signals by level",
+      "url": "https://github.com/verl-project/uni-agent/pull/263",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-10-14T12:10:43Z",
+      "updated_at": "2026-10-29T17:44:15Z",
+      "author": "jasonchen505",
+      "base_sha": "544ffa643137259c77738a82763954b2d5af9ad2",
+      "head_sha": "61d519b79f3789e8abe0a77ffd9bdf67590aa7fc",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 264,
+      "title": "[framework] feat: publish per-session status markers to TransferQueue",
+      "url": "https://github.com/verl-project/uni-agent/pull/264",
+      "state": "closed",
+      "merged_at": "2026-11-19T02:27:49Z",
+      "created_at": "2026-10-15T06:28:25Z",
+      "updated_at": "2026-11-19T02:27:49Z",
+      "author": "Begunner",
+      "base_sha": "91db9e064aaf929d5e968d85fc50e4e2f2a711e6",
+      "head_sha": "e7b8c27568a1173411db5bbf1cb3be7af894267c",
+      "modules": [
+        "gateway",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 265,
+      "title": "[sandbox] feat: support E2B SDK proxy configuration",
+      "url": "https://github.com/verl-project/uni-agent/pull/265",
+      "state": "closed",
+      "merged_at": "2026-10-15T07:08:14Z",
+      "created_at": "2026-10-15T06:40:22Z",
+      "updated_at": "2026-10-15T07:08:14Z",
+      "author": "yyDing1",
+      "base_sha": "544ffa643137259c77738a82763954b2d5af9ad2",
+      "head_sha": "6896c416c4066096fac412e05620dabee7f3fd25",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 266,
+      "title": "[framework, gateway] feat: add SGLang inference with Ascend defaults",
+      "url": "https://github.com/verl-project/uni-agent/pull/266",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-10-15T11:15:54Z",
+      "updated_at": "2026-10-15T11:33:16Z",
+      "author": "zzzzzzzxh",
+      "base_sha": "5c5663c30a5e5d847707f49e7595471cd1e6315a",
+      "head_sha": "41871dea6366e512895e3ad1ec5eaefbff23901b",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 268,
+      "title": "[tools, agents, tasks] feat: add GUI agent support (screenshots, gui tools, gui task)",
+      "url": "https://github.com/verl-project/uni-agent/pull/268",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-10-16T19:23:09Z",
+      "updated_at": "2026-11-16T07:28:20Z",
+      "author": "OnePunchMonk",
+      "base_sha": "b2bbf83b0ee54fe31d68f4363ddb8aba72fe9913",
+      "head_sha": "debdfa7db5080f6c887579e4e699c5236ee71237",
+      "modules": [
+        "agents",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 269,
+      "title": "[tools] fix: preserve argument names and literal values in function schemas",
+      "url": "https://github.com/verl-project/uni-agent/pull/269",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-10-17T19:03:31Z",
+      "updated_at": "2026-10-18T07:52:47Z",
+      "author": "cjyhjy",
+      "base_sha": "b2bbf83b0ee54fe31d68f4363ddb8aba72fe9913",
+      "head_sha": "ccd974e407d369b2bae101e237361570d6dda4b4",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 270,
+      "title": "[gateway] feat: preserve harness identity through generation",
+      "url": "https://github.com/verl-project/uni-agent/pull/270",
+      "state": "closed",
+      "merged_at": "2026-10-20T12:55:37Z",
+      "created_at": "2026-10-19T06:37:13Z",
+      "updated_at": "2026-10-20T12:55:37Z",
+      "author": "sophiayyya",
+      "base_sha": "b2bbf83b0ee54fe31d68f4363ddb8aba72fe9913",
+      "head_sha": "4f3cd3451295ad38269e466d037714d1ebead9f7",
+      "modules": [
+        "agents",
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 271,
+      "title": "[router, examples] feat: configure Mooncake Store for agent inference",
+      "url": "https://github.com/verl-project/uni-agent/pull/271",
+      "state": "closed",
+      "merged_at": "2026-10-23T08:02:22Z",
+      "created_at": "2026-10-19T08:13:39Z",
+      "updated_at": "2026-11-25T07:37:23Z",
+      "author": "myliu569",
+      "base_sha": "2353341a05ac695e5e093dd4e426e7b51a51b4b6",
+      "head_sha": "a74eff17b8079111a70809b25aa860cc9b6edbdd",
+      "modules": [
+        "agents",
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 272,
+      "title": "[ci] refactor: fix ci dependency",
+      "url": "https://github.com/verl-project/uni-agent/pull/272",
+      "state": "closed",
+      "merged_at": "2026-10-20T09:56:30Z",
+      "created_at": "2026-10-20T06:51:04Z",
+      "updated_at": "2026-10-20T09:56:31Z",
+      "author": "moran365",
+      "base_sha": "b2bbf83b0ee54fe31d68f4363ddb8aba72fe9913",
+      "head_sha": "d8ea97cc6773aab185407566477fd3734473e897",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 273,
+      "title": "[gateway] feat: add shared-prefix tree trajectory manager",
+      "url": "https://github.com/verl-project/uni-agent/pull/273",
+      "state": "closed",
+      "merged_at": "2026-10-31T09:40:08Z",
+      "created_at": "2026-10-20T19:35:57Z",
+      "updated_at": "2026-10-31T09:40:08Z",
+      "author": "zhangpy97",
+      "base_sha": "c099b3b393308e7e4acc20400fdfd3aded91306a",
+      "head_sha": "c1c0d754dc9efdca1710607d2f2c3710e2df8ccb",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 274,
+      "title": "[ci] refactor: test retest",
+      "url": "https://github.com/verl-project/uni-agent/pull/274",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-10-21T06:49:01Z",
+      "updated_at": "2026-10-21T07:44:06Z",
+      "author": "moran365",
+      "base_sha": "f12695b0207a242df07eaa55799fb92a06f35286",
+      "head_sha": "f502c237b96b4113fcb012d0dd0a9416ce0fff99",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 275,
+      "title": "[ci] refactor: edit tests guide",
+      "url": "https://github.com/verl-project/uni-agent/pull/275",
+      "state": "closed",
+      "merged_at": "2026-10-22T06:42:51Z",
+      "created_at": "2026-10-21T09:25:06Z",
+      "updated_at": "2026-10-22T06:42:51Z",
+      "author": "moran365",
+      "base_sha": "f12695b0207a242df07eaa55799fb92a06f35286",
+      "head_sha": "b039030c6e12a444d434586ca6eb106bf710cf83",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 276,
+      "title": "[sandbox] feat: add AgentEnv offload-restore demo with 64 MiB pre-restore validation",
+      "url": "https://github.com/verl-project/uni-agent/pull/276",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-10-22T04:24:49Z",
+      "updated_at": "2026-10-22T07:38:57Z",
+      "author": "zzzzzzzxh",
+      "base_sha": "2353341a05ac695e5e093dd4e426e7b51a51b4b6",
+      "head_sha": "dcc4fa396159705fd87684a4e1dfe7e31593c247",
+      "modules": [
+        "agents",
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 277,
+      "title": "[ci] refactor: test codecov",
+      "url": "https://github.com/verl-project/uni-agent/pull/277",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-10-22T06:43:08Z",
+      "updated_at": "2026-10-22T08:24:38Z",
+      "author": "moran365",
+      "base_sha": "2353341a05ac695e5e093dd4e426e7b51a51b4b6",
+      "head_sha": "e0067125a6e7fe75360e8ee599e2526237e7f6c9",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 278,
+      "title": "[examples] test: isolate prompt-length CLI parsing",
+      "url": "https://github.com/verl-project/uni-agent/pull/278",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-10-22T07:53:20Z",
+      "updated_at": "2026-10-22T08:00:43Z",
+      "author": "zzzzzzzxh",
+      "base_sha": "2353341a05ac695e5e093dd4e426e7b51a51b4b6",
+      "head_sha": "8bc8629504137507147979d41ef779cb81784085",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 279,
+      "title": "[ci] refactor: optimize codecov upload",
+      "url": "https://github.com/verl-project/uni-agent/pull/279",
+      "state": "closed",
+      "merged_at": "2026-10-25T07:52:52Z",
+      "created_at": "2026-10-22T09:00:49Z",
+      "updated_at": "2026-10-25T07:52:52Z",
+      "author": "moran365",
+      "base_sha": "ff716ca5ff3fe6ddddc33ec8e2f75d58af2a8336",
+      "head_sha": "1b3a763296835a12f07958e68b666e704c36a604",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 280,
+      "title": "[sandbox, framework] feat: support OpenJiuwen agent-dx sandbox",
+      "url": "https://github.com/verl-project/uni-agent/pull/280",
+      "state": "closed",
+      "merged_at": "2026-11-02T04:13:29Z",
+      "created_at": "2026-10-22T09:53:57Z",
+      "updated_at": "2026-11-02T04:13:29Z",
+      "author": "IWantFight",
+      "base_sha": "4982378b953922c9872a71403b0af9d7c86d8bf1",
+      "head_sha": "828ce558aa69ea9ea0c0316adf360b5f8f07a65e",
+      "modules": [
+        "agents",
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 281,
+      "title": "[docs] docs: add tool image builds to sandbox quickstart",
+      "url": "https://github.com/verl-project/uni-agent/pull/281",
+      "state": "closed",
+      "merged_at": "2026-11-11T02:37:44Z",
+      "created_at": "2026-10-23T03:34:04Z",
+      "updated_at": "2026-11-11T02:37:45Z",
+      "author": "zzzzzzzxh",
+      "base_sha": "661f387ce1dfacf6aefa5e441a6b9569ad71bbc3",
+      "head_sha": "9934f1eaa3700049783665b90a145d0c870ef9f5",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 282,
+      "title": "[examples] feat: forward native engine options for graph inference",
+      "url": "https://github.com/verl-project/uni-agent/pull/282",
+      "state": "closed",
+      "merged_at": "2026-10-29T17:32:19Z",
+      "created_at": "2026-10-24T10:11:16Z",
+      "updated_at": "2026-10-29T17:32:19Z",
+      "author": "zzzzzzzxh",
+      "base_sha": "ff716ca5ff3fe6ddddc33ec8e2f75d58af2a8336",
+      "head_sha": "650180d868622425e9e0d2ec7b7120315785c671",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 283,
+      "title": "[framework, gateway, training, examples] feat: add multi-agent multi-policy training recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/283",
+      "state": "closed",
+      "merged_at": "2026-11-04T08:14:17Z",
+      "created_at": "2026-10-25T04:28:40Z",
+      "updated_at": "2026-11-16T01:57:04Z",
+      "author": "zehanzhu",
+      "base_sha": "ee2b49545cdf68fbe7a92a670d912d6ea6ae5664",
+      "head_sha": "af560521076dc367c573c836a1cd068144bc8b23",
+      "modules": [
+        "agents",
+        "gateway",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 284,
+      "title": "[ci] refactor: add test cases filter",
+      "url": "https://github.com/verl-project/uni-agent/pull/284",
+      "state": "closed",
+      "merged_at": "2026-10-29T02:48:24Z",
+      "created_at": "2026-10-26T02:18:51Z",
+      "updated_at": "2026-10-29T02:48:25Z",
+      "author": "moran365",
+      "base_sha": "c3edb1a6515e96e9cedc6d024a75d2865599afe0",
+      "head_sha": "de4ddd9bc950bbfec66bc35d207a7cba1bbcedb8",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 285,
+      "title": "[router] feat: support hybrid KV cache routing",
+      "url": "https://github.com/verl-project/uni-agent/pull/285",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-10-27T10:45:46Z",
+      "updated_at": "2026-11-25T07:30:36Z",
+      "author": "myliu569",
+      "base_sha": "ee49233df7b817c08643228e3a46a70e1310ea00",
+      "head_sha": "4a834f7c22e875f11ebd58d383bbf07b7bc6e20f",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 286,
+      "title": "[gateway] feat: support json_schema response_format in chat completions",
+      "url": "https://github.com/verl-project/uni-agent/pull/286",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-10-29T03:09:26Z",
+      "updated_at": "2026-10-29T03:15:38Z",
+      "author": "zackcxb",
+      "base_sha": "6b0015a3e0fec2f2fccab46cf3c2196beaaa5d6d",
+      "head_sha": "6d403f7ff76968f2e6368462f4f1162c934d4039",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 287,
+      "title": "[docs] docs: add AMD GPU training guide with Qwen3-Coder-30B results",
+      "url": "https://github.com/verl-project/uni-agent/pull/287",
+      "state": "closed",
+      "merged_at": "2026-10-29T12:59:30Z",
+      "created_at": "2026-10-29T07:21:10Z",
+      "updated_at": "2026-10-29T12:59:30Z",
+      "author": "PeterYang12",
+      "base_sha": "6b0015a3e0fec2f2fccab46cf3c2196beaaa5d6d",
+      "head_sha": "51501ed1cfa62b4c01babb2fea5f1c72d3a0f83b",
+      "modules": [
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 290,
+      "title": "[ci] refactor: update tests md",
+      "url": "https://github.com/verl-project/uni-agent/pull/290",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-10-29T07:52:58Z",
+      "updated_at": "2026-10-30T07:51:32Z",
+      "author": "moran365",
+      "base_sha": "6b0015a3e0fec2f2fccab46cf3c2196beaaa5d6d",
+      "head_sha": "9cf6f562b5a1fbf0092b11a7267c741d16065464",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 291,
+      "title": "[tasks, gateway] feat: support Harbor endpoint allowlisting and DeepSeek V4 prompts",
+      "url": "https://github.com/verl-project/uni-agent/pull/291",
+      "state": "closed",
+      "merged_at": "2026-10-30T08:00:53Z",
+      "created_at": "2026-10-29T09:46:01Z",
+      "updated_at": "2026-10-30T08:00:53Z",
+      "author": "yyDing1",
+      "base_sha": "be33f0fa1fc684546bcb7267afd84d234b0bee69",
+      "head_sha": "fba4d82f7b87741a23cd93c52b6f2c46cf01f1cf",
+      "modules": [
+        "gateway",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 292,
+      "title": "[agents, docs, examples] feat: add pinned OpenCode adapter and task smoke example",
+      "url": "https://github.com/verl-project/uni-agent/pull/292",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-10-29T18:42:27Z",
+      "updated_at": "2026-11-02T07:41:03Z",
+      "author": "cjyhjy",
+      "base_sha": "be33f0fa1fc684546bcb7267afd84d234b0bee69",
+      "head_sha": "e6a53b8b19241b0d2825959edf0312f2986ddb62",
+      "modules": [
+        "agents",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 293,
+      "title": "[ci] refactor: fix detect logic",
+      "url": "https://github.com/verl-project/uni-agent/pull/293",
+      "state": "closed",
+      "merged_at": "2026-10-31T07:39:37Z",
+      "created_at": "2026-10-30T07:45:27Z",
+      "updated_at": "2026-10-31T07:39:38Z",
+      "author": "moran365",
+      "base_sha": "b8dc6100c39adddd8351899659369a2e12ec7e39",
+      "head_sha": "cf2382fdf03a8f0dede372c019d2a88cf95ba856",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 294,
+      "title": "[BREAKING][framework, training, sandbox] fix: settle validation with stock verl",
+      "url": "https://github.com/verl-project/uni-agent/pull/294",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-10-31T02:42:43Z",
+      "updated_at": "2026-10-31T09:09:07Z",
+      "author": "zzzzzzzxh",
+      "base_sha": "b8dc6100c39adddd8351899659369a2e12ec7e39",
+      "head_sha": "3e91393a8eec8a745c74f6e7c27d866d141f1ac5",
+      "modules": [
+        "sandbox",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 295,
+      "title": "[framework] fix: Fail at start-up when the framework actor cannot initialize",
+      "url": "https://github.com/verl-project/uni-agent/pull/295",
+      "state": "closed",
+      "merged_at": "2026-11-02T03:39:17Z",
+      "created_at": "2026-10-31T07:22:10Z",
+      "updated_at": "2026-11-02T03:39:18Z",
+      "author": "Erpim",
+      "base_sha": "b8dc6100c39adddd8351899659369a2e12ec7e39",
+      "head_sha": "a7a55f3cc19b1fd8126764fd0c6c59dbf2b31742",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 296,
+      "title": "[ci] refactor: update tests guide md",
+      "url": "https://github.com/verl-project/uni-agent/pull/296",
+      "state": "closed",
+      "merged_at": "2026-11-02T03:45:07Z",
+      "created_at": "2026-10-31T07:43:40Z",
+      "updated_at": "2026-11-02T03:45:07Z",
+      "author": "moran365",
+      "base_sha": "c099b3b393308e7e4acc20400fdfd3aded91306a",
+      "head_sha": "35d7efee27ddd87067677d17760b9368017d6ae6",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 298,
+      "title": "[agents, sandbox, examples] feat: add OpenCode black-box agent, sidecar and SWE-rebench training recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/298",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-02T03:36:43Z",
+      "updated_at": "2026-11-23T01:31:32Z",
+      "author": "lincq2000",
+      "base_sha": "d7415466c9b4b3ff7f59a3298ee3e0f5e1297a2f",
+      "head_sha": "84b62462128f3e6ed192c736b2884e2dc3b21120",
+      "modules": [
+        "agents",
+        "sandbox",
+        "tasks",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 299,
+      "title": "[framework] fix: support mixed multimodal and text-only trajectories",
+      "url": "https://github.com/verl-project/uni-agent/pull/299",
+      "state": "closed",
+      "merged_at": "2026-11-04T07:26:14Z",
+      "created_at": "2026-11-02T08:32:32Z",
+      "updated_at": "2026-11-04T07:26:15Z",
+      "author": "Fvvs-iu",
+      "base_sha": "38162da64de6c39c6ef5ddef5df16c2fe7b1c92f",
+      "head_sha": "3f3dbcd2526d750808f3950933063cf85e71f9f8",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 300,
+      "title": "[ci] refactor: optimize workflow",
+      "url": "https://github.com/verl-project/uni-agent/pull/300",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-11-02T09:13:27Z",
+      "updated_at": "2026-11-04T02:01:16Z",
+      "author": "moran365",
+      "base_sha": "38162da64de6c39c6ef5ddef5df16c2fe7b1c92f",
+      "head_sha": "363aaa76d76307e9f27d5bb182bb2da0f7a16866",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 301,
+      "title": "[router] fix: synchronize router cache lifecycle",
+      "url": "https://github.com/verl-project/uni-agent/pull/301",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-03T03:16:58Z",
+      "updated_at": "2026-11-05T06:40:23Z",
+      "author": "myliu569",
+      "base_sha": "02760c3d222366d513845401833caed06be79b47",
+      "head_sha": "38f8d0d5bb523b6f5920715b00502939b9d4c6e4",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 302,
+      "title": "[router] fix: recover KV streams after disconnects and harden cleanup",
+      "url": "https://github.com/verl-project/uni-agent/pull/302",
+      "state": "closed",
+      "merged_at": "2026-11-16T11:01:20Z",
+      "created_at": "2026-11-03T03:52:03Z",
+      "updated_at": "2026-11-16T11:01:20Z",
+      "author": "myliu569",
+      "base_sha": "1fb99945acbe14dd870161bd55c4f9718f472ee3",
+      "head_sha": "a0cef3beedcc6f45be0e6522f607bffc8c4cde39",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 303,
+      "title": "[agents, framework, tasks] feat: add ATRL compaction and segment rewards",
+      "url": "https://github.com/verl-project/uni-agent/pull/303",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-03T11:25:31Z",
+      "updated_at": "2026-11-03T12:31:21Z",
+      "author": "Huang-AFGK",
+      "base_sha": "38162da64de6c39c6ef5ddef5df16c2fe7b1c92f",
+      "head_sha": "440f6d9eeff0f09567e54d344aab6bd8d5432cd4",
+      "modules": [
+        "agents",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 304,
+      "title": "[build] feat: add a reproducible uv workspace",
+      "url": "https://github.com/verl-project/uni-agent/pull/304",
+      "state": "closed",
+      "merged_at": "2026-11-12T09:30:29Z",
+      "created_at": "2026-11-04T03:04:31Z",
+      "updated_at": "2026-11-12T09:30:29Z",
+      "author": "ETOgaosion",
+      "base_sha": "df07daaa9ebef24bd84915e8f660b0a5f3de1f21",
+      "head_sha": "22157ed52d2ffb1a276c15f6c2b9f5014a9dab91",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 305,
+      "title": "[sandbox] fix: stream Docker file writes through stdin",
+      "url": "https://github.com/verl-project/uni-agent/pull/305",
+      "state": "closed",
+      "merged_at": "2026-11-18T11:14:11Z",
+      "created_at": "2026-11-04T05:46:52Z",
+      "updated_at": "2026-11-18T11:14:12Z",
+      "author": "cjyhjy",
+      "base_sha": "df07daaa9ebef24bd84915e8f660b0a5f3de1f21",
+      "head_sha": "079b51274dab2f18881c4b1c3d7ec1c28057c95d",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 306,
+      "title": "[ci] refactor: add card number detector for npu",
+      "url": "https://github.com/verl-project/uni-agent/pull/306",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-04T07:10:31Z",
+      "updated_at": "2026-11-11T01:47:25Z",
+      "author": "moran365",
+      "base_sha": "3e752058bc421bfe5bdd2196d02cdc825b56dd0f",
+      "head_sha": "db070fcff7f3d066937bee9ec4abbf8c1f065ffd",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 307,
+      "title": "[sandbox, examples] fix: pass DockerSandbox.write_file content over stdin instead of argv",
+      "url": "https://github.com/verl-project/uni-agent/pull/307",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-11-05T07:23:42Z",
+      "updated_at": "2026-11-05T07:30:43Z",
+      "author": "daegyu94",
+      "base_sha": "02760c3d222366d513845401833caed06be79b47",
+      "head_sha": "2ad77acce124d0c9a28b5f758d6a86343998ae7d",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 308,
+      "title": "[sandbox] fix: stop timed-out docker exec commands inside the container",
+      "url": "https://github.com/verl-project/uni-agent/pull/308",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-05T07:24:47Z",
+      "updated_at": "2026-11-09T04:01:27Z",
+      "author": "daegyu94",
+      "base_sha": "02760c3d222366d513845401833caed06be79b47",
+      "head_sha": "983ac2f0b4638b3ae711c807c2b2933924ae737e",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 310,
+      "title": "[framework, gateway, examples] feat: support custom trajectory selection",
+      "url": "https://github.com/verl-project/uni-agent/pull/310",
+      "state": "closed",
+      "merged_at": "2026-11-20T10:07:19Z",
+      "created_at": "2026-11-05T08:41:27Z",
+      "updated_at": "2026-11-20T10:07:20Z",
+      "author": "Erpim",
+      "base_sha": "2a9ce23687bee79150a5dd51fe81bb1c38dbf25d",
+      "head_sha": "d827ce9ddad8489be1e6fcbf1e7ff609d4e31f0b",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 311,
+      "title": "[BREAKING][router] refactor: decouple collector application and store capabilities",
+      "url": "https://github.com/verl-project/uni-agent/pull/311",
+      "state": "closed",
+      "merged_at": "2026-11-24T04:54:51Z",
+      "created_at": "2026-11-05T18:10:38Z",
+      "updated_at": "2026-11-24T04:54:51Z",
+      "author": "cjyhjy",
+      "base_sha": "541ec6335b406debd96c2148ceecab73369ffd76",
+      "head_sha": "18b6a1c0898a59f2a04fdd0bd8a11887614fb21f",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 312,
+      "title": "[examples, docs] feat: export oracle-validated training rows",
+      "url": "https://github.com/verl-project/uni-agent/pull/312",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-05T18:15:22Z",
+      "updated_at": "2026-11-19T09:17:18Z",
+      "author": "cjyhjy",
+      "base_sha": "02760c3d222366d513845401833caed06be79b47",
+      "head_sha": "ec81092ebdb169840c6ad9e169dbca0d38c275c8",
+      "modules": [
+        "tasks",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 313,
+      "title": "[gateway] fix: preserve legacy CT API for text-only VL contexts",
+      "url": "https://github.com/verl-project/uni-agent/pull/313",
+      "state": "closed",
+      "merged_at": "2026-11-06T08:48:24Z",
+      "created_at": "2026-11-06T02:53:29Z",
+      "updated_at": "2026-11-06T08:48:24Z",
+      "author": "Fvvs-iu",
+      "base_sha": "02760c3d222366d513845401833caed06be79b47",
+      "head_sha": "c317f9beb6e2b28fd264e72d7cb535b8895ecc77",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 314,
+      "title": "[tasks] feat: add legacy R2E-Gym support back",
+      "url": "https://github.com/verl-project/uni-agent/pull/314",
+      "state": "closed",
+      "merged_at": "2026-11-06T08:49:13Z",
+      "created_at": "2026-11-06T08:40:50Z",
+      "updated_at": "2026-11-06T08:49:19Z",
+      "author": "yyDing1",
+      "base_sha": "02760c3d222366d513845401833caed06be79b47",
+      "head_sha": "0c09ada44f12d3096cc0fbf4ec0942cf4415db3e",
+      "modules": [
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 316,
+      "title": "[tools] fix: keep tabs, line endings and the final newline in str_replace_editor edits",
+      "url": "https://github.com/verl-project/uni-agent/pull/316",
+      "state": "closed",
+      "merged_at": "2026-11-12T07:57:06Z",
+      "created_at": "2026-11-06T17:00:54Z",
+      "updated_at": "2026-11-12T07:57:06Z",
+      "author": "nazarli-shabnam",
+      "base_sha": "d6614284630c7f8b643d0f08ad7e04adf77d3cee",
+      "head_sha": "962e8f438cffc75b3af1e575793cac67979dfe85",
+      "modules": [
+        "tools"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 317,
+      "title": "[misc] chore: add lark group link",
+      "url": "https://github.com/verl-project/uni-agent/pull/317",
+      "state": "closed",
+      "merged_at": "2026-11-09T03:53:22Z",
+      "created_at": "2026-11-09T03:26:46Z",
+      "updated_at": "2026-11-09T03:53:23Z",
+      "author": "yyDing1",
+      "base_sha": "d6614284630c7f8b643d0f08ad7e04adf77d3cee",
+      "head_sha": "8524616179104cb97f7b15863382d11520819605",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 318,
+      "title": "[tools] fix: keep line endings and make undo exact in str_replace_editor",
+      "url": "https://github.com/verl-project/uni-agent/pull/318",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-11-09T10:46:15Z",
+      "updated_at": "2026-11-19T09:21:05Z",
+      "author": "dogeONE-bit",
+      "base_sha": "661f387ce1dfacf6aefa5e441a6b9569ad71bbc3",
+      "head_sha": "6311c5141e41e8b958ff5874cc35cf88d318eda7",
+      "modules": [
+        "tools"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 320,
+      "title": "[router] fix: preserve LRU recency during bulk operations",
+      "url": "https://github.com/verl-project/uni-agent/pull/320",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-09T18:32:57Z",
+      "updated_at": "2026-11-19T07:09:49Z",
+      "author": "bingdongni",
+      "base_sha": "661f387ce1dfacf6aefa5e441a6b9569ad71bbc3",
+      "head_sha": "69800a61c03935a3ea90f4f5ace5c239e4562303",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 321,
+      "title": "[sandbox] feat: add CAPE standalone scheduler snapshot",
+      "url": "https://github.com/verl-project/uni-agent/pull/321",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-11-10T08:27:08Z",
+      "updated_at": "2026-11-13T04:11:58Z",
+      "author": "Jianbing-D",
+      "base_sha": "661f387ce1dfacf6aefa5e441a6b9569ad71bbc3",
+      "head_sha": "ae66d78ef8b69703bc907b7ee65ff1f38322c3e0",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 322,
+      "title": "[gateway] fix: accept null tool_calls on echoed assistant messages",
+      "url": "https://github.com/verl-project/uni-agent/pull/322",
+      "state": "closed",
+      "merged_at": "2026-11-19T06:56:57Z",
+      "created_at": "2026-11-10T08:36:33Z",
+      "updated_at": "2026-11-19T06:56:57Z",
+      "author": "dogeONE-bit",
+      "base_sha": "661f387ce1dfacf6aefa5e441a6b9569ad71bbc3",
+      "head_sha": "163473293dc11f7d91e9dec716efbc99e1d783cf",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 323,
+      "title": "[gateway] fix: preserve call order for Claude Code parallel tool results",
+      "url": "https://github.com/verl-project/uni-agent/pull/323",
+      "state": "closed",
+      "merged_at": "2026-11-10T12:35:12Z",
+      "created_at": "2026-11-10T11:57:29Z",
+      "updated_at": "2026-11-10T12:35:12Z",
+      "author": "yyDing1",
+      "base_sha": "661f387ce1dfacf6aefa5e441a6b9569ad71bbc3",
+      "head_sha": "badc890249e8a30d354a3b9c2e666609f1f62001",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 324,
+      "title": "[examples] refactor: complete the multi-agent multi-policy recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/324",
+      "state": "closed",
+      "merged_at": "2026-11-11T13:59:10Z",
+      "created_at": "2026-11-11T11:04:41Z",
+      "updated_at": "2026-11-16T01:57:02Z",
+      "author": "zehanzhu",
+      "base_sha": "78348025ac6a5383ad62f17f78e67e943472caef",
+      "head_sha": "e1e9c1c5d9bd668ad29ff289505c382973d45afc",
+      "modules": [
+        "agents"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 325,
+      "title": "[sandbox] fix: chunk large write_file payloads to avoid E2BIG",
+      "url": "https://github.com/verl-project/uni-agent/pull/325",
+      "state": "closed",
+      "merged_at": "2026-11-17T07:52:18Z",
+      "created_at": "2026-11-12T02:42:41Z",
+      "updated_at": "2026-11-17T07:52:18Z",
+      "author": "liunianxuxie",
+      "base_sha": "19e00551738079018956603fb64b05cdb81b35d2",
+      "head_sha": "759e3fb362c8b102fa15b66685ce08a56880a675",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 327,
+      "title": "[tools] fix: wait for existing apt/dpkg processes in tmux install",
+      "url": "https://github.com/verl-project/uni-agent/pull/327",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-12T07:34:30Z",
+      "updated_at": "2026-11-19T04:06:30Z",
+      "author": "liunianxuxie",
+      "base_sha": "27455aecadd58ae9170a2a6023f8609bd35cf3c2",
+      "head_sha": "0519835134468cb504dd6dcd65c09e6a57a53dbc",
+      "modules": [
+        "tools"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 328,
+      "title": "[router, ci] feat: add Ascend e2e coverage for agent-aware routing",
+      "url": "https://github.com/verl-project/uni-agent/pull/328",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-12T11:38:13Z",
+      "updated_at": "2026-12-01T06:32:05Z",
+      "author": "touch869",
+      "base_sha": "81e6237ef274a2ef3aef2e10970a0791f20d0793",
+      "head_sha": "120a6002f7a888eb723bab23502574ada0fb3436",
+      "modules": [
+        "agents",
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 330,
+      "title": "[sandbox] feat: add nono local sandbox backend",
+      "url": "https://github.com/verl-project/uni-agent/pull/330",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-13T19:32:43Z",
+      "updated_at": "2026-11-13T22:19:27Z",
+      "author": "teldakon",
+      "base_sha": "1fb99945acbe14dd870161bd55c4f9718f472ee3",
+      "head_sha": "1787faac7fde60ad21011649741502c3bb15a5c0",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 331,
+      "title": "[sandbox, docs] feat: add boxd sandbox provider",
+      "url": "https://github.com/verl-project/uni-agent/pull/331",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-17T05:03:15Z",
+      "updated_at": "2026-11-30T14:41:32Z",
+      "author": "MichielMAnalytics",
+      "base_sha": "13ea8e25e7aa8bc3e70d9683c0c2a6b3f3d31d50",
+      "head_sha": "eb4ae1b493c7887368c5218f4f46ccd12a3bd4fb",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 332,
+      "title": "[gateway, tools] feat: inspect session exports and evaluate diagnostic guidance",
+      "url": "https://github.com/verl-project/uni-agent/pull/332",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-17T13:01:07Z",
+      "updated_at": "2026-11-17T13:30:57Z",
+      "author": "zzzzzzzxh",
+      "base_sha": "ee49233df7b817c08643228e3a46a70e1310ea00",
+      "head_sha": "92a0abee4e61be3c9c07a1f1094023f91830160e",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 333,
+      "title": "[gateway] fix: discard observation-only rollback chains at capacity",
+      "url": "https://github.com/verl-project/uni-agent/pull/333",
+      "state": "closed",
+      "merged_at": "2026-11-19T02:58:01Z",
+      "created_at": "2026-11-17T15:31:53Z",
+      "updated_at": "2026-11-19T02:58:01Z",
+      "author": "DeerTrodis",
+      "base_sha": "ee49233df7b817c08643228e3a46a70e1310ea00",
+      "head_sha": "f0a7586173fe37a3c731e95ccb9a5c4dfee74a9e",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 334,
+      "title": "[sandbox] feat: support OpenSandbox sandbox provider",
+      "url": "https://github.com/verl-project/uni-agent/pull/334",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-18T03:41:55Z",
+      "updated_at": "2026-11-26T01:31:05Z",
+      "author": "yjjnls",
+      "base_sha": "13ea8e25e7aa8bc3e70d9683c0c2a6b3f3d31d50",
+      "head_sha": "569419b4156762c39cd07305da401ba149d12b65",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 335,
+      "title": "[router] test: wait for publisher shutdown before rebinding",
+      "url": "https://github.com/verl-project/uni-agent/pull/335",
+      "state": "closed",
+      "merged_at": "2026-11-19T06:41:59Z",
+      "created_at": "2026-11-18T10:03:20Z",
+      "updated_at": "2026-11-19T06:41:59Z",
+      "author": "myliu569",
+      "base_sha": "ee49233df7b817c08643228e3a46a70e1310ea00",
+      "head_sha": "ce0e4d848208d5d01527db2400815918a3412bb2",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 336,
+      "title": "[sandbox] fix: wait for a successful E2B template build before creating sandboxes",
+      "url": "https://github.com/verl-project/uni-agent/pull/336",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-18T13:09:15Z",
+      "updated_at": "2026-11-20T09:14:25Z",
+      "author": "max-sudolabs",
+      "base_sha": "91db9e064aaf929d5e968d85fc50e4e2f2a711e6",
+      "head_sha": "938152918f343fd310a89eaf0fa8633fd95476a0",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 337,
+      "title": "[sandbox] fix: kill the whole E2B process group when a command times out",
+      "url": "https://github.com/verl-project/uni-agent/pull/337",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-18T13:09:57Z",
+      "updated_at": "2026-11-20T09:04:37Z",
+      "author": "max-sudolabs",
+      "base_sha": "91db9e064aaf929d5e968d85fc50e4e2f2a711e6",
+      "head_sha": "4be6655e7ac00488c37ec8a894ded8df5e71349a",
+      "modules": [
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 339,
+      "title": "[examples, docs] feat: run SWE-Bench oracle verification on prebuilt E2B templates",
+      "url": "https://github.com/verl-project/uni-agent/pull/339",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-18T13:10:23Z",
+      "updated_at": "2026-11-20T09:13:37Z",
+      "author": "max-sudolabs",
+      "base_sha": "91db9e064aaf929d5e968d85fc50e4e2f2a711e6",
+      "head_sha": "749f82c733c2982c4feaf3672cd5096273f695ab",
+      "modules": [
+        "sandbox",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 340,
+      "title": "[router] feat: add PD decode policies with exact reservation accounting",
+      "url": "https://github.com/verl-project/uni-agent/pull/340",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-18T15:47:14Z",
+      "updated_at": "2026-11-22T07:17:05Z",
+      "author": "Mengyuyang",
+      "base_sha": "91db9e064aaf929d5e968d85fc50e4e2f2a711e6",
+      "head_sha": "17e464b5e72b76b3dd0bfb34eb7261994c19c61c",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 341,
+      "title": "[sandbox] feat: Add GKE Sandbox for TPU DeepSWE recipe",
+      "url": "https://github.com/verl-project/uni-agent/pull/341",
+      "state": "closed",
+      "merged_at": "2026-11-23T03:35:40Z",
+      "created_at": "2026-11-18T19:56:27Z",
+      "updated_at": "2026-11-23T03:35:41Z",
+      "author": "askhat-g",
+      "base_sha": "2a9ce23687bee79150a5dd51fe81bb1c38dbf25d",
+      "head_sha": "41bdb87cf75a98e1536611288234ac2ddc6e9197",
+      "modules": [
+        "sandbox",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 342,
+      "title": "[agents, examples] feat: add Aider black-box agent harness",
+      "url": "https://github.com/verl-project/uni-agent/pull/342",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-19T03:09:57Z",
+      "updated_at": "2026-11-19T03:19:44Z",
+      "author": "liunianxuxie",
+      "base_sha": "27455aecadd58ae9170a2a6023f8609bd35cf3c2",
+      "head_sha": "cb801ff067b86f294bc24ebbaef10b0214e3e04b",
+      "modules": [
+        "agents"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 344,
+      "title": "[examples] refactor: run multi_policy external MAS through the task sandbox",
+      "url": "https://github.com/verl-project/uni-agent/pull/344",
+      "state": "closed",
+      "merged_at": "2026-11-20T02:58:30Z",
+      "created_at": "2026-11-19T14:09:54Z",
+      "updated_at": "2026-11-20T08:47:00Z",
+      "author": "zehanzhu",
+      "base_sha": "541ec6335b406debd96c2148ceecab73369ffd76",
+      "head_sha": "692d918800fb5a8ec1f5778559caed5b1c7e8110",
+      "modules": [
+        "sandbox",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 345,
+      "title": "[sandbox, framework] feat: add AgentEnv sandbox and traffic-split routing",
+      "url": "https://github.com/verl-project/uni-agent/pull/345",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-20T02:31:55Z",
+      "updated_at": "2026-11-24T14:22:02Z",
+      "author": "xyrrrrr-r",
+      "base_sha": "541ec6335b406debd96c2148ceecab73369ffd76",
+      "head_sha": "948e99d475dc350089ebfc18252275838fc9aa56",
+      "modules": [
+        "agents",
+        "router",
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 346,
+      "title": "[gateway] feat: bind HTTP addresses from the node environment",
+      "url": "https://github.com/verl-project/uni-agent/pull/346",
+      "state": "closed",
+      "merged_at": "2026-11-24T04:12:19Z",
+      "created_at": "2026-11-20T06:43:31Z",
+      "updated_at": "2026-11-24T04:12:19Z",
+      "author": "DeerTrodis",
+      "base_sha": "2a9ce23687bee79150a5dd51fe81bb1c38dbf25d",
+      "head_sha": "8f73b4e0b306f662f50808c85f0f33c032c706c8",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 347,
+      "title": "[router] feat: expose native vLLM cache metadata",
+      "url": "https://github.com/verl-project/uni-agent/pull/347",
+      "state": "closed",
+      "merged_at": "2026-11-25T09:36:57Z",
+      "created_at": "2026-11-20T07:37:17Z",
+      "updated_at": "2026-11-25T09:36:57Z",
+      "author": "myliu569",
+      "base_sha": "795e40d85f98ecf5dfc25990009347821823eaae",
+      "head_sha": "13460741d31eaa3c3a9361c5dff08ecfd2e266b0",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 348,
+      "title": "[router] feat: estimate reusable prefixes across hybrid KV cache groups",
+      "url": "https://github.com/verl-project/uni-agent/pull/348",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-20T09:24:00Z",
+      "updated_at": "2026-11-27T03:21:57Z",
+      "author": "myliu569",
+      "base_sha": "fbed8b542c190049ee8daab1dacb37eebaf83f1b",
+      "head_sha": "38da1724f2116b3f9dfe21775cd0e2b2037b5c46",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 349,
+      "title": "[router] feat: account for per-replica KV capacity when routing",
+      "url": "https://github.com/verl-project/uni-agent/pull/349",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-20T16:38:00Z",
+      "updated_at": "2026-11-21T05:44:02Z",
+      "author": "myliu569",
+      "base_sha": "aa33dab753beb2294dad727207dee59b19bf7eb2",
+      "head_sha": "9873970a061446abe3ccb3113e165919f4326770",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 350,
+      "title": "[router] feat: recover KV cache estimates when metadata or endpoints arrive late",
+      "url": "https://github.com/verl-project/uni-agent/pull/350",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-21T06:48:08Z",
+      "updated_at": "2026-11-21T08:20:13Z",
+      "author": "myliu569",
+      "base_sha": "aa33dab753beb2294dad727207dee59b19bf7eb2",
+      "head_sha": "7f93facee31a821657c95f146d0a436804176baa",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 351,
+      "title": "[tasks] feat: hide held-out tests in r2e_gym workspace and resolve sample docker_image",
+      "url": "https://github.com/verl-project/uni-agent/pull/351",
+      "state": "closed",
+      "merged_at": "2026-11-26T03:43:19Z",
+      "created_at": "2026-11-23T07:05:39Z",
+      "updated_at": "2026-11-26T03:43:20Z",
+      "author": "jialei777",
+      "base_sha": "6d895be5bbddb0dd7c9b191b4b5aeeeddee25735",
+      "head_sha": "5b5f24742d80d13b4ec32b6520f9c469d7834f99",
+      "modules": [
+        "sandbox",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 352,
+      "title": "[ci] chore: drop retired nginx pypi cache mirror",
+      "url": "https://github.com/verl-project/uni-agent/pull/352",
+      "state": "closed",
+      "merged_at": "2026-11-27T03:27:50Z",
+      "created_at": "2026-11-23T07:10:55Z",
+      "updated_at": "2026-11-27T03:27:51Z",
+      "author": "ccijunk",
+      "base_sha": "6d895be5bbddb0dd7c9b191b4b5aeeeddee25735",
+      "head_sha": "e386a6b7d0be939acd72fa81652c4c89351c384b",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 353,
+      "title": "[gateway] feat: expose per-generation token spans",
+      "url": "https://github.com/verl-project/uni-agent/pull/353",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-23T13:47:03Z",
+      "updated_at": "2026-11-23T13:54:19Z",
+      "author": "DeerTrodis",
+      "base_sha": "6d895be5bbddb0dd7c9b191b4b5aeeeddee25735",
+      "head_sha": "b105aed046e533ff31b731aca3f40651233761ae",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 354,
+      "title": "[ci] perf: drop unused pip cache and in-cluster nginx pypi mirror from NPU workflow",
+      "url": "https://github.com/verl-project/uni-agent/pull/354",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-23T14:45:45Z",
+      "updated_at": "2026-11-23T14:48:06Z",
+      "author": "pkking",
+      "base_sha": "6d895be5bbddb0dd7c9b191b4b5aeeeddee25735",
+      "head_sha": "71ebd607aaf27b0a340aff4907a944146c268cd5",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 355,
+      "title": "[examples] feat: apply custom trajectory selectors per role in multi_policy",
+      "url": "https://github.com/verl-project/uni-agent/pull/355",
+      "state": "closed",
+      "merged_at": "2026-11-24T03:00:27Z",
+      "created_at": "2026-11-24T02:44:23Z",
+      "updated_at": "2026-11-24T03:25:41Z",
+      "author": "zehanzhu",
+      "base_sha": "6d895be5bbddb0dd7c9b191b4b5aeeeddee25735",
+      "head_sha": "d4be03a36089468309fa0c74d698ff20891d43e3",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 356,
+      "title": "[BREAKING][router, docs] refactor: finish the collector/store boundar…",
+      "url": "https://github.com/verl-project/uni-agent/pull/356",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-24T07:28:32Z",
+      "updated_at": "2026-11-24T07:36:09Z",
+      "author": "touch869",
+      "base_sha": "795e40d85f98ecf5dfc25990009347821823eaae",
+      "head_sha": "5c28eb0f002044b7eed054770cdfbfb4aa6b3c2e",
+      "modules": [
+        "router"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 357,
+      "title": "[examples] feat: add opt-in agent-aware routing to Claude Code SWE tr…",
+      "url": "https://github.com/verl-project/uni-agent/pull/357",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-26T07:49:33Z",
+      "updated_at": "2026-11-30T02:14:07Z",
+      "author": "liningl",
+      "base_sha": "0709641204904aa14682153004f982daa8057f17",
+      "head_sha": "e8db0f4814b8121f484f54d3df90aca9205bd290",
+      "modules": [
+        "agents",
+        "router",
+        "tasks"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 358,
+      "title": "[tools, sandbox, gateway] perf: reduce str_replace_editor round trips, bash->shell alias, opt-in request priority",
+      "url": "https://github.com/verl-project/uni-agent/pull/358",
+      "state": "closed",
+      "merged_at": null,
+      "created_at": "2026-11-26T17:30:38Z",
+      "updated_at": "2026-11-26T18:05:15Z",
+      "author": "jialei777",
+      "base_sha": "fbed8b542c190049ee8daab1dacb37eebaf83f1b",
+      "head_sha": "cc49d333789c9bc13c8d0df58cbaeb1718eaecdf",
+      "modules": [
+        "gateway",
+        "sandbox",
+        "tools"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 359,
+      "title": "Docs/arm development guide",
+      "url": "https://github.com/verl-project/uni-agent/pull/359",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-27T08:52:02Z",
+      "updated_at": "2026-11-27T08:59:54Z",
+      "author": "liunianxuxie",
+      "base_sha": "0709641204904aa14682153004f982daa8057f17",
+      "head_sha": "da059bbd3087510ae629ef0211fb82fd9633a2b2",
+      "modules": [],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 361,
+      "title": "[sandbox] feat: add AgentKit sandbox provider",
+      "url": "https://github.com/verl-project/uni-agent/pull/361",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-11-30T11:28:19Z",
+      "updated_at": "2026-12-01T09:30:16Z",
+      "author": "XNH903",
+      "base_sha": "0709641204904aa14682153004f982daa8057f17",
+      "head_sha": "6b26918d5910850eb54f8edbc2feb26a0e0763a4",
+      "modules": [
+        "agents",
+        "sandbox"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 362,
+      "title": "[framework, gateway] feat: support sampler top-k heads for score centering",
+      "url": "https://github.com/verl-project/uni-agent/pull/362",
+      "state": "closed",
+      "merged_at": "2026-12-01T03:51:11Z",
+      "created_at": "2026-11-30T15:48:39Z",
+      "updated_at": "2026-12-01T03:51:11Z",
+      "author": "yyDing1",
+      "base_sha": "0709641204904aa14682153004f982daa8057f17",
+      "head_sha": "22cf8f06bdcb98658c8c6ea93bbdebca8b807311",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 363,
+      "title": "[training, sandbox] feat: add partial rollout with sandbox pause and resume",
+      "url": "https://github.com/verl-project/uni-agent/pull/363",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-12-01T03:24:18Z",
+      "updated_at": "2026-12-01T09:56:48Z",
+      "author": "ChibiQuest",
+      "base_sha": "be7acb0039dc4302ceb19c1c04cf3c085641d76a",
+      "head_sha": "6db3c6a891c64ca44f9f462f528417ddcbf6df67",
+      "modules": [
+        "sandbox",
+        "training"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 364,
+      "title": "[gateway] fix: preserve routes across generation turns",
+      "url": "https://github.com/verl-project/uni-agent/pull/364",
+      "state": "closed",
+      "merged_at": "2026-12-01T09:35:43Z",
+      "created_at": "2026-12-01T07:01:19Z",
+      "updated_at": "2026-12-01T09:35:44Z",
+      "author": "wuxibin89",
+      "base_sha": "81e6237ef274a2ef3aef2e10970a0791f20d0793",
+      "head_sha": "303b00386bd296056b2bd1c6fa2f508ca8ed9a0c",
+      "modules": [
+        "gateway"
+      ],
+      "module_assignment": "title_heuristic"
+    },
+    {
+      "number": 365,
+      "title": "[framework] feat: support multiple AgentFrameworkWorker actors via num_workers",
+      "url": "https://github.com/verl-project/uni-agent/pull/365",
+      "state": "open",
+      "merged_at": null,
+      "created_at": "2026-12-01T08:13:50Z",
+      "updated_at": "2026-12-01T08:22:20Z",
+      "author": "jialei777",
+      "base_sha": "81e6237ef274a2ef3aef2e10970a0791f20d0793",
+      "head_sha": "b81cbd3595b618c158e2ceae13ab35eac3538ccb",
+      "modules": [
+        "agents"
+      ],
+      "module_assignment": "title_heuristic"
+    }
+  ]
+}
