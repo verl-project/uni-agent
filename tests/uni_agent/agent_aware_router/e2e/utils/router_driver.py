@@ -27,6 +27,8 @@ import signal
 import subprocess
 from pathlib import Path
 
+from huggingface_hub import snapshot_download
+
 PROJECT_ROOT = Path(__file__).resolve().parents[5]
 RUN_INFER = PROJECT_ROOT / "examples/agent_aware_router/run_infer.sh"
 TASK_CONFIG = PROJECT_ROOT / "examples/agent_aware_router/task_config_mini_swe_agent.yaml"
@@ -40,19 +42,19 @@ DATASET = os.environ.get(
 )
 # Gate default: the Qwen3-0.6B snapshot provisioned on the npu runner host;
 # local runs override VLLM_MODEL with a local checkpoint dir.
-MODEL = os.environ.get(
-    "VLLM_MODEL",
-    "/root/.cache/huggingface/hub/models--Qwen--Qwen3-0.6B/snapshots/c1899de289a04d12100db370d81485cdf75e47ca",
-)
+MODEL_BASE_DIR = os.environ.get("VLLM_MODEL_BASE_DIR")
 LOG_DIR = Path(os.environ.get("ROUTER_E2E_LOG_DIR", "/tmp/e2e_router_logs"))
 
 
-def _resolve_model_path() -> str:
+def _resolve_model_path(model_name) -> str:
     """MODEL must be a flat checkpoint dir readable in this environment."""
-    path = Path(MODEL)
-    if not (path / "config.json").is_file():
-        raise FileNotFoundError(f"VLLM_MODEL={MODEL} is not readable here: no config.json at its root.")
-    return str(path)
+    base_path = Path(MODEL_BASE_DIR)
+    if base_path is None:
+        raise FileNotFoundError("VLLM_MODEL_BASE_DIR is not set in ENV.")
+    model_path = Path(snapshot_download(model_name, cache_dir=base_path, local_files_only=True))
+    if not (model_path / "config.json").is_file():
+        raise FileNotFoundError(f"MODEL={model_name} is not readable here: no config.json at its root.")
+    return str(model_path)
 
 
 def _require_assets() -> None:
@@ -85,6 +87,7 @@ def run_infer(
     device: str,
     visible_devices: str,
     tensor_parallel_size: int,
+    model_name: str,
     log_name: str,
     gpu_memory_utilization: str = "0.9",
     timeout: int = 900,
@@ -98,7 +101,7 @@ def run_infer(
         raise ValueError("visible_devices must list at least one device")
 
     _require_assets()
-    model_path = _resolve_model_path()
+    model_path = _resolve_model_path(model_name)
 
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     log_file = LOG_DIR / log_name

@@ -28,6 +28,7 @@ from .utils.router_driver import assert_router_signals, run_infer
 
 _VISIBLE = os.environ.get("ROUTER_E2E_ASCEND_VISIBLE", "0,1,2,3,4,5,6,7")
 _TENSOR_PARALLEL_SIZE = 1
+_MODEL_NAME = "Qwen/Qwen3-0.6B"
 
 
 def _num_replicas(visible: str, tensor_parallel_size: int) -> int:
@@ -44,6 +45,7 @@ def test_kvc_aware_router_full_e2e_on_npu():
         device="ascend",
         visible_devices=_VISIBLE,
         tensor_parallel_size=_TENSOR_PARALLEL_SIZE,
+        model_name=_MODEL_NAME,
         log_name="router_e2e_npu.log",
         gpu_memory_utilization="0.75",
     )
