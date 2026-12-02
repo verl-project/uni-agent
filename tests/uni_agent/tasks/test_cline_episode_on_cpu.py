@@ -10,6 +10,8 @@ from uni_agent.gateway.gateway import _GatewayActor
 from uni_agent.tasks import get_task
 
 
+@pytest.mark.cpu
+@pytest.mark.level0
 @pytest.mark.asyncio
 async def test_gui_exit_without_polling_triggers_ci(tmp_path, monkeypatch):
     monkeypatch.setenv("UNI_AGENT_GATEWAY_BIND_ADDRESS", "127.0.0.1")

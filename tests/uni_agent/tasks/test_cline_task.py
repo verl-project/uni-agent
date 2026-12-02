@@ -8,7 +8,7 @@ import pytest
 
 from uni_agent.tasks import TaskConfigResolver, get_task
 from uni_agent.tasks.cline.preprocess import convert
-from uni_agent.tasks.cline.task import Check
+from uni_agent.tasks.cline.reward import Check
 
 RECIPE = Path(__file__).resolve().parents[3] / "examples/blackbox_recipes/cline_gui/task_config.yaml"
 
@@ -39,6 +39,8 @@ print(json.dumps(result))
 """
 
 
+@pytest.mark.cpu
+@pytest.mark.level0
 @pytest.mark.asyncio
 @pytest.mark.parametrize("gui_stage", ["gui", "interrupted"])
 async def test_episode(tmp_path, gui_stage):
@@ -74,6 +76,8 @@ async def test_episode(tmp_path, gui_stage):
     assert result.extra_info["agent"]["plugin_session_id"] == "plugin-id"
 
 
+@pytest.mark.cpu
+@pytest.mark.level0
 @pytest.mark.parametrize(("status", "score"), [("timeout", -0.7), ("error", -0.7), ("skipped", 0), ("unresolved", 0)])
 def test_ci_status(status, score):
     assert Check(status=status).score(1.0) == score

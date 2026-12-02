@@ -7,8 +7,7 @@ from pydantic import BaseModel, Field, StrictBool
 from uni_agent.agents.base import Agent, AgentConfig, AgentResult
 from uni_agent.agents.registry import register_agent
 from uni_agent.sandbox import Sandbox
-
-from .driver import run_driver
+from uni_agent.sandbox._json_driver import run_driver
 
 
 class ClineConfig(AgentConfig):
@@ -24,7 +23,7 @@ class GuiResult(BaseModel):
 
 
 @register_agent("cline")
-class Cline(Agent):
+class ClineAgent(Agent):
     config_model = ClineConfig
     config: ClineConfig
 

@@ -1,12 +1,12 @@
 """Prepare a repository, run a GUI agent, and score partial/full CI in one sandbox."""
 
-from typing import Literal
+from pydantic import Field
 
-from pydantic import BaseModel, Field
-
-from uni_agent.agents.cline.driver import run_driver
+from uni_agent.sandbox._json_driver import run_driver
 from uni_agent.tasks.base import Task, TaskConfig, TaskResult
 from uni_agent.tasks.registry import register_task
+
+from .reward import CIResult
 
 
 class ClineTaskConfig(TaskConfig):
@@ -16,19 +16,6 @@ class ClineTaskConfig(TaskConfig):
     workdir: str = "/testbed"
     setup_timeout: float = Field(default=1800, gt=0)
     eval_timeout: float = Field(default=900, gt=0)
-
-
-class Check(BaseModel):
-    status: Literal["pass", "fail", "timeout", "error", "skipped", "unresolved"]
-
-    def score(self, weight: float) -> float:
-        multiplier = {"pass": 1, "fail": -1, "timeout": -0.7, "error": -0.7}
-        return weight * multiplier.get(self.status, 0)
-
-
-class CIResult(BaseModel):
-    partial: Check
-    full: Check
 
 
 @register_task("cline")
@@ -51,7 +38,7 @@ class ClineTask(Task):
             result = await run_driver(sandbox, cfg.eval_argv, evaluation, workdir=cfg.workdir, timeout=cfg.eval_timeout)
             ci = CIResult.model_validate(result)
             return TaskResult(
-                reward=max(-1.0, ci.partial.score(1.0) + ci.full.score(0.5)),
+                reward=ci.reward(),
                 finished=agent.finished,
                 extra_info={**info, "ci_result": result},
             )
