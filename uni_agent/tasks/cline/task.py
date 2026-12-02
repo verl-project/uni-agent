@@ -44,11 +44,14 @@ class ClineTask(Task):
         async with self.build_sandbox() as sandbox:
             await run_driver(sandbox, cfg.prepare_argv, setup, workdir=None, timeout=cfg.setup_timeout)
             agent = await self.build_agent().run(sandbox=sandbox, messages=cfg.prompt, workdir=cfg.workdir)
+            info = {"instance_id": setup["instance_id"], "agent": agent.info}
+            if agent.finished is False:
+                return TaskResult(finished=False, extra_info=info)
             evaluation = {**setup, "FAIL_TO_PASS": sample["FAIL_TO_PASS"], "PASS_TO_PASS": sample["PASS_TO_PASS"]}
             result = await run_driver(sandbox, cfg.eval_argv, evaluation, workdir=cfg.workdir, timeout=cfg.eval_timeout)
             ci = CIResult.model_validate(result)
             return TaskResult(
                 reward=max(-1.0, ci.partial.score(1.0) + ci.full.score(0.5)),
                 finished=agent.finished,
-                extra_info={"instance_id": setup["instance_id"], "ci_result": result, "agent": agent.info},
+                extra_info={**info, "ci_result": result},
             )

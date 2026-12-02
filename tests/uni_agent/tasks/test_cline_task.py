@@ -25,12 +25,13 @@ if stage == "prepare":
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text("original")
     result = {}
-elif stage == "gui":
+elif stage in ("gui", "interrupted"):
     assert marker.read_text() == "original"
     assert request == {"messages": [{"role": "user", "content": "fix"}]}
     assert os.environ["OPENAI_BASE_URL"].endswith("/sessions/abc/v1")
-    marker.write_text("edited")
-    result = {"finished": True, "session_id": "plugin-id", "end_reason": "finish"}
+    finished = stage == "gui"
+    marker.write_text("edited" if finished else "incomplete")
+    result = {"finished": finished, "session_id": "plugin-id", "end_reason": "finish" if finished else "interrupted"}
 else:
     assert marker.read_text() == "edited" and request["FAIL_TO_PASS"] == ["target"]
     result = {"partial": {"status": "pass"}, "full": {"status": "fail"}}
@@ -39,7 +40,8 @@ print(json.dumps(result))
 
 
 @pytest.mark.asyncio
-async def test_episode(tmp_path):
+@pytest.mark.parametrize("gui_stage", ["gui", "interrupted"])
+async def test_episode(tmp_path, gui_stage):
     row = convert(
         {
             "instance_id": "sample",
@@ -61,10 +63,14 @@ async def test_episode(tmp_path):
     python = "python3" if image else sys.executable
     cfg["workdir"] = root
     cfg["prepare_argv"] = [python, "-c", DRIVER, "prepare", root]
-    cfg["agent"]["gui_argv"] = [python, "-c", DRIVER, "gui", root]
+    cfg["agent"]["gui_argv"] = [python, "-c", DRIVER, gui_stage, root]
     cfg["eval_argv"] = [python, "-c", DRIVER, "evaluate", root]
     result = await get_task(cfg).run()
-    assert result.finished is True and result.reward == 0.5
+    if gui_stage == "gui":
+        assert result.finished is True and result.reward == 0.5
+    else:
+        assert result.finished is False and result.reward is None
+        assert "ci_result" not in result.extra_info
     assert result.extra_info["agent"]["plugin_session_id"] == "plugin-id"
 
 
