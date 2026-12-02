@@ -30,14 +30,11 @@ def topic_inventory(root, modules=()):
     }
 
 
-def atlas_paths(root, topic, lang):
+def atlas_paths(root, topic):
     if not topic:
         return []
-    return [
-        p.relative_to(root).as_posix()
-        for language in (("en", "zh") if lang == "both" else [lang])
-        if (p := root / "references/atlas" / topic / f"README.{language}.md").is_file()
-    ]
+    page = root / "references/atlas" / topic / "README.md"
+    return [page.relative_to(root).as_posix()] if page.is_file() else []
 
 
 def path_matches(needle, path):
@@ -65,7 +62,7 @@ def diff_samples(page):
 def atlas_hits(root, prs, modules, terms, source_path, symbol):
     pattern = re.compile(r"(?<!\w)" + re.escape(symbol) + r"(?!\w)") if symbol else None
     for topic in topic_inventory(root, modules):
-        page = root / "references/atlas" / topic / "README.en.md"
+        page = root / "references/atlas" / topic / "README.md"
         if not page.exists():
             continue
         s = page.read_text("utf-8-sig")
@@ -150,7 +147,6 @@ def main():
     p.add_argument("--paths-only", action="store_true", help="Print matching reading paths relative to the skill")
     p.add_argument("--source-path", help="Search scoped file-to-PR paths in the published PR timelines")
     p.add_argument("--symbol", help="Match an identifier only in diff excerpts printed in the Markdown cards")
-    p.add_argument("--lang", choices=("en", "zh", "both"), default="both", help="Language of atlas reading paths")
     args = p.parse_args()
     if args.limit is not None and args.limit < 1:
         p.error("limit must be positive")
@@ -160,7 +156,7 @@ def main():
             p.error("--list accepts --module, --paths-only and --limit, not search terms")
         topics = topic_inventory(SKILL, args.module)
         for slug in list(topics)[: args.limit]:
-            paths = atlas_paths(SKILL, slug, args.lang)
+            paths = atlas_paths(SKILL, slug)
             if args.paths_only:
                 for doc in paths:
                     print(doc)
@@ -170,7 +166,7 @@ def main():
     # An unqualified reading request means the topic catalog, not arbitrary metadata files.
     if args.paths_only and not (args.pr or terms or args.source_path or args.symbol):
         topics = topic_inventory(SKILL, args.module)
-        paths = [path for topic in topics for path in atlas_paths(SKILL, topic, args.lang)]
+        paths = [path for topic in topics for path in atlas_paths(SKILL, topic)]
         for path in paths[: args.limit]:
             print(path)
         return
@@ -184,7 +180,7 @@ def main():
         symbol=args.symbol,
     )
     for row in results["results"]:
-        row["reading_paths"] = atlas_paths(SKILL, row.get("topic"), args.lang)
+        row["reading_paths"] = atlas_paths(SKILL, row.get("topic"))
     if args.paths_only:
         paths = dict.fromkeys(path for row in results["results"] for path in row["reading_paths"])
         for path in list(paths)[: args.limit]:

@@ -1,21 +1,30 @@
-# 历史 PR 卡：四段模板
+# Decision card template
 
-下方 example.invalid 仅为链接占位符，写卡时全部替换为真实的上游永久链接。把下列四段复制到最相关的 `references/history/<专题>.md`。标题写成开发者会问的问题；主 PR 号留在二级标题开头，让现有查询脚本能直接定位。先用[维护流程](maintenance.md)判断是否真的需要新卡。
+First use the [maintenance workflow](maintenance.md) to decide whether a change needs a card. Write one complete English account in the appropriate `references/history/<topic>.md` file. Start the second-level heading with the primary PR number so a lookup can go directly to the card. Replace all example links with upstream permalinks.
 
 ```markdown
-## #<主PR号>：<将来做同类改动的人会问什么？>
+## #<number>: <What will the next contributor need to decide?>
 
-**引入了什么。** [主 PR](https://example.invalid/replace-with-upstream-pr) 之前是什么行为，这次具体新增或改变了什么？指出原来的做法和此次决定的差别，链到合入提交或 diff。若是关闭未合并，用“提议了什么（未合并）”，不要写“引入”。
+**Change.** [Primary PR](https://example.invalid/replace-with-upstream-pr).
+What changed relative to the previous implementation? Link the merge commit or diff.
+For a closed, unmerged PR, describe what it proposed and identify it as unmerged.
 
-**为什么这样做。** 谁在什么上下文说了什么：“短引文”（精确 review/comment 链接）；这句话解释了哪个取舍？有争议时给出作者回应和合入版的实际处置：采纳、部分采纳、撤回或未能确认。只有作者在 PR 正文解释动机，就明确归作者；没有解释就写未知。自动 review 单独标明来源。
+**Reason and disposition.** Attribute the reason to its source. Link the specific
+review or comment and the author's reply; check what survived in the merged code.
+Record whether a suggestion was accepted, narrowed, withdrawn or not confirmed.
+If only the author explains the motivation, say so. Label automated reviews.
+If the reason is unknown, leave it unknown.
 
-**后来谁复用，谁改了规则。** [下游 PR](https://example.invalid/replace-with-upstream-pr) — 使用方、直接复用的接口或符号；或者，哪条后续改动改变了旧结论、从哪一版起生效。一个具体调用点胜过一串相似标题。没核到直接下游，写“截至 <日期/版本> 未核实直接复用”，不要推成“没人用”。
+**Reuse and subsequent changes.** Identify the [downstream PR](https://example.invalid/replace-with-upstream-pr),
+the caller and interface it used. If it changed the original contract, explain
+what changed and when. If no direct reuse was verified, give the revision or
+date searched; do not conclude that nobody uses it.
 
-**今天怎么核对。** <核对日期>，<上游分支及 SHA>：[定义](https://example.invalid/replace-with-commit-and-lines) → [调用点、测试或反例](https://example.invalid/replace-with-commit-and-lines)。写清在什么条件下成立，不适用时会怎样；标明是阅读源码、回顾历史测试报告，还是本次实际执行。
+**Check the current version.** Give the check date and upstream commit. Link the
+[definition](https://example.invalid/replace-with-commit-and-lines) and a
+[caller, test or counterexample](https://example.invalid/replace-with-commit-and-lines).
+State when the rule applies, and distinguish source inspection, an author's
+reported results and any test run performed for this card.
 ```
 
-只补复用时，不复制四段。在原卡第三段追加：**“[#下游 PR] 的 <使用方> 在 <配置/函数> 调用已有的 <接口>；<合入版的调用证据>。”** 如果后半句写出来是“改变了支持范围／职责／契约”，按更新约束处理，顺手改第四段。
-
-每张卡最后另起一段，以 `> EN: ` 开头，用英文概括这次决定、适用边界和要查的回归。渲染器从这里取英文摘要；中文论证、固定源码与审查回复仍以本卡为准。
-
-现成样例：[架构专题的 #128](history/architecture.md)区分了调用者和扩展方；[Sandbox 专题的 #235](history/sandbox.md)区分了作者的设计动机和 reviewer 的具体提醒。
+For a further use of an existing contract, add one sentence to the third paragraph: “PR #N uses interface X at caller Y; see the merged code here.” If support, ownership or compatibility changed, also update the current-version paragraph. [#128](history/architecture.md) distinguishes a consumer from an extension; [#235](history/sandbox.md) separates the author's motivation from a narrower review comment. If an upstream discussion is in another language, give its meaning in English and link the original; label translated quotations.

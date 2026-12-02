@@ -1,47 +1,31 @@
-# 覆盖、来源与验证边界
+# Coverage and provenance
 
-模块导读随 2026-12-01 的主线更新。各历史卡保留实际核查日期；PR 开单、合入和复核是三个不同的时间点。
+The six [module guides](../../README.md) describe the framework, agent integration, Gateway, sandbox, tools and routing at [upstream commit be7acb00](https://github.com/verl-project/uni-agent/tree/be7acb0039dc4302ceb19c1c04cf3c085641d76a), checked on December 1, 2026. They identify owners and callers, not every provider, task or training backend. On another revision, start from the named symbols and inspect the differences.
 
-## 当前代码知识
+## From a file to a decision
 
-六份模块导读以官方 `verl-project/uni-agent` 提交 `be7acb0039dc4302ceb19c1c04cf3c085641d76a` 为基准，覆盖整体架构、Agent 接入、Gateway 轨迹、Sandbox 生命周期、工具和路由。它们提供定位与职责判断，不是完整 API 手册，也没有宣称覆盖每个 provider、任务类型和训练后端。
+Open a topic in the [report directory](../../README.md) or run `query.py --source-path <path>`. At the pinned revision, 49 selected implementation, test and CI paths account for 103 first-parent changes with identifiable PR numbers: 12 have primary cards, 11 are cited by a card, and 80 were found only by path. Two more commits could not be reliably attributed to a PR. These are counts for the selected paths, not the whole repository.
 
-原始代码：[固定版本源码](https://github.com/verl-project/uni-agent/tree/be7acb0039dc4302ceb19c1c04cf3c085641d76a)。使用其他版本时，先看差异再沿文中路径核对。
+The seven topics contain 14 primary cards. Two are closed, unmerged proposals (#64 and #274), so they do not appear as landed changes in the timeline. #335 is a reuse note on #302, not a separate decision.
 
-## 从实现文件追到 PR
+| Topic | Questions covered |
+| --- | --- |
+| [Architecture](history/architecture.md) | #25: why the Gateway sits outside the trainer; #128: who rewrites the session URL |
+| [Agent integration](history/agent-integration.md) | #168: whether a CLI recipe needs another launcher; #174: which inputs OpenClaw accepts |
+| [Gateway](history/gateway.md) | #224: what to do with an unsupported request option; #64: cleanup after reserving a branch (unmerged); #333: whether a rollback left trainable output |
+| [Sandbox](history/sandbox.md) | #170: exposing a sidecar without losing the task image's PATH; #235: mounting a tool image and exposing selected commands |
+| [Routing](history/routing.md) | #302: which replay cursor survives a publisher restart; #335 reuses the regression test |
+| [Tools](history/tools.md) | #316: preserving bytes outside an edit; #325: testing the intended large-write fallback |
+| [Testing](history/testing.md) | #141: limits of a CPU routing test; #274: which revision a proposed comment-triggered test would check (unmerged) |
 
-从[档案目录](../../README.md)选择专题和语言；或用 `query.py --source-path <路径>` 反查。当前界定了 49 个实现、测试和 CI 路径，从固定提交向前发现 103 条有可靠 PR 编号的主线记录：12 条有主卡、11 条被卡引用、80 条仅通过文件发现；另有两次提交无法可靠关联编号。103 条不是全仓 PR 总数。14 张主卡里，#64 与 #274 是关闭未合入的反例，不会作为已合入项出现在时间线中。
+A card distinguishes the original change, the reason discussed in review, what was actually adopted, and later use or revision. #128 and #235 retain their November 18 source checks. Other cards were checked against `541ec633` on November 20; the current-code sections for #302 and #333 were checked again at `be7acb00` on December 1. A card's check date is neither the PR opening date nor its merge date. If a direct downstream user has not been verified, the card says so.
 
-各专题发布 Markdown 时间线、关键变更摘录与官方 diff 链接。需要完整文件统计或结构化 diff 时，在本地重建即可。页面末尾的开放候选是采集日的标题匹配，不代表已合入；符号查询只覆盖档案记录的片段。见[维护与重建](maintenance.md)。
+Reports include timelines, bounded diff excerpts and links to the full upstream changes. A symbol search covers only published excerpts; a miss does not establish that the symbol never changed. Open candidates are title matches as of the collection date, not evidence of landed behavior.
 
-## 历史知识
+## What verification establishes
 
-七篇专题共有 14 张主卡，按设计问题查。#335 作为 #302 的复用记录，不另计卡数：
+The [maintenance workflow](maintenance.md) rebuilds file inventories and structured diffs locally. The generated `history/pr-index.json` contains navigation metadata. A completed REST crawl reached the end of pagination; it is not an atomic snapshot across pages. Issues and PRs share numbering. Title-based module tags (`title_heuristic`) can miss cross-module changes.
 
-| 专题 | 收录的决定 |
-|---|---|
-| [架构](history/architecture.md) | #25：Gateway 与 trainer 的边界；#128：会话地址由谁改写 |
-| [Agent 接入](history/agent-integration.md) | #168：是否需要额外 CLI 启动脚本；#174：OpenClaw 接受什么输入 |
-| [Gateway](history/gateway.md) | #224：无法兑现的协议字段如何处理；#64：预留分支的清理（关闭未合并）；#333：回滚后怎样判断还有训练输出 |
-| [Sandbox](history/sandbox.md) | #170：sidecar 如何加入 PATH；#235：工具镜像和命令映射 |
-| [路由](history/routing.md) | #302：同址重启后的游标边界；#335 只修改其测试 |
-| [工具](history/tools.md) | #316：编辑文件时保留原始格式；#325：大文件写入与后备路径测试 |
-| [测试](history/testing.md) | #141：CPU 模拟的验证边界；#274：评论重测是否测对提交（关闭未合并） |
+For selected PRs, the sync script saves details, changed files, submitted reviews, inline comments and conversation pages under the ignored repository directory `.cache/uni-agent-knowledge/`. The manifest records endpoints, page counts, sizes, SHA-256 digests and completion; the index binds the manifest by its hash. A failed sync does not replace the old index. These REST records do not include GraphQL thread resolution or outdated status. Approval or merge does not establish that every suggestion was accepted, and a truncated patch is not the complete diff.
 
-每张卡回答四件事：哪条 PR 引入或提议了变化；review 的理由及最终处置；哪些后续 PR 只复用、哪些改变或取代了它；到哪个版本的哪段代码能查证。#128、#235 保留 2026-11-18 的核对版本，其他卡以 2026-11-20 的 541ec633 为基础，#302、#333 的当前代码段已在 2026-12-01 按 be7acb00 复查。没有查到直接复用，就把缺口留在卡里。新增条目的判断与分工见[维护流程](maintenance.md)，格式见[历史卡模板](history-card-template.md)。
-
-维护者本地生成的 `history/pr-index.json` 保存 PR 导航元数据。同步完成表示 REST 分页成功，不是 GitHub 跨页事务快照。编号不连续是正常的，issue 与 PR 共用编号。
-
-模块标签来自标题关键词，明确标注 `title_heuristic`，会漏掉或误分跨模块 PR。正文主题卡与当前源码才是判断依据。索引数量不是人工审核卡片数量，也不是独立故障数量。
-
-## 原始证据保存
-
-同步脚本可获取选定 PR 的详情、文件列表、review submissions、行内评论和讨论评论，保存在被 gitignore 排除的 `.cache/uni-agent-knowledge/`。manifest 记录 endpoint、页文件、数量、SHA256 与完成状态。索引绑定该快照的 manifest 哈希，失败不替换旧索引。
-
-这是 REST 记录，未获取 GraphQL review thread 的 resolved/outdated 状态。不能从 approve/merge 推断每条意见已解决。文件列表 patch 可能不完整；判断最终实现需要回到对应提交的源码或完整 diff。
-
-没有缓存时，普通校验检查随库分发的文件，不能据此声称已向 GitHub 核实评论。严格来源校验需要先同步证据。
-
-## 怎样复核这一版
-
-用查询脚本分别查主 PR 和下游 PR。例如查 #302 应直接返回游标主卡，查 #335 应返回同一张卡中的测试复用记录。只有索引元数据的 PR 不应被当作已整理的历史决定。按[维护流程](maintenance.md)刷新上游引用后，严格校验会核对 PR 身份、讨论锚点、原始页哈希及本地文档链接。核对合入行为需打开卡中固定的源码与测试；绿色校验不等于重新运行了历史模型、训练或集成测试。
+A clean checkout can verify the distributed Markdown and its local links without a cache. After syncing, strict verification can also check upstream PR identities, discussion anchors and snapshot hashes. As a quick retrieval check, #302 should return its primary card; #335 should find the reuse note on that same card. A metadata hit alone is not a reviewed decision. To verify behavior, inspect the pinned implementation and tests; a passing documentation check is not a new training or integration run.

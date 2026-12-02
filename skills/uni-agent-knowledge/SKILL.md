@@ -13,12 +13,12 @@ Run `scripts/query.py` relative to this skill. Start from the changed source pat
 
 ```sh
 python scripts/query.py --list
-python scripts/query.py --module gateway --lang both --paths-only
+python scripts/query.py --module gateway --paths-only
 python scripts/query.py --module routing --source-path tests/uni_agent/agent_aware_router/collectors/test_zmq_transport.py
 python scripts/query.py --pr 335 --limit 1
 ```
 
-Open the matching English or Chinese report in `references/atlas/<topic>/`. Read the backfill queue, file coverage and timeline before choosing a PR. Follow its changed implementation and tests. Distinguish an accepted rationale, a proposal, and a later use. Open PR watch entries are title matches only. For current callers, see the [module guides](references/coverage.md).
+Open `references/atlas/<topic>/README.md` for the full English report. Read the backfill queue, file coverage and timeline before choosing a PR. Follow its changed implementation and tests. Distinguish an accepted rationale, a proposal, and a later use. Open PR watch entries are title matches only. For current callers, see the [module guides](references/coverage.md).
 
 Record the path or symbol, PR, revision, decision it informs, and smallest relevant validation. Recheck the caller in the actual checkout. Sampled diff text is not a full symbol index, and a path match cannot explain intent.
 

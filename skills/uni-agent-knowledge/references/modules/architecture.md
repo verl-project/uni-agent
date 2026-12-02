@@ -1,59 +1,54 @@
-# 整体架构：先判断改动属于哪一层
+# Architecture: which layer owns a change?
 
-基准 SHA：`be7acb0039dc4302ceb19c1c04cf3c085641d76a`。路径相对仓库；更新后请重新核对入口。
-适用：初次阅读仓库，或准备接入 Agent、任务、工具、环境及训练流程。
+Checked against `be7acb0039dc4302ceb19c1c04cf3c085641d76a`. Paths are relative to the repository. Use this guide when adding an agent, task, tool, environment, or training integration; check the entry points again at your target revision.
 
-## 职责地图
+| Layer | Owns | Start here |
+| --- | --- | --- |
+| Task | The problem, how to use the environment, invoking the solver, and scoring the result | `Task.run()` and the concrete task |
+| Agent | Solving the problem in an environment that is already running and returning the result | `Agent.run()` and the concrete agent |
+| Sandbox | Commands, files, and the environment lifecycle | `Sandbox` and the provider implementation |
+| Toolbox | Tool schemas, argument validation, and dispatch to tool instances | `Toolbox.call()` |
+| Gateway | Model requests, sessions, and token trajectories | `GatewayActor`, `GatewaySession` |
+| Framework | Scheduling the runner, finalizing sessions, handling rewards, and writing training data | `GatewayAgentFramework` |
+| Router | Selecting a model-serving replica | `KVCAwareBalancer` |
 
-| 层 | 负责什么 | 首先查什么 |
-|---|---|---|
-| Task | 题目、环境使用、解题调用、结果评分 | `Task.run()`、具体任务实现 |
-| Agent | 在已启动的环境内解题并返回产物 | `Agent.run()`、具体 Agent |
-| Sandbox | 命令、文件及环境生命周期 | `Sandbox`、provider 实现 |
-| Toolbox | 工具 schema、参数校验、实例分发 | `Toolbox.call()` |
-| Gateway | 接收模型请求、维护会话、生成 token 轨迹 | `GatewayActor`、`GatewaySession` |
-| Framework | 调度 runner、结束会话、处理奖励并写训练数据 | `GatewayAgentFramework` |
-| Router | 选择模型服务副本 | `KVCAwareBalancer` |
-
-## 训练侧调用链
+## Trace one training rollout
 
 ```text
 AgentFrameworkRolloutAdapter
-  → build_gateway_manager / build_agent_framework
-  → GatewayAgentFramework.generate_sequences
-  → _run_prompt_rollouts（一个 UID）→ _run_session_rollout（该 UID 的一次独立会话）
-  → _run_agent_episode 创建 Gateway session → 调用 AgentRunner
-      → 默认 run_task → Task.run → Agent.run
-          → 模型 HTTP 请求 → Gateway → 模型 backend
-          → 工具调用 → Sandbox
-  → finalize_session → trajectory 选择/处理/奖励 → 写入该会话的轨迹
-  → 支持时写会话完成标记 → 所有会话结束后汇总 UID 状态
+  -> build_gateway_manager / build_agent_framework
+  -> GatewayAgentFramework.generate_sequences
+  -> _run_prompt_rollouts (one UID) -> _run_session_rollout (one session for that UID)
+  -> _run_agent_episode creates a Gateway session and calls AgentRunner
+       -> default run_task -> Task.run -> Agent.run
+           -> model HTTP request -> Gateway -> model backend
+           -> tool call -> Sandbox
+  -> finalize_session -> select/process trajectories and attach rewards -> write this session's trajectories
+  -> write a per-session status marker when supported -> aggregate UID status after all sessions finish
 ```
 
-runner 是可配置的 callable；以上 `run_task` 是仓库提供的任务运行入口，不代表所有 runner 都必须调用 Task。
-普通 Task/Agent 推理不必经过训练 Framework；不要把整张图当成任意脚本的实际执行路径。
+The runner is a configurable callable. The supplied `run_task` invokes a Task, but another runner need not do so. Task/Agent inference can also run without the training Framework. Confirm the path the script actually takes.
 
-## 关键代码入口
+## Where to read
 
-- [framework/entry.py](../../../../uni_agent/framework/entry.py)：`AgentFrameworkRolloutAdapter`、两个 build 工厂负责接线。
-- [framework/base.py](../../../../uni_agent/framework/base.py)：`AgentRunner` 与 `AgentFramework` 契约。
-- [framework/framework.py](../../../../uni_agent/framework/framework.py)：`_run_agent_episode` 产生轨迹；`_run_session_rollout` 按会话调用 `_write_session_trajectories_to_tq`；`_run_prompt_rollouts` 汇总同一 UID 的结果。
-- [framework/task_runner.py](../../../../uni_agent/framework/task_runner.py)：`run_task` 合并任务配置并注入当前 endpoint。
-- [tasks/base.py](../../../../uni_agent/tasks/base.py)：`TaskConfig`、`TaskResult`、`Task`。
-- [agents/base.py](../../../../uni_agent/agents/base.py)：`AgentConfig`、`AgentResult`、`Agent`。
+- [framework/entry.py](../../../../uni_agent/framework/entry.py): `AgentFrameworkRolloutAdapter` and the two build factories wire the components together.
+- [framework/base.py](../../../../uni_agent/framework/base.py): the `AgentRunner` and `AgentFramework` contracts.
+- [framework/framework.py](../../../../uni_agent/framework/framework.py): `_run_agent_episode` produces trajectories; `_run_session_rollout` calls `_write_session_trajectories_to_tq` per session; `_run_prompt_rollouts` aggregates the results for a UID.
+- [framework/task_runner.py](../../../../uni_agent/framework/task_runner.py): `run_task` merges task configuration and injects the current endpoint.
+- [tasks/base.py](../../../../uni_agent/tasks/base.py): `TaskConfig`, `TaskResult`, and `Task`.
+- [agents/base.py](../../../../uni_agent/agents/base.py): `AgentConfig`, `AgentResult`, and `Agent`.
 
-## 容易混淆的边界
+## Conditions that change the interpretation
 
-- `AgentResult` 描述 Agent 产物；评分属于 Task/Framework，不能仅因 Agent 返回就判定任务正确。
-- `finished` 是 True/False/None 三态；None 表示没有已知完成状态，不自动表示不可训练。
-- `_run_agent_episode` 的 runner/finalize/选择阶段受 try 保护，捕获异常或取消后尝试 abort；create 在 try 前，奖励/后处理在其后，不是所有异常都会 abort。必须按异常位置判断有没有轨迹。
-- `_run_session_rollout` 将空轨迹视为失败。仅当安装的 verl 提供 `tq_schema` 时才写每个 session 的标记；正常路径先写完该会话的所有轨迹，再标 `SESSION_FINISHED`。普通异常走 `SESSION_FAILURE`，取消不等同于普通失败。
-- `_run_prompt_rollouts` 先写 UID 的 `running`。收齐结果后，只要至少一个 session 成功，UID 就是 `finished`；全部普通失败则是 `failure`。一个成功的 session 不保证兄弟会话已结束，UID 完成也不证明训练端消费了轨迹。
-- Gateway actor 的负载分配不等于推理副本的 KV 感知路由；分别见 Gateway、Routing 页。
+- `AgentResult` describes the solver's output. Returning a result does not establish task correctness; the Task/Framework owns scoring. `finished` can be `True`, `False`, or `None`. An unknown completion state alone does not make a sample untrainable.
+- In `_run_agent_episode`, the try block protects the runner, finalize, and selection phases. On a caught exception or cancellation it attempts to abort. Session creation precedes that block; postprocessing and reward follow it. Whether a trajectory already exists depends on where the failure occurred.
+- `_run_session_rollout` treats an empty trajectory set as a failure. It writes per-session markers only if the installed verl provides `tq_schema`. On the normal path it writes **all** of the session's trajectories before marking `SESSION_FINISHED`. An ordinary exception goes through `SESSION_FAILURE`; cancellation is a distinct path.
+- `_run_prompt_rollouts` first marks the UID `running`. Once all results are in, one successful session is enough for UID status `finished`; if all sessions fail with ordinary failures, the status is `failure`. A finished session does not imply that its siblings have settled. A finished UID does not establish training-side consumption.
+- Gateway actor load balancing and KV-aware routing of inference replicas select different resources. See the Gateway and Routing guides.
 
-## 如何核验当前行为
+## Verify a change
 
-1. 从运行配置找 `framework_class_fqn`、runner 的 `runner_fqn`，再确认实际类，而非只看默认值。
-2. 沿 `_run_agent_episode` 查 finalize/abort，再按会话查看 `_run_session_rollout` 的写入与标记，最后在 `_run_prompt_rollouts` 核对同一 UID 的成功/失败计数。
-3. 对照 [test_generate_sequences_on_cpu.py](../../../../tests/uni_agent/framework/test_generate_sequences_on_cpu.py) 中的 `test_generate_sequences_finishes_session_before_siblings_settle` 和 `test_generate_sequences_keeps_successful_sessions_when_one_session_fails`，分别核对会话完成顺序与部分成功的汇总行为。
-4. 需要修改哪个层，继续读对应模块页；本页是导航，不替代入口代码和具体 provider 契约。
+1. Read the effective `framework_class_fqn` and runner's `runner_fqn`; confirm the concrete classes instead of assuming the defaults.
+2. Trace finalize/abort in `_run_agent_episode`, then writes and markers in `_run_session_rollout`, then the successful/failed session counts for the same UID in `_run_prompt_rollouts`.
+3. In [test_generate_sequences_on_cpu.py](../../../../tests/uni_agent/framework/test_generate_sequences_on_cpu.py), compare `test_generate_sequences_finishes_session_before_siblings_settle` with `test_generate_sequences_keeps_successful_sessions_when_one_session_fails`. They check session completion order and partial success, respectively.
+4. For the layer you change, verify its current entry point and any provider-specific contract in the corresponding module guide and implementation.

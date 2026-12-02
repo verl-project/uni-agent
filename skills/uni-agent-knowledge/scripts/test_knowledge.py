@@ -25,7 +25,7 @@ class KnowledgeTests(unittest.TestCase):
             topic = root / "references/history/routing.md"
             topic.parent.mkdir(parents=True)
             topic.write_text("# Routing\n## #2: Restart\nReason.\n")
-            atlas = root / "references/atlas/routing/README.en.md"
+            atlas = root / "references/atlas/routing/README.md"
             atlas.parent.mkdir(parents=True)
             pr = f"[#2]({sync.WEB}/pull/2)"
             atlas.write_text(
@@ -44,7 +44,7 @@ class KnowledgeTests(unittest.TestCase):
             )
             self.assertEqual(query.search(root, symbol="start_cursor")["total_matches"], 0)
 
-    def test_atlas_paths_respect_topic_language_pr_and_unique_limit(self):
+    def test_atlas_paths_respect_topic_pr_and_unique_limit(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             history = root / "references/history"
@@ -52,10 +52,9 @@ class KnowledgeTests(unittest.TestCase):
             for topic in ["architecture", "routing"]:
                 atlas = root / "references/atlas" / topic
                 atlas.mkdir(parents=True)
-                for lang in ["en", "zh"]:
-                    (atlas / f"README.{lang}.md").write_text("Do not index duplicate rendered cards.")
+                (atlas / "README.md").write_text("Do not index duplicate rendered cards.")
                 (history / f"{topic}.md").write_text(
-                    f"# {topic}\n## #2: Choice\nCross-ref #7.\n> EN: Discard the previous replay cursor."
+                    f"# {topic}\n## #2: Choice\nCross-ref #7.\nDiscard the previous replay cursor."
                 )
 
             def cli(*args):
@@ -68,21 +67,19 @@ class KnowledgeTests(unittest.TestCase):
                     query.main()
                 return out.getvalue().splitlines()
 
+            self.assertEqual(cli("--list", "--module", "router"), ["routing\treferences/atlas/routing/README.md"])
             self.assertEqual(
-                cli("--list", "--module", "router", "--lang", "en"), ["routing\treferences/atlas/routing/README.en.md"]
+                cli("--paths-only", "--pr", "7", "--limit", "1"),
+                ["references/atlas/architecture/README.md"],
             )
             self.assertEqual(
-                cli("--paths-only", "--lang", "zh", "--pr", "7", "--limit", "1"),
-                ["references/atlas/architecture/README.zh.md"],
-            )
-            self.assertEqual(
-                cli("--paths-only", "--module", "router", "--lang", "both", "--pr", "7"),
-                ["references/atlas/routing/README.en.md", "references/atlas/routing/README.zh.md"],
+                cli("--paths-only", "--module", "router", "--pr", "7"),
+                ["references/atlas/routing/README.md"],
             )
             self.assertEqual(cli("--paths-only", "--module", "router", "--pr", "71"), [])
             self.assertEqual(
-                cli("--paths-only", "--lang", "en", "--module", "router", "previous replay cursor"),
-                ["references/atlas/routing/README.en.md"],
+                cli("--paths-only", "--module", "router", "previous replay cursor"),
+                ["references/atlas/routing/README.md"],
             )
             self.assertEqual(query.search(root, queries=["duplicate rendered cards"])["total_matches"], 0)
 
@@ -254,13 +251,13 @@ class KnowledgeTests(unittest.TestCase):
             root = Path(tmp)
             refs = root / "references/modules"
             refs.mkdir(parents=True)
-            (refs / "sandbox.md").write_text("# sandbox\nUnicode 中文 timeout\n" + "x" * 600, encoding="utf-8")
+            (refs / "sandbox.md").write_text("# sandbox\nUnicode naïve timeout\n" + "x" * 600, encoding="utf-8")
             (refs / "tools.md").write_text("# tools\nUnicode timeout")
             result = query.search(root, queries=["Unicode", "timeout"], limit=1)
             self.assertEqual(result["total_matches"], 2)
             self.assertTrue(result["truncated"])
             self.assertEqual(query.search(root, queries=["Unicode", "missing"])["total_matches"], 0)
-            self.assertEqual(query.search(root, modules=["sandbox"], queries=["中文"])["total_matches"], 1)
+            self.assertEqual(query.search(root, modules=["sandbox"], queries=["naïve"])["total_matches"], 1)
 
     def test_document_priority_aliases_and_no_absolute_path_matches(self):
         with tempfile.TemporaryDirectory(prefix="username-secret-") as tmp:

@@ -1,42 +1,37 @@
-# 历史 PR 知识卡怎么维护
+# Maintaining the PR history
 
-卡片的单位是**一个以后还需要回答的设计问题**。索引收录 PR，卡片解释取舍，两者不用一一对应。人工正文只写在 `references/history/<专题>.md`；人、Claude、Codex 都读这一份。代码位置导读仍放在 `references/modules/`。卡片示例见[架构 #128](history/architecture.md)、[Sandbox #235](history/sandbox.md)；写新条目时复制[四段模板](history-card-template.md)。
+A card answers a design question a future contributor will face. The local index can list every PR without giving each a card. Maintain the full English decision once, in `references/history/<topic>.md`. Readers and skill clients use that source; the generator includes its full text in the topic's `references/atlas/<topic>/README.md`. Edit the source card, not the rendered page. Current-code guides live in `references/modules/`. See the [template](history-card-template.md) and examples [#128](history/architecture.md) and [#235](history/sandbox.md).
 
-## PR 合进来，先做哪种更新？
+## Decide what to update
 
-先拿新 PR 的接口名、调用点或被替代的实现查现有卡；读合入 diff 再做下表的判断。一个 PR 既可能沿用旧能力又做了新决定：只给新问题建卡，从旧卡加一句指向新决定，不写两份解释。
+Look up the interface, caller or replaced implementation and read the merged diff before classifying a PR. One change may both consume an old interface and introduce a new decision: explain the new decision once and cross-reference it from the old card.
 
-| 合入改动 | 怎么判断 | 写到哪里 |
-|---|---|---|
-| 首次引入值得复查的公共能力、职责分工或兼容性取舍 | 下一个开发者会问“为什么要放在这里／为何不能用另一种做法”，而现有卡答不了 | 在最相关专题新建一节。写清相对谁是首次：#235 引入共享挂载接口，不是首个使用工具镜像的 PR。 |
-| 给已有能力加一个调用方，原契约不变 | 之前的设计理由、适用条件和实现仍成立；这次能提供一个有价值的消费实例 | 只在原卡“后来谁复用”补一行：PR、使用方、复用的字段/调用点、证据。例如 #259 是 #128 的使用者。同类实例已有代表且没有新信息，只留索引。 |
-| 扩展、收窄、替换或撤销原契约 | 读者按旧卡写新代码会做错；只有名字相似不足以判定继承 | 一定更新原卡“后来怎样变化”和“今天怎么核对”；历史理由保留。若还有独立的新设计问题再单开卡。例如 #280 改了 provider 准入，是 #128 的后续变化，不能只加“已复用”。改了当前接口时同步检查模块导读。 |
-| 例行改名、格式、依赖更新，或没有可复用的设计信息 | 不改变卡中事实，也没有必要追加实例 | 只留 PR 索引。如果移动了卡里写明的符号，则只修“今天怎么核对”的位置和版本。 |
+| What landed? | What to do |
+| --- | --- |
+| A new public capability, ownership boundary or compatibility trade-off that the existing cards cannot explain | Add a primary card in the most relevant topic. Be precise about priority: #235 introduced the shared mount configuration, not the first use of a tool image. |
+| A useful new consumer; the old contract and its rationale still hold | Add one reuse note naming the PR, caller and interface, with a link to the merged code. #259 is a consumer of #128. If it adds nothing beyond examples already documented, keep only the index entry. |
+| A change that extends, narrows, replaces or removes an existing contract | Update the old card's subsequent history and current-code check. Retain the original reason. #280 changed provider eligibility; it was not merely another use of #128. Update the module guide if the interface changed. Add a separate card only if there is an independent design question. |
+| Routine maintenance that changes no documented decision | Index only. If a referenced symbol moved, update the current-code pointer and its checked revision. |
 
-**还没合入怎么办？** Open PR 不写成现行约束。关闭未合并默认只留索引；仅当提案留下了具体、易误用且可核查的取舍时，才保留为明确标注的反例（如 #64、#274）。必须把提案和主线分开；若另一个 PR 合入类似功能，单独举证，不能把它说成采纳了这份提案。没有足够证据解释动机时，写“未找到说明”，不用凑一句 review。
+An open proposal is not a current rule. Normally a closed, unmerged PR stays in the index. Keep a counterexample only when it documents a specific, verifiable trade-off that readers might otherwise misapply (#64 and #274). If a separate implementation landed later, cite its own evidence; similarity is not proof that the proposal was accepted. If nobody documented the motivation, say so.
 
-## 谁做、什么时候做？
+## Ownership and cadence
 
-| 时间 | 负责人 | 交付和核对 |
-|---|---|---|
-| 代码 PR 评审时 | 改动作者；外部 PR 没有参与维护时，由跟进该模块的人起草 | 查旧卡，给出“新建／补复用／更新约束／仅索引”的判断。若会改变已有说明，在同一改动中准备文档；未合入时不预写“已采纳”。 |
-| 合入后第一次整理 | 起草人 | 回到上游最终 merge 或 squash 提交，对照 review 后续回复和最终代码，替换 PR head 或浮动 main 链接。核对后才写“已引入”。没来得及随代码更新的条目，进入下一次每周巡检。 |
-| 卡片入库前 | **负责该模块的另一位 reviewer** | 从链接独立重走一个关键判断：原话是谁说的、最终代码是否采纳、后来 PR 是消费者还是修改方、当前源码能否证实。跨模块改动请受影响模块核对各自边界。Agent 可以起草或找来源，不能代替这次复核。找不到第二人时保留本地草稿，不标为已复核。 |
-| 每周一次（手动） | 知识库维护者；没有轮值时由本次整理人承接并找模块 reviewer | 对比上次**已完成巡检**至今新合入的 PR，并查已有卡引用的 PR 是否关闭、替换或移位。把“仅索引”的普通改动跳过；把漏改的卡分给模块。索引抓取时间不等于已经人工审到该时间。 |
+| When | Who | What to verify |
+| --- | --- | --- |
+| During code review | Change author, or the person following an external contribution for that module | Choose a new card, reuse note, contract update or index only. Prepare necessary edits alongside the change, but do not call it adopted before it merges. |
+| First pass after merge | Card author | Read the actual merge or squash commit and the full review exchange. Replace branch-head or floating links with permalinks. Carry missed updates into the next weekly pass. |
+| Before a card is accepted | A second reviewer familiar with the module | Independently trace the speaker, the final disposition, the downstream relationship and one current call site. Ask adjacent module owners to check cross-module boundaries. Automated assistance can find sources or draft text; it cannot supply owner approval. Without a second reviewer, retain draft status. |
+| Weekly, manually | Library maintainer; absent a rotation, the person doing this pass arranges module review | Compare new merges against the last completed manual pass. Revisit cards whose source was replaced, closed or moved. Assign outstanding checks rather than treating the index download date as an audit date. |
 
-巡检时先读取官方 main 的最新提交，用实际 SHA 替换下面两个占位符。列出上一轮到这一轮的主线提交后，对照 PR 的 `merged_at` 和合入 diff；跨页或晚补的待核项从上轮记录带过。首次没有记录时先约定从哪次合入起算，更早的历史单独做回补，不假称已全量审阅。
+Use the two actual upstream SHAs in `git log --first-parent --oneline LAST_REVIEWED_SHA..NEW_MAIN_SHA`, then check each relevant PR's `merged_at` and final diff. Carry outstanding items from previous passes; for a first pass choose and record a starting point rather than claiming all earlier history was reviewed. Record **PR, disposition, source revision, drafter and reviewer (or pending)** in the maintenance change. Also record the weekly cutoff and outstanding work. This is a handoff procedure, not a named rotation or scheduled job.
 
-```sh
-git log --first-parent --oneline LAST_REVIEWED_SHA..NEW_MAIN_SHA
-```
+## Rebuild and verify
 
-复核结论记在本次维护改动的说明里即可：`PR／处置／核对的源码 SHA／起草人／复核人或待复核`。周巡检另记“查至哪天或哪个合入提交、还有哪些待核”，不复制成卡内的人员名册。这里只规定分工，没有指定个人、启用机器人或设置定时任务。
-
-## 一次更新怎么验收？
-
-1. **找证据。** 从官方 PR 正文确认作者动机；读 review 原句及后续回复，再打开合入 diff。引用短句并标“作者／人工 reviewer／自动 review”。审批、关闭或一句 “fixed” 都不能单独证明实现。首次引入查合入前后，复用查下游调用点及主线合入顺序，不以编号或开单时间推断。
-2. **核现状。** 选择读者真正要改的上游版本，记日期与完整 SHA；用固定提交链接钉住“定义 + 调用或反例”。换版本时只更新复查过的分项，保留历史取舍；只读代码就写静态核对，没有跑过后端就不写运行通过。
-3. **从仓库根目录同步并校验。** 先写卡片中的正式上游 PR 链接，再执行下列命令。同步会刷新生成索引并把 REST 原始响应存在忽略提交的 `.cache/uni-agent-knowledge/`；不要手改索引。保存成功快照才能复查同一批来源。仅做盘点时可以 `--list-only`，交付前必须重跑 `--cited-prs`，否则索引对应的快照可能没有卡片所引评审。
+1. Read the PR body for the author's rationale, then the original review, replies and final diff. Link short attributed excerpts; distinguish human and automated comments. Approval, closure or a reply saying “fixed” is not enough to establish what shipped. Check introduction against the preceding version, and reuse against an actual caller and merge order, not PR number or opening date.
+2. Record the upstream revision and check date. Link a definition and a caller, test or counterexample. Update only the claims actually rechecked. Do not convert an old benchmark or a static read into a new test result.
+3. Edit the [source scope](source-scope.json) when the pinned revision or selected paths change. Use a checkout with the full first-parent history; exact path matching does not follow old names across renames. One file can belong to multiple topics.
+4. From the checkout root, run:
 
    ```sh
    python -B -X utf8 skills/uni-agent-knowledge/scripts/sync_history.py --cited-prs
@@ -47,12 +42,8 @@ git log --first-parent --oneline LAST_REVIEWED_SHA..NEW_MAIN_SHA
    python -B -X utf8 skills/uni-agent-knowledge/scripts/query.py --pr 235 --limit 1
    ```
 
-   最后一条把 235 换成本次卡的主 PR：新卡应能按编号找到；补复用时另查下游编号，回到原卡读新增那一行。严格校验能发现缺失的讨论锚点、快照或本地链接，不能判断引文是否解释了这个决定。
-4. **按变更范围收尾。** reviewer 核对原话和最终提交后，再接受卡片；不能核实的说法降为“待核”或删除。提交人工源和供读者阅读的 Markdown。生成的 PR 索引、diff JSON 和原始响应只留在维护者本机。
+   Sync after adding upstream PR links. The sync script binds the generated index to a local REST snapshot; `--list-only` is useful for inventory but cannot supply all cited discussions for a strict audit. Discovery walks the pinned history and distinguishes primary cards, mentions, path-only matches and commits without reliable PR numbers. The watch list consists only of open PR title matches at collection time. A file touch does not establish intent.
 
-## 路径、增量和双语档案怎么更新
+   The build step extracts file inventories and bounded diff excerpts, keeping unmerged proposals distinct. Rendering produces one English report per topic. Run `--check` on each of the three generators after a rebuild; run the offline tool tests when changing the scripts. Replace 235 in the example with the updated primary PR, or look up the downstream PR and read its reuse note. Strict verification checks sources and links, not the merits of an interpretation.
 
-1. 在 [source-scope.json](source-scope.json) 维护实际要覆盖的上游提交及源码、测试路径。使用第一父提交历史完整的 checkout；浅克隆先补历史。按固定路径查找，不自动追溯改名前的名字。跨专题文件可以有多个归属。
-2. `discover_history.py` 查所选路径的主线变更，标出主卡、旁引与仅路径命中。无法可靠还原 PR 编号的提交单列，不补猜。先读档案顶部待补项，再选有新取舍的 PR 写卡。开放 PR 只按元数据快照里的标题列入观察队列，不能证明实际改了这些文件。
-3. `build_history.py` 从 Git 对象与官方快照还原文件清单和有界 diff 摘录。未合入提案保留为提案；代码片段和测试路径不等于运行证明。新卡在原节末尾写一段 `> EN: ...` 英文决策摘要；评审引文、时间线及文件表都不另抄一份。
-4. `render_history.py` 生成每个专题的中英文 Markdown。保留手写的 `source-scope.json`，不要提交 `references/history/pr-index.json` 或 `references/evidence/` 的 JSON。维护者重建后对三个生成器分别执行 `--check`，再做严格来源校验。同一结果需要同一采集快照和固定 Git 提交；普通读者无需这些中间文件。
+5. Commit the authored sources, the hand-maintained scope and published Markdown. Leave `references/history/pr-index.json`, `references/evidence/*.json` and raw API responses out of Git. Reproducing the same output requires the same local snapshot and pinned Git objects; a new crawl may differ. Readers need neither the cache nor a rebuild. Mark unsupported claims as pending or remove them before review.

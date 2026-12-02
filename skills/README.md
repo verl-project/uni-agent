@@ -1,22 +1,22 @@
 # Contributor knowledge library
 
-Start with the file or subsystem you intend to change. Each report shows its implementation and test paths, a timeline of PRs, short diff excerpts, reviewed decisions, and open candidates. Both editions use the same evidence. The English cards summarize decisions and risks; the Chinese source preserves the full review discussion. Search works offline.
+Start with the file or subsystem you intend to change. Each report shows its implementation and test paths, a timeline of PRs, short diff excerpts, reviewed decisions, and open candidates. Each topic has one English report. It includes the full decision cards, with links to the original reviews and the code that shows what landed. Search works offline.
 
-| Subsystem | English | 中文 |
-| --- | --- | --- |
-| Framework and task ownership | [History](uni-agent-knowledge/references/atlas/architecture/README.en.md) | [历史档案](uni-agent-knowledge/references/atlas/architecture/README.zh.md) |
-| Agent integration | [History](uni-agent-knowledge/references/atlas/agent-integration/README.en.md) | [历史档案](uni-agent-knowledge/references/atlas/agent-integration/README.zh.md) |
-| Gateway and trajectories | [History](uni-agent-knowledge/references/atlas/gateway/README.en.md) | [历史档案](uni-agent-knowledge/references/atlas/gateway/README.zh.md) |
-| Sandbox lifecycle and images | [History](uni-agent-knowledge/references/atlas/sandbox/README.en.md) | [历史档案](uni-agent-knowledge/references/atlas/sandbox/README.zh.md) |
-| Routing and KV events | [History](uni-agent-knowledge/references/atlas/routing/README.en.md) | [历史档案](uni-agent-knowledge/references/atlas/routing/README.zh.md) |
-| Tools and files | [History](uni-agent-knowledge/references/atlas/tools/README.en.md) | [历史档案](uni-agent-knowledge/references/atlas/tools/README.zh.md) |
-| Test and CI scope | [History](uni-agent-knowledge/references/atlas/testing/README.en.md) | [历史档案](uni-agent-knowledge/references/atlas/testing/README.zh.md) |
+| Subsystem | Report |
+| --- | --- |
+| Framework and task ownership | [History](uni-agent-knowledge/references/atlas/architecture/README.md) |
+| Agent integration | [History](uni-agent-knowledge/references/atlas/agent-integration/README.md) |
+| Gateway and trajectories | [History](uni-agent-knowledge/references/atlas/gateway/README.md) |
+| Sandbox lifecycle and images | [History](uni-agent-knowledge/references/atlas/sandbox/README.md) |
+| Routing and KV events | [History](uni-agent-knowledge/references/atlas/routing/README.md) |
+| Tools and files | [History](uni-agent-knowledge/references/atlas/tools/README.md) |
+| Test and CI scope | [History](uni-agent-knowledge/references/atlas/testing/README.md) |
 
 For example, why does the router restart test reuse the same address and transport? Search for the test change from the repository root:
 
 ```sh
 python skills/uni-agent-knowledge/scripts/query.py --pr 335 --limit 1
-python skills/uni-agent-knowledge/scripts/query.py --module routing --lang en --paths-only
+python skills/uni-agent-knowledge/scripts/query.py --module routing --paths-only
 python skills/uni-agent-knowledge/scripts/query.py --module routing --source-path tests/uni_agent/agent_aware_router/collectors/test_zmq_transport.py
 ```
 
