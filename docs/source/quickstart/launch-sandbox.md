@@ -499,7 +499,7 @@ Next, [verify task oracle solutions](oracle-verification.md) against the configu
 
 ## Build a Tool Image (Sidecar)
 
-You can ask an AI assistant to follow this section. Provide the tool's name, version, and any custom scripts or dependencies.
+You can ask an AI assistant to follow this section. Provide the tool's name and version, the target dataset and sandbox configuration, and any custom scripts or dependencies.
 
 On Docker, Modal, OpenYuanRong, or OpenJiuwen agent-dx, use [`image_mounts`](../concepts/sandbox.md#runtime-images) to add a tool without rebuilding the task image.
 Copy a Dockerfile and `build_tool.sh` into `examples/my_tool_swe_task/` from one of these examples:
@@ -508,6 +508,12 @@ Copy a Dockerfile and `build_tool.sh` into `examples/my_tool_swe_task/` from one
 | --- | --- | --- |
 | Python | [Mini-SWE-Agent](https://github.com/verl-project/uni-agent/blob/main/examples/mini_swe_agent/Dockerfile.mini-swe-agent-tool) | [build_tool.sh](https://github.com/verl-project/uni-agent/blob/main/examples/mini_swe_agent/build_tool.sh) |
 | Node.js | [OpenClaw](https://github.com/verl-project/uni-agent/blob/main/examples/blackbox_recipes/openclaw_swe_task/Dockerfile.openclaw-tool) | [build_tool.sh](https://github.com/verl-project/uni-agent/blob/main/examples/blackbox_recipes/openclaw_swe_task/build_tool.sh) |
+
+Before choosing the builder's `FROM` image, identify the base used to build the dataset's task images.
+For SWE-bench and SWE-reBench, start with `extra_info.tools_kwargs.task.sandbox.image` in a sample and apply any `sandbox.image_map` from the task configuration.
+Check the task image's Dockerfile or inspect the resolved image with `cat /etc/os-release`, `uname -m` and, for glibc images, `getconf GNU_LIBC_VERSION`.
+For tools that use system libraries, choose a builder with the same distribution release and CPU architecture as the task image by default.
+Check prebuilt executables and native extensions too. An npm package or Python wheel can require a newer glibc than the task image provides even when the builder matches.
 
 Rename the Dockerfile to `Dockerfile.my-tool` and update its `-f` path in `build_tool.sh`.
 Pin the tool and runtime versions and install them under `/opt/my-tool`.
@@ -544,6 +550,10 @@ TOOL_IMAGE=my-tool TOOL_TAG=v1 bash examples/my_tool_swe_task/build_tool.sh \
 
 In your [provider configuration](#choose-a-sandbox-backend), set `image_mounts[].image` to the published image and `mount_path` to `/opt/my-tool`.
 Use `executable_paths` to run a tool by name. This replaces any existing command with the same name. If your image includes Python, run it directly using its full path, such as `/opt/my-tool/bin/python`, to avoid replacing the task's Python.
+
+Before training, run the mounted tool's version command and a representative tool operation inside a sample's resolved task image.
+If training and evaluation use different base releases or libc families, repeat the check on a representative image from each group.
+Record the builder and tested task image references (including their digests) in the recipe so others can reproduce the check.
 
 Edits inside a sandbox do not update the published sidecar image.
 To publish changes, update the recipe files, rebuild the image, and push a new tag.
