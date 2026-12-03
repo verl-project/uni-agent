@@ -191,3 +191,43 @@ def test_merge_context_tokens_requires_complete_resolved_images(has_history_imag
     image_data = ["image://a.png"] if has_history_image else None
     with pytest.raises(ValueError, match="image data must align with message blocks"):
         codec.merge_context_tokens(previous_messages, updated_messages, [1, 2, 3], [1, 1, 1], image_data=image_data)
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.parametrize("model_type", ["qwen4_exp", "qwen4_exp_text"])
+def test_qwen4_exp_falls_back_to_qwen35_continuous_token_builders(monkeypatch, model_type):
+    import verl.utils.tokenizer.continuous_token_wiring as wiring
+    from tests.uni_agent.support import FakeProcessor, QwenVLTokenizer
+    from verl.utils.tokenizer.continuous_token import QwenContinuousTokenBuilder, QwenVLContinuousTokenBuilder
+
+    trimmed = {k: v for k, v in wiring._MODEL_TYPE_TO_FAMILY.items() if k not in {"qwen4_exp", "qwen4_exp_text"}}
+    monkeypatch.setattr(wiring, "_MODEL_TYPE_TO_FAMILY", trimmed)
+
+    text_codec = MessageCodec(QwenVLTokenizer(), hf_model_type=model_type)
+    assert isinstance(text_codec._continuous_token_builder, QwenContinuousTokenBuilder)
+
+    vl_codec = MessageCodec(QwenVLTokenizer(), processor=FakeProcessor(), hf_model_type=model_type)
+    assert isinstance(vl_codec._continuous_token_builder, QwenVLContinuousTokenBuilder)
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_qwen4_exp_respects_upstream_verl_registration_when_present(monkeypatch):
+    import verl.utils.tokenizer.continuous_token_wiring as wiring
+    from tests.uni_agent.support import QwenVLTokenizer
+    from uni_agent.gateway.session import codec as codec_module
+
+    seen_model_types = []
+    real_create = codec_module.create_continuous_token_builder
+
+    def spy_create(tokenizer, *, hf_model_type=None, **kwargs):
+        seen_model_types.append(hf_model_type)
+        return real_create(tokenizer, hf_model_type=hf_model_type, **kwargs)
+
+    extended = {**wiring._MODEL_TYPE_TO_FAMILY, "qwen4_exp": wiring.ContinuousTokenModelFamily.QWEN35}
+    monkeypatch.setattr(wiring, "_MODEL_TYPE_TO_FAMILY", extended)
+    monkeypatch.setattr(codec_module, "create_continuous_token_builder", spy_create)
+
+    MessageCodec(QwenVLTokenizer(), hf_model_type="qwen4_exp")
+    assert seen_model_types == ["qwen4_exp"]
