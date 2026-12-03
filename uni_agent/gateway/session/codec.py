@@ -176,9 +176,15 @@ class MessageCodec:
             and reasoning_effort != "none"
         )
         self._mm_processor_kwargs = dict(mm_processor_kwargs or {})
+        ct_hf_model_type = hf_model_type
+        if normalized_model_type in {"qwen4_exp", "qwen4_exp_text"}:
+            from verl.utils.tokenizer.continuous_token_wiring import _MODEL_TYPE_TO_FAMILY
+
+            if normalized_model_type not in _MODEL_TYPE_TO_FAMILY:
+                ct_hf_model_type = "qwen3_5"
         self._continuous_token_builder = create_continuous_token_builder(
             tokenizer,
-            hf_model_type=hf_model_type,
+            hf_model_type=ct_hf_model_type,
             chat_template_kwargs=self._apply_chat_template_kwargs,
             mm_processor_kwargs=self._mm_processor_kwargs,
             processor=processor,
