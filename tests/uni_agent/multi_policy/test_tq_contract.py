@@ -9,7 +9,7 @@ from examples.multi_policy.framework import MultiAgentGatewayFramework
 from uni_agent.framework import framework as generic_module
 from uni_agent.framework.framework import _list_of_tq_fields_to_tensordict
 from uni_agent.gateway.session import Trajectory
-from verl.utils import tensordict_utils as tu
+from verl.utils.tensor import tensordict_utils as tu
 
 
 def _framework(policy_processors=None, *, mask_unfinished=False):

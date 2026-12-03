@@ -25,8 +25,8 @@ from tests.uni_agent.framework.support import (
 from uni_agent.framework.framework import GatewayAgentFramework
 from uni_agent.framework.trajectory_selection import _select_session_trajectories
 from uni_agent.gateway.session import Trajectory
-from verl.utils import tensordict_utils as tu
-from verl.utils.import_utils import load_extern_object
+from verl.utils.misc.import_utils import load_extern_object
+from verl.utils.tensor import tensordict_utils as tu
 
 _SELECT_DOUBLES_MODULE = "tests.uni_agent.framework.support"
 

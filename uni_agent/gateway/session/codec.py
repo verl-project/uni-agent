@@ -499,7 +499,7 @@ class MessageCodec:
     ) -> tuple[str, list[Any]]:
         """Parse tool calls with verl's built-in tool-parser registry."""
         from verl.experimental.agent_loop.tool_parser import ToolParser
-        from verl.tools.schemas import OpenAIFunctionToolSchema
+        from verl.experimental.agent_loop.tools.schemas import OpenAIFunctionToolSchema
 
         cache_key = ("verl", parser_name)
         parser = self._tool_parser_cache.get(cache_key) if self._enable_tool_parser_cache else None
