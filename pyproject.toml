@@ -157,7 +157,9 @@ markers = [
     "python_full_version >= '3.12' and sys_platform == 'linux' and platform_machine == 'aarch64'",
 ]
 "override-dependencies" = [
-    "transformers==5.12.1",
+    "tilelang==0.1.15",
+    "transformers==5.18.0",
+    "tokenizers==0.23.3",
     "numpy>=2.0.0",
     "kernels>=0.14.1,<0.15",
     "flash-attn-4 ; platform_machine == 'flash-attn-4-excluded'",
@@ -193,6 +195,41 @@ markers = [
 "name" = "TransferQueue"
 "requires-dist" = []
 
+[[tool.uv."dependency-metadata"]]
+"name" = "deep-ep"
+"version" = "1.2.1"
+"requires-dist" = []
+
+[[tool.uv."dependency-metadata"]]
+"name" = "apex"
+"version" = "0.1"
+"requires-dist" = [
+    "packaging>20.6",
+]
+
+[[tool.uv."dependency-metadata"]]
+"name" = "flash-attn"
+"version" = "2.8.3+cute.split.d51a4a1"
+"requires-dist" = [
+    "torch",
+    "einops",
+]
+
+[[tool.uv."dependency-metadata"]]
+"name" = "transformer-engine"
+"version" = "2.20.2"
+"requires-dist" = [
+    "einops",
+    "packaging",
+    "torch>=2.1",
+    "importlib-metadata>=1.0",
+    "onnxscript",
+    "nvdlfw-inspect",
+    "onnx",
+    "pydantic",
+    "nvidia-cudnn-frontend>=1.29.0",
+]
+
 [[tool.uv."index"]]
 "name" = "pytorch-cu130"
 "url" = "https://download.pytorch.org/whl/cu130"
@@ -204,8 +241,13 @@ markers = [
 "explicit" = true
 
 [[tool.uv."index"]]
-"name" = "verl-wheelhouse"
+"name" = "verl-wheelhouse-torch213"
 "url" = "https://verl-project.github.io/verl-wheelhouse/cu130/torch2.13/simple/"
+"explicit" = true
+
+[[tool.uv."index"]]
+"name" = "verl-wheelhouse-torch214"
+"url" = "https://verl-project.github.io/verl-wheelhouse/cu130/torch2.14/simple/"
 "explicit" = true
 
 [tool.uv.workspace]
