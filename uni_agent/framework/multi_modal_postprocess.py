@@ -5,7 +5,7 @@ from typing import Any
 
 import torch
 
-from verl.utils.model import compute_position_id_with_mask
+from verl.utils.tensor.model import compute_position_id_with_mask
 
 # Behavior mirrors legacy `_compute_multi_modal_inputs` / `_compute_position_ids`
 # in `verl/experimental/agent_loop/agent_loop.py`.

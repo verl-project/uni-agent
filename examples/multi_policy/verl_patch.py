@@ -343,7 +343,7 @@ def _apply_worker_lookup_patch_now() -> None:
     if _LOOKUP_PATCHED:
         return
     try:
-        from verl.workers.rollout.vllm_rollout.vllm_rollout import ServerAdapter
+        from verl.workers.rollout.vllm.vllm_rollout import ServerAdapter
     except Exception as exc:
         logger.warning(
             "multi_policy.verl_patch: worker lookup patch skipped, cannot import ServerAdapter (%s)",
@@ -364,7 +364,7 @@ def apply_worker_patch() -> None:
     environment, so it must NOT import verl (that would initialize CUDA with the
     full device list and break FSDP). A daemon thread polls ``sys.modules`` and
     patches ``ServerAdapter._get_server_name_prefix`` the moment worker code
-    imports ``verl.workers.rollout.vllm_rollout.vllm_rollout`` (by then verl has
+    imports ``verl.workers.rollout.vllm.vllm_rollout`` (by then verl has
     set up the CUDA environment).
     """
     global _WORKER_PATCHED
@@ -375,7 +375,7 @@ def apply_worker_patch() -> None:
     import threading
     import time
 
-    target = "verl.workers.rollout.vllm_rollout.vllm_rollout"
+    target = "verl.workers.rollout.vllm.vllm_rollout"
 
     def _wait_and_patch():
         while target not in sys.modules:
@@ -437,8 +437,8 @@ def apply_patch() -> None:
         RewardLoopManager = None
 
     try:
-        from verl.workers.rollout.vllm_rollout.vllm_async_server import vLLMReplica
-        from verl.workers.rollout.vllm_rollout.vllm_rollout import ServerAdapter
+        from verl.workers.rollout.vllm.vllm_async_server import vLLMReplica
+        from verl.workers.rollout.vllm.vllm_rollout import ServerAdapter
     except Exception as exc:  # optional heavy deps (vllm) unavailable
         logger.warning(
             "multi_policy.verl_patch: vllm rollout import failed (%s); "
@@ -478,7 +478,7 @@ def apply_patch() -> None:
         _ORIG_SERVER_ADAPTER_INIT = ServerAdapter.__init__
         ServerAdapter.__init__ = _make_patched_server_adapter_init(ServerAdapter.__init__)
     if vLLMReplica is not None:
-        from verl.workers.rollout.vllm_rollout.vllm_async_server import vLLMHttpServer
+        from verl.workers.rollout.vllm.vllm_async_server import vLLMHttpServer
 
         _ORIG_VLLM_HTTP_SERVER_INIT = vLLMHttpServer.__init__
         vLLMHttpServer.__init__ = _make_patched_vllm_http_server_init(vLLMHttpServer.__init__)
@@ -531,7 +531,7 @@ def restore() -> None:
             RewardLoopManager._init_reward_loop_workers = _ORIG_INIT_REWARD_LOOP_WORKERS
             _ORIG_INIT_REWARD_LOOP_WORKERS = None
         if _ORIG_VLLM_REPLICA_NAME_PREFIX is not None:
-            from verl.workers.rollout.vllm_rollout.vllm_async_server import vLLMReplica
+            from verl.workers.rollout.vllm.vllm_async_server import vLLMReplica
 
             vLLMReplica._get_server_name_prefix = _ORIG_VLLM_REPLICA_NAME_PREFIX
             _ORIG_VLLM_REPLICA_NAME_PREFIX = None
@@ -548,17 +548,17 @@ def restore() -> None:
                 RolloutReplica.init_standalone = _ORIG_REPLICA_INIT_STANDALONE
                 _ORIG_REPLICA_INIT_STANDALONE = None
         if _ORIG_SERVER_ADAPTER_INIT is not None:
-            from verl.workers.rollout.vllm_rollout.vllm_rollout import ServerAdapter
+            from verl.workers.rollout.vllm.vllm_rollout import ServerAdapter
 
             ServerAdapter.__init__ = _ORIG_SERVER_ADAPTER_INIT
             _ORIG_SERVER_ADAPTER_INIT = None
         if _ORIG_SERVER_ADAPTER_UPDATE_WEIGHTS is not None:
-            from verl.workers.rollout.vllm_rollout.vllm_rollout import ServerAdapter
+            from verl.workers.rollout.vllm.vllm_rollout import ServerAdapter
 
             ServerAdapter.update_weights = _ORIG_SERVER_ADAPTER_UPDATE_WEIGHTS
             _ORIG_SERVER_ADAPTER_UPDATE_WEIGHTS = None
         if _ORIG_VLLM_HTTP_SERVER_INIT is not None:
-            from verl.workers.rollout.vllm_rollout.vllm_async_server import (
+            from verl.workers.rollout.vllm.vllm_async_server import (
                 vLLMHttpServer,
             )
 
@@ -568,7 +568,7 @@ def restore() -> None:
 
     if _WORKER_PATCHED:
         if _ORIG_SERVER_ADAPTER_NAME_PREFIX is not None:
-            from verl.workers.rollout.vllm_rollout.vllm_rollout import ServerAdapter
+            from verl.workers.rollout.vllm.vllm_rollout import ServerAdapter
 
             ServerAdapter._get_server_name_prefix = _ORIG_SERVER_ADAPTER_NAME_PREFIX
             _ORIG_SERVER_ADAPTER_NAME_PREFIX = None

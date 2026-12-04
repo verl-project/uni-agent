@@ -21,9 +21,9 @@ from uni_agent.framework.base import AgentFramework
 from uni_agent.gateway.config import GatewayActorConfig
 from uni_agent.gateway.manager import GatewayManager
 from uni_agent.rl_insight.adapter import init_rollout_trace_config
-from verl.utils.config import omega_conf_to_dataclass
-from verl.utils.import_utils import load_class_from_fqn
-from verl.utils.transferqueue_utils import tq
+from verl.utils.misc.config import omega_conf_to_dataclass
+from verl.utils.misc.import_utils import load_class_from_fqn
+from verl.utils.misc.transferqueue_utils import tq
 from verl.workers.config import HFModelConfig, RolloutConfig
 
 _DEFAULT_FRAMEWORK_CLASS = "uni_agent.framework.framework.GatewayAgentFramework"

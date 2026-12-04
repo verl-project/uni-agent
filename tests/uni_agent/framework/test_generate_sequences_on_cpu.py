@@ -23,7 +23,7 @@ from tests.uni_agent.support import logging_runner
 from uni_agent.framework.framework import GatewayAgentFramework, _align_routed_experts
 from uni_agent.gateway.session import Trajectory
 from uni_agent.tasks import TaskResult
-from verl.utils import tensordict_utils as tu
+from verl.utils.tensor import tensordict_utils as tu
 
 _RUNNER_CALLS = []
 _POSTPROCESSOR_CALLS = []
