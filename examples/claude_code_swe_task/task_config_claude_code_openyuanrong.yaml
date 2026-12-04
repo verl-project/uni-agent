@@ -17,6 +17,7 @@
       proxy_port: 38197
   agent:
     name: claude_code
+    conda_env_path: /opt/miniconda3/envs/testbed
     max_turns: 200
     run_timeout: 4800
     extra_env:
@@ -48,6 +49,7 @@
       proxy_port: 38197
   agent:
     name: claude_code
+    conda_env_path: /opt/miniconda3/envs/testbed
     max_turns: 200
     run_timeout: 4800
     extra_env:

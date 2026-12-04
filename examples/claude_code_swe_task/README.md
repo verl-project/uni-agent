@@ -48,3 +48,20 @@ The launcher defaults to the validated two-node configuration: 64 prompts per
 step, 8 responses per prompt, TP2/PP2/CP8 for training, and TP2 rollout replicas.
 These defaults remain overridable through the environment variables defined at
 the top of `run_train.sh`.
+
+## Task Python environment
+
+Both SWE tasks select the existing environment used by the task image:
+
+```yaml
+agent:
+  name: claude_code
+  conda_env_path: /opt/miniconda3/envs/testbed
+```
+
+As in the mini-SWE recipe, Claude and its child processes get
+`CONDA_PREFIX` and `CONDA_DEFAULT_ENV` from this path. Their PATH starts
+with the environment's `bin` directory, then the base Conda `bin` directory,
+followed by the inherited PATH. With the example above, `python -m pytest`
+runs with the testbed interpreter. This selects tools without running Conda
+activation hooks. Omit the setting to inherit the usual process environment.

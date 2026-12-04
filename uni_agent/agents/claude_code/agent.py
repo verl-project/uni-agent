@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 from pydantic import Field
@@ -65,6 +66,9 @@ class ClaudeCodeConfig(AgentConfig):
     """Black-box launch params for Claude Code (policy endpoint lives on :attr:`AgentConfig.model`)."""
 
     name: str = "claude_code"
+    conda_env_path: str | None = Field(
+        default=None, description="Task-image Conda environment for Claude and its child processes."
+    )
     max_turns: int | None = Field(default=80, description="--max-turns budget; None to omit.")
     enable_web_tools: bool = Field(
         default=False,
@@ -133,6 +137,13 @@ class ClaudeCodeAgent(Agent):
         endpoint = _strip_v1(base_url)
         argv = self._claude_argv(user_prompt, system_prompt=system_prompt)
         env = self._claude_env(endpoint)
+        if cfg.conda_env_path:
+            env_dir = PurePosixPath(cfg.conda_env_path)
+            env["CONDA_PREFIX"] = str(env_dir)
+            env["CONDA_DEFAULT_ENV"] = env_dir.name
+            path_prefix = f"{env_dir / 'bin'}:{env_dir.parent.parent / 'bin'}"
+            # Expand PATH inside the sandbox and keep the Claude arguments separate from shell code.
+            argv = ["sh", "-c", 'export PATH="$1:$PATH"; shift; exec "$@"', "sh", path_prefix, *argv]
         logger.info("claude_code: launch with user_prompt:\n%s", user_prompt)
         proc = await sandbox.exec(argv, env=env, timeout=cfg.run_timeout, workdir=workdir)
 
