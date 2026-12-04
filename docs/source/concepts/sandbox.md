@@ -203,6 +203,51 @@ When a process exits it releases its sandboxes and deletes the pools it created.
 python -m agent_sandbox_rl.reaper --namespace <namespace> --run-id <run_id>
 ```
 
+## boxd (`boxd`)
+
+`boxd` runs each sandbox on its own [boxd](https://boxd.sh?ref=uni-agent) machine: a microVM with a full Ubuntu system and a Docker daemon. With `image`, the task image runs as a container on the machine; commands run with `docker exec` and files move with `docker cp`. Without `image`, commands run on the machine itself as its default user, who has passwordless `sudo`.
+
+```yaml
+sandbox:
+  provider: boxd
+  image: python:3.12
+  runtime_timeout: 3600
+  sandbox_kwargs:
+    region: nyc
+    vcpu: 2
+    memory: 8G
+```
+
+Install the client and set an API key (create one with `boxd auth keys create <name> --org <org>`):
+
+```bash
+pip install -e '.[boxd]'  # from a uni-agent checkout, or: pip install "boxd>=0.3.2"
+export BOXD_API_KEY="<boxd-api-key>"
+```
+
+Options under `sandbox_kwargs`:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `api_key` | `BOXD_API_KEY` | boxd API key. |
+| `org` | the key's org | Org the machines are created in. |
+| `region` | the account default | Region of the machines, `fra` or `nyc`. |
+| `vcpu`, `memory` | the org default | Machine size, for example `2` and `"8G"`. |
+| `from_snapshot` | none | Start each machine from a snapshot, for example one with the image already pulled. The machine keeps the snapshot's size, so leave out `vcpu` and `memory`. |
+| `name_prefix` | `uni-agent` | Machine names are `<name_prefix>-<random>`. |
+| `labels` | none | Extra labels on each machine; `app=uni-agent` is always set. |
+| `auto_suspend_timeout` | `0` (off) | Seconds without network traffic before the machine goes to standby. Off by default, because a long command with no network traffic would otherwise put the machine to sleep. |
+| `ready_timeout` | `180` | Seconds to wait for a new machine to become ready. |
+| `pull_policy` | `missing` | `always`, `missing` or `never`, as in the Docker provider. |
+| `pull_timeout` | `600` | Seconds allowed for each image pull. |
+| `run_args` | none | Extra `docker run` arguments for the task container. |
+
+**Images.** The provider pulls `image` with the machine's Docker daemon and starts it with `sleep` as the entrypoint, like the Docker provider. Task images need `sleep`, and `timeout` for commands run with a timeout. The daemon uses the containerd image store, so `image_mounts` work. `image_mounts` and `executable_paths` need an `image`.
+
+**Isolation.** Each machine is created isolated: it does not join the org's private network and holds no boxd credentials. It has outbound internet access, so the demo's `pip install numpy` step works.
+
+**Lifetime.** `stop()` deletes the machine. Each machine is also created with a delete-after timer of `runtime_timeout`, so boxd removes it even when a crashed process never calls `stop()`.
+
 ## Custom Backend
 
 A minimal backend implements `start()`, `stop()`, and `_exec()`:

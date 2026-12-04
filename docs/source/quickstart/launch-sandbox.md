@@ -373,9 +373,8 @@ Uni-Agent supports multiple sandbox backends. Choose the backend that matches yo
 === "boxd"
 
     **Remote cloud service.** [boxd](https://boxd.sh?ref=uni-agent) runs each sandbox on its own
-    microVM: a full Ubuntu machine with Docker.
-
-    Install the SDK and configure an API key (`boxd auth keys create <name> --org <org>`):
+    microVM, a full Ubuntu machine with Docker. Install the SDK and set an API key; see
+    [Sandbox](../concepts/sandbox.md#boxd-boxd) for all options.
 
     ```bash
     pip install "boxd>=0.3.2"
@@ -389,42 +388,14 @@ Uni-Agent supports multiple sandbox backends. Choose the backend that matches yo
         provider="boxd",
         image="python:3.12",
         runtime_timeout=3600,
-        image_mounts=[
-            {"image": "<tool-image>", "mount_path": "/opt/tool"},
-        ],
-        executable_paths={"tool": "/opt/tool/bin/tool"},
         sandbox_kwargs={
-            # Optional: region ("fra" or "nyc"), org, and machine size.
+            # Optional: region ("fra" or "nyc") and machine size.
             "region": "nyc",
             "vcpu": 2,
             "memory": "8G",
-            # "org": "my-org",
-            # Optional: start from a snapshot of a prepared machine, for example
-            # one with the image already pulled. The machine keeps the snapshot's
-            # size, so leave out vcpu and memory.
-            # "from_snapshot": "my-prepared-machine",
-            # Optional, as in the Docker provider.
-            "pull_policy": "missing",
-            "pull_timeout": 900,
         },
     )
     ```
-
-    Each sandbox creates one isolated machine: it does not join the org's private
-    network and holds no boxd credentials. The provider pulls `image` with the
-    machine's Docker daemon, starts it with `sleep` as the entrypoint (like the
-    Docker provider), runs commands with `docker exec`, and copies files with
-    `docker cp`. Task images must provide `sleep`, and `timeout` for commands
-    run with a timeout. The daemon uses the containerd image store, so
-    `image_mounts` work. Leave `image` unset to run commands on the machine
-    itself, as its default user with passwordless `sudo`; `image_mounts` and
-    `executable_paths` need an image.
-
-    `stop()` deletes the machine. The machine is also created with a
-    delete-after timer of `runtime_timeout`, so boxd removes it even when a
-    crashed worker never calls `stop()`. Auto-suspend is off by default
-    (`sandbox_kwargs.auto_suspend_timeout: 0`) because a long command with no
-    network traffic would otherwise put the machine to sleep.
 
 `image_mounts` allows Uni-Agent to attach self-contained runtime images for black-box
 agent harnesses to task sandboxes while keeping harness dependencies isolated
@@ -583,6 +554,13 @@ After configuring a supported backend above, run the complete connectivity and p
 
     Sandboxes have no network access by default, so the demo's `pip install numpy` step
     fails unless `IMAGE` already contains numpy.
+
+=== "boxd"
+
+    ```bash
+    DEBUG_MODE=1 SANDBOX_PROVIDER=boxd IMAGE=python:3.12 \
+      python examples/quickstart/sandbox/demo.py
+    ```
 
 Next, [verify task oracle solutions](oracle-verification.md) against the configured sandbox before running agent inference or training.
 
