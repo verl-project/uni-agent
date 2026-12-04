@@ -151,7 +151,10 @@ async def run_task(
     prompt = task.get("prompt", [])
     with task_span(tools_kwargs, task_name=task_name, prompt=prompt) as span:
         task_instance = get_task(task)
-        result = await task_instance.run()
+        from uni_agent.sandbox_pause.sandbox_context import sandbox_session
+
+        with sandbox_session(session):
+            result = await task_instance.run()
         span.record_result(result, reward_posted=False)
         logger.info(
             "run_task done: task=%s reward=%s acc=%s finished=%s",

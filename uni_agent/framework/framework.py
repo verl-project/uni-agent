@@ -437,6 +437,15 @@ class GatewayAgentFramework(AgentFramework):
                 self._select_functions[runner_name] = _load_select_function(runner_config.custom_select_function)
             except (TypeError, ValueError) as exc:
                 raise type(exc)(f"agent_runners.{runner_name}: {exc}") from exc
+        pause_cfg = (
+            rollout_config.get("custom", {}).get("agent_framework", {}).get("sandbox_pause", {})
+            if rollout_config is not None
+            else {}
+        )
+        self._sandbox_pause = bool(pause_cfg.get("enabled", False))
+        self._episode_tasks: dict[str, asyncio.Task] = {}
+        self._cancel_reasons: dict[str, str] = {}
+        self._lifecycle_watchers: dict[str, asyncio.Task] = {}
 
     @classmethod
     def from_config(
@@ -926,9 +935,57 @@ class GatewayAgentFramework(AgentFramework):
                 sampling_params=sampling_params,
             )
 
-    async def _run_agent_episode(
+    async def shutdown(self):
+        tasks = list(self._episode_tasks.values())
+        for session_id in list(self._episode_tasks):
+            await self.cancel_rollout(session_id, "training_ended")
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        await self.gateway_manager.shutdown()
+
+    async def cancel_rollout(self, session_id: str, reason="cancelled"):
+        task = self._episode_tasks.get(session_id)
+        if task is None:
+            return {"rollout_id": session_id, "status": "NOT_RUNNING"}
+        if session_id in self._cancel_reasons:
+            return {"rollout_id": session_id, "status": "CANCEL_REQUESTED"}
+        self._cancel_reasons[session_id] = reason
+        logger.info("session %s: cancellation requested, reason=%s", session_id, reason)
+        task.cancel()
+        # Cleanup runs in the episode's existing cancellation handler; do not
+        # block trainer weight publication on slow remote sandbox teardown.
+        return {"rollout_id": session_id, "status": "CANCEL_REQUESTED"}
+
+    async def _run_agent_episode(self, **kwargs):
+        session_id = f"session-sample-{kwargs['sample_index']}-rollout-{kwargs['session_index']}-{uuid4().hex}"
+        self._episode_tasks[session_id] = asyncio.current_task()
+        try:
+            return await self._run_agent_episode_impl(session_id=session_id, **kwargs)
+        except asyncio.CancelledError:
+            if session_id in self._cancel_reasons:
+                raise RuntimeError(f"rollout cancelled: {self._cancel_reasons[session_id]}") from None
+            raise
+        finally:
+            watcher = self._lifecycle_watchers.pop(session_id, None)
+            if watcher is not None:
+                watcher.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await watcher
+            self._episode_tasks.pop(session_id, None)
+            self._cancel_reasons.pop(session_id, None)
+
+    async def _watch_lifecycle(self, session_id):
+        try:
+            reason = await self.gateway_manager.wait_failure(session_id)
+        except Exception as exc:
+            reason = f"lifecycle_owner_unavailable: {type(exc).__name__}"
+        if reason:
+            await self.cancel_rollout(session_id, reason)
+
+    async def _run_agent_episode_impl(
         self,
         *,
+        session_id: str,
         sample_fields: dict[str, object],
         sample_index: int,
         session_index: int,
@@ -938,7 +995,6 @@ class GatewayAgentFramework(AgentFramework):
         sampling_params: dict[str, object],
     ) -> tuple[list[Trajectory], dict[str, object]]:
         """Run one AgentRunner episode inside a Framework-created Gateway session."""
-        session_id = f"session-sample-{sample_index}-rollout-{session_index}-{uuid4().hex}"
         uid = str(sample_fields.get("uid", ""))
         session_trace = agent_loop_session(
             sample=sample_index,
@@ -973,6 +1029,8 @@ class GatewayAgentFramework(AgentFramework):
                 sampling_params=dict(sampling_params),
                 pass_through_message_history=select_fn is not None,
             )
+            if self._sandbox_pause:
+                self._lifecycle_watchers[session_id] = asyncio.create_task(self._watch_lifecycle(session_id))
             logger.info(
                 "session %s start: runner=%s sample_index=%s session_index=%s global_steps=%s",
                 session_id,
