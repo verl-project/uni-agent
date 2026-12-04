@@ -2186,3 +2186,12 @@ async def test_prompt_failure_counts_requested_sessions(fake_tq, monkeypatch):
     stats = await framework._run_batch_rollouts(prompts, global_steps=7, partition_id="train", num_sessions=8)
     assert stats["num_failed_sessions"] == 4
     assert stats["num_failed_uids"] == 2
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_agent_runner_ray_task_uses_spread_scheduling():
+    from uni_agent.framework import framework as framework_module
+
+    task = framework_module._run_agent_runner_ray_task
+    assert task._default_options.get("scheduling_strategy") == "SPREAD"

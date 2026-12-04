@@ -123,7 +123,9 @@ def _log_scope(log_context: LogContext | None):
     return sample_logging.from_context(log_context)
 
 
-@ray.remote
+# Use SPREAD scheduling so Ray's default hybrid packing does not concentrate
+# runner tasks onto heavily loaded rollout-engine hosts and trigger host OOMs.
+@ray.remote(scheduling_strategy="SPREAD")
 def _run_agent_runner_ray_task(
     *,
     runner_fqn: str,
