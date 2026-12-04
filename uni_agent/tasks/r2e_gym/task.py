@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 
 from pydantic import Field
+
+from uni_agent.logging import debug_inference
 
 from ..base import Task, TaskConfig, TaskResult
 from ..registry import register_task
@@ -140,19 +143,22 @@ class R2EGymTask(Task):
             f"task config: {json.dumps(task_config_dump, indent=2)}"
         )
 
+        sandbox_start = time.time()
         async with self.build_sandbox() as sandbox:
             from .reward import EVAL_ASSETS_PATH, compute_reward
 
-            setup = await sandbox.exec_shell(_SETUP_SCRIPT, workdir="/testbed", timeout=cfg.setup_timeout)
-            if setup.exit_code != 0:
-                detail = setup.stderr.strip() or setup.stdout.strip() or f"exit code {setup.exit_code}"
-                raise RuntimeError(f"failed to prepare R2E-Gym sandbox for {instance_id}: {detail}")
-            # Held-out runner and tests live on the host during the agent run, out of the agent's reach.
-            eval_assets = await sandbox.read_file(EVAL_ASSETS_PATH)
-            removed = await sandbox.exec(["rm", "-f", EVAL_ASSETS_PATH])
-            if removed.exit_code != 0:
-                detail = removed.stderr.strip() or f"exit code {removed.exit_code}"
-                raise RuntimeError(f"failed to remove staged R2E-Gym tests for {instance_id}: {detail}")
+            debug_inference.emit("sandbox", sandbox_start, time.time() - sandbox_start, image=cfg.sandbox.image)
+            with debug_inference.span("setup"):
+                setup = await sandbox.exec_shell(_SETUP_SCRIPT, workdir="/testbed", timeout=cfg.setup_timeout)
+                if setup.exit_code != 0:
+                    detail = setup.stderr.strip() or setup.stdout.strip() or f"exit code {setup.exit_code}"
+                    raise RuntimeError(f"failed to prepare R2E-Gym sandbox for {instance_id}: {detail}")
+                # Held-out runner and tests live on the host during the agent run, out of the agent's reach.
+                eval_assets = await sandbox.read_file(EVAL_ASSETS_PATH)
+                removed = await sandbox.exec(["rm", "-f", EVAL_ASSETS_PATH])
+                if removed.exit_code != 0:
+                    detail = removed.stderr.strip() or f"exit code {removed.exit_code}"
+                    raise RuntimeError(f"failed to remove staged R2E-Gym tests for {instance_id}: {detail}")
 
             agent_error = None
             if cfg.run_oracle_solution:
@@ -168,11 +174,19 @@ class R2EGymTask(Task):
                 finished = True
             else:
                 agent = self.build_agent()
-                agent_result = await agent.run(sandbox=sandbox, messages=cfg.prompt, workdir="/testbed")
+                with debug_inference.span("agent") as agent_span:
+                    agent_result = await agent.run(sandbox=sandbox, messages=cfg.prompt, workdir="/testbed")
+                    agent_span.update(
+                        steps=agent_result.info.get("steps"),
+                        num_tool_calls=agent_result.info.get("num_tool_calls"),
+                        finished=agent_result.finished,
+                    )
                 finished = agent_result.finished
                 agent_error = agent_result.info.get("error")
 
-            result = await compute_reward(sample, sandbox, eval_timeout=cfg.eval_timeout, eval_assets=eval_assets)
+            with debug_inference.span("reward") as reward_span:
+                result = await compute_reward(sample, sandbox, eval_timeout=cfg.eval_timeout, eval_assets=eval_assets)
+                reward_span["resolved"] = result.get("resolved")
             if isinstance(agent_error, str) and agent_error.strip():
                 result = {**result, "agent_error": agent_error}
             logger.info(f"R2E-Gym task done: resolved={result['resolved']}")

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import logging
 import shlex
+import time
 from typing import TYPE_CHECKING, Any
 
 from pydantic import Field
 
+from uni_agent.logging import debug_inference
 from uni_agent.tools import Toolbox
 
 from ..base import Agent, AgentConfig, AgentResult, RequestSamplingConfig
@@ -21,6 +23,38 @@ logger = logging.getLogger(__name__)
 
 #: Tool names that end the episode when the policy calls them.
 _FINISH_TOOLS = {"submit", "finish"}
+
+
+class _TurnTimer:
+    """Wall time of one ReAct turn and of its tool calls, reported as a ``turn`` span with DEBUG_INFERENCE_LOGS."""
+
+    def __init__(self, turn: int):
+        self.turn = turn
+        self.start = time.time()
+        self.tool_s = 0.0
+        self.num_tool_calls = 0
+        self.gen_info: dict[str, Any] = {}
+        self.stop: str | None = None
+
+    def add_tool(self, seconds: float) -> None:
+        self.tool_s += seconds
+        self.num_tool_calls += 1
+
+    def report(self) -> None:
+        if not debug_inference.enabled():
+            return
+        dur = time.time() - self.start
+        debug_inference.emit(
+            "turn",
+            self.start,
+            dur,
+            turn=self.turn,
+            tool_s=round(self.tool_s, 6),
+            num_tool_calls=self.num_tool_calls,
+            prompt_tokens=self.gen_info.get("prompt_tokens"),
+            completion_tokens=self.gen_info.get("completion_tokens"),
+            stop=self.stop,
+        )
 
 
 class ReActConfig(AgentConfig):
@@ -127,12 +161,38 @@ class ReActAgent(Agent):
     ) -> str:
         """Run one turn: query the policy, record its message, run its tool calls."""
         logger.info(f"{'=' * 25} STEP {info['steps']} {'=' * 25}")
+        turn_timer = _TurnTimer(info["steps"])
+        try:
+            turn_timer.stop = await self._step(cfg, model, toolbox, transcript, info, turn_timer)
+            return turn_timer.stop
+        except BaseException:
+            turn_timer.stop = "error"
+            raise
+        finally:
+            turn_timer.report()
 
+    async def _step(
+        self,
+        cfg: ReActConfig,
+        model: OpenAICompatibleChatModel,
+        toolbox: Toolbox,
+        transcript: list[dict[str, Any]],
+        info: dict[str, Any],
+        turn_timer: _TurnTimer,
+    ) -> str:
         # step 1: query the model
-        content, tool_calls, gen_info = await model.query(
-            transcript,
-            sampling_params=cfg.sampling_params_override.sampling_params(),
-        )
+        with debug_inference.span("model", turn=turn_timer.turn) as model_span:
+            content, tool_calls, gen_info = await model.query(
+                transcript,
+                sampling_params=cfg.sampling_params_override.sampling_params(),
+            )
+            model_span.update(
+                prompt_tokens=gen_info["prompt_tokens"],
+                completion_tokens=gen_info["completion_tokens"],
+                finish_reason=gen_info.get("finish_reason"),
+                num_tool_calls=len(tool_calls),
+            )
+        turn_timer.gen_info = gen_info
         info["total_tokens"] = gen_info["prompt_tokens"] + gen_info["completion_tokens"]
         finish_reason = gen_info.get("finish_reason")
         logger.info(
@@ -160,7 +220,11 @@ class ReActAgent(Agent):
             fn = tool_call.get("function", {})
             name = fn.get("name", "")
             logger.info(f"🎬 ACTION ({name}):\n{fn.get('arguments')}")
-            tool_result = await toolbox.call(name, fn.get("arguments"), timeout=cfg.action_timeout)
+            with debug_inference.span("tool", turn=turn_timer.turn, idx=idx, tool=name) as tool_span:
+                tool_start = time.monotonic()
+                tool_result = await toolbox.call(name, fn.get("arguments"), timeout=cfg.action_timeout)
+                turn_timer.add_tool(time.monotonic() - tool_start)
+                tool_span["status"] = tool_result.status
             observation = tool_result.to_observation()
             info["num_tool_calls"] += 1
             if tool_result.status == "timeout":  # a tool hit its own timeout (e.g. shell command_timeout)

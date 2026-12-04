@@ -7,6 +7,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
+from uni_agent.logging import debug_inference
 from uni_agent.rl_insight.adapter import task_span
 from uni_agent.sandbox import Sandbox
 from uni_agent.sandbox.registry import get_sandbox_cls
@@ -149,10 +150,18 @@ async def run_task(
     logger.info("run_task start: task=%s sample_index=%s", task_name, sample_index)
 
     prompt = task.get("prompt", [])
-    with task_span(tools_kwargs, task_name=task_name, prompt=prompt) as span:
+    metadata = task.get("metadata") if isinstance(task.get("metadata"), dict) else {}
+    with (
+        debug_inference.bind_rid(getattr(session, "session_id", None)),
+        debug_inference.span(
+            "trajectory", task=task_name, sample_index=sample_index, instance_id=metadata.get("instance_id")
+        ) as trajectory_span,
+        task_span(tools_kwargs, task_name=task_name, prompt=prompt) as span,
+    ):
         task_instance = get_task(task)
         result = await task_instance.run()
         span.record_result(result, reward_posted=False)
+        trajectory_span.update(reward=result.reward, finished=result.finished, status="ok")
         logger.info(
             "run_task done: task=%s reward=%s acc=%s finished=%s",
             task_name,
