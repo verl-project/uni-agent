@@ -53,7 +53,7 @@ jobs:
       - name: Install test dependencies
         run: |
           python -m pip install -e ./verl --no-deps
-          python -m pip install TransferQueue==0.1.11 pytest-asyncio pytest-cov pytest-custom_exit_code
+          python -m pip install TransferQueue==0.1.12 pytest-asyncio pytest-cov pytest-custom_exit_code
 
       # 3. Test with pytest
       - name: Test with pytest
@@ -101,7 +101,7 @@ jobs:
       - name: Install test dependencies
         run: |
           python -m pip install -e ./verl --no-deps
-          python -m pip install TransferQueue==0.1.11 pytest-asyncio pytest-cov pytest-custom_exit_code
+          python -m pip install TransferQueue==0.1.12 pytest-asyncio pytest-cov pytest-custom_exit_code
 
       # 3. Test with pytest
       - name: Test with pytest
@@ -148,7 +148,7 @@ jobs:
       - name: Install test dependencies
         run: |
           python -m pip install -e ./verl --no-deps
-          python -m pip install TransferQueue==0.1.11 pytest-asyncio pytest-cov pytest-custom_exit_code
+          python -m pip install TransferQueue==0.1.12 pytest-asyncio pytest-cov pytest-custom_exit_code
 
       # 3. Test with pytest
       - name: Test with pytest
@@ -195,7 +195,7 @@ jobs:
       - name: Install test dependencies
         run: |
           python -m pip install -e ./verl --no-deps
-          python -m pip install TransferQueue==0.1.11 pytest-asyncio pytest-cov pytest-custom_exit_code
+          python -m pip install TransferQueue==0.1.12 pytest-asyncio pytest-cov pytest-custom_exit_code
 
       # 3. Test with pytest
       - name: Test with pytest
