@@ -370,6 +370,33 @@ Uni-Agent supports multiple sandbox backends. Choose the backend that matches yo
     )
     ```
 
+=== "boxd"
+
+    **Remote cloud service.** [boxd](https://boxd.sh?ref=uni-agent) runs each sandbox on its own
+    microVM, a full Ubuntu machine with Docker. Install the SDK and set an API key; see
+    [Sandbox](../concepts/sandbox.md#boxd-boxd) for all options.
+
+    ```bash
+    pip install "boxd>=0.3.2"
+    export BOXD_API_KEY="<boxd-api-key>"
+    ```
+
+    ```python
+    from uni_agent.sandbox import SandboxConfig
+
+    config = SandboxConfig(
+        provider="boxd",
+        image="python:3.12",
+        runtime_timeout=3600,
+        sandbox_kwargs={
+            # Optional: region ("fra" or "nyc") and machine size.
+            "region": "nyc",
+            "vcpu": 2,
+            "memory": "8G",
+        },
+    )
+    ```
+
 `image_mounts` allows Uni-Agent to attach self-contained runtime images for black-box
 agent harnesses to task sandboxes while keeping harness dependencies isolated
 from task images; `executable_paths` exposes selected runtime commands.
@@ -528,13 +555,20 @@ After configuring a supported backend above, run the complete connectivity and p
     Sandboxes have no network access by default, so the demo's `pip install numpy` step
     fails unless `IMAGE` already contains numpy.
 
+=== "boxd"
+
+    ```bash
+    DEBUG_MODE=1 SANDBOX_PROVIDER=boxd IMAGE=python:3.12 \
+      python examples/quickstart/sandbox/demo.py
+    ```
+
 Next, [verify task oracle solutions](oracle-verification.md) against the configured sandbox before running agent inference or training.
 
 ## Build a Tool Image (Sidecar)
 
 You can ask an AI assistant to follow this section. Provide the tool's name, version, and any custom scripts or dependencies.
 
-On Docker, Modal, OpenYuanRong, or OpenJiuwen agent-dx, use [`image_mounts`](../concepts/sandbox.md#runtime-images) to add a tool without rebuilding the task image.
+On Docker, Modal, OpenYuanRong, OpenJiuwen agent-dx, or boxd, use [`image_mounts`](../concepts/sandbox.md#runtime-images) to add a tool without rebuilding the task image.
 Copy a Dockerfile and `build_tool.sh` into `examples/my_tool_swe_task/` from one of these examples:
 
 | Runtime | Dockerfile | Build script |
