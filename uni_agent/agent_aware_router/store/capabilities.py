@@ -21,13 +21,17 @@ metrics dependency with cache residency; the underlying cache layout is unchange
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..types import Layer, MetricKey
+from .cache_registry import CacheRegistryState
 from .contracts import MetricsReader
 from .kv_cache_store import KVCacheStore
 from .per_replica_store import PerReplicaStore
 from .per_request_store import PerRequestStore
+
+if TYPE_CHECKING:
+    from ..collectors.parse import KVCacheUpdate
 
 _STICKY_KEY = "sticky_replica"
 _TURN_KEY = "turn"
@@ -113,6 +117,19 @@ class KVState:
         self._kv = store
         self._metrics = metrics
 
+    def cache_registry_state(self, replica_id) -> CacheRegistryState:
+        """This replica's layout used by group-aware indexing and matching."""
+        return self._kv.registry_state(replica_id)
+
+    def refresh_replica_metadata(self, replica_id, metadata):
+        return self._kv.refresh_replica_metadata(replica_id, metadata)
+
+    def metadata_status(self, replica_id):
+        return self._kv.metadata_status(replica_id)
+
+    def get_cache_status(self):
+        return self._kv.get_cache_status()
+
     def get_block_size(self) -> int | None:
         """Get learned block size.
 
@@ -130,80 +147,26 @@ class KVState:
         if self._kv.block_size is None:
             self._kv.block_size = size
 
-    def add_kv_blocks(self, node_id: str, block_hashes: list[str], layer: Layer = Layer.GPU) -> None:
-        """Add KV cache blocks to a node.
+    def hash_schema(self) -> tuple[int, int | None, int]:
+        return self._kv.hash_schema()
 
-        Args:
-            node_id: Target node.
-            block_hashes: List of local prefix hashes to add.
-            layer: Cache layer (``Layer.GPU``/``Layer.CPU``/``Layer.SSD``).
-        """
-        self._kv.add_blocks(node_id, block_hashes, layer=layer)
+    def apply_kv_update(self, update: KVCacheUpdate) -> bool:
+        return self._kv.apply_update(update)
 
-    def record_dispatch_blocks(self, node_id: str, block_hashes: list[str]) -> int:
-        """Mark a dispatched request's prefix blocks resident on a node (GPU).
-
-        The acquire path calls this so the resident index learns the prefix
-        immediately instead of waiting for the engine's kv-events; idempotent
-        against the later ``BlockStored``.
-
-        Args:
-            node_id: The replica the request was dispatched to.
-            block_hashes: The request's full-block chained prefix hashes.
-
-        Returns:
-            Number of blocks this call newly made resident (0 for a full hit).
-        """
-        return self._kv.record_dispatch_blocks(node_id, block_hashes)
-
-    def remove_kv_blocks(self, node_id: str, block_hashes: list[str], layer: Layer = Layer.GPU) -> None:
-        """Remove KV cache blocks from a node.
-
-        Args:
-            node_id: Target node.
-            block_hashes: List of local prefix hashes to remove.
-            layer: Cache layer (``Layer.GPU``/``Layer.CPU``/``Layer.SSD``).
-        """
-        self._kv.remove_blocks(node_id, block_hashes, layer=layer)
+    def estimate_prefixes(self, replica_ids, hashes, query_tokens):
+        return self._kv.estimate_prefixes(replica_ids, hashes, query_tokens)
 
     def clear_kv_resident_blocks(self, replica_id: str) -> None:
-        """Clear residency while preserving live request pins and stream readiness."""
+        """Clear reported residency without discarding request reservations."""
         self._kv.clear_resident_blocks(replica_id)
 
-    def get_kv_block_count(self) -> int:
-        """Return the number of unique block hashes currently cached."""
-        return len(self._kv.replicas_by_block)
-
-    def kv_node_has_blocks(self, node_id: str) -> bool:
-        """Return True if node_id appears in at least one cached block."""
-        return any(node_id in replicas for replicas in self._kv.replicas_by_block.values())
-
-    def has_kv_block(self, block_hash: str) -> bool:
-        """Return True if block_hash is present in the cache index."""
-        return block_hash in self._kv.replicas_by_block
+    def record_dispatch_blocks(self, replica_id: str, hashes: list[str]) -> int:
+        return self._kv.record_dispatch_blocks(replica_id, hashes)
 
     def get_layer_prefix_hit_rate(
-        self,
-        node_id: str,
-        hash_strs: list[str],
-        layer: Layer = Layer.GPU,
+        self, node_id: str, hash_strs: list[str], layer: Layer = Layer.GPU, *, query_tokens: int | None = None
     ) -> float:
-        """Query prefix-cache hit rate for a node at a given layer.
-
-        Args:
-            node_id: Target node.
-            hash_strs: Precomputed ``str(h)`` chain of the prompt's full-block
-                prefix hashes (computed once by the caller and shared across
-                replicas/layers).
-            layer: Cache layer (``Layer.GPU``/``Layer.CPU``/``Layer.SSD``).
-
-        Only the GPU layer is backed by a reverse index today; CPU/SSD return
-        0.0 (see ``KVCacheStore.get_layer_prefix_hit_rate``).
-
-        Returns:
-            Hit rate 0.0–1.0.
-        """
-        return self._kv.get_layer_prefix_hit_rate(node_id, hash_strs, layer)
+        return self._kv.get_layer_prefix_hit_rate(node_id, hash_strs, layer, query_tokens=query_tokens)
 
     def kv_cache_load(self, node_id: str) -> float:
         """KV-cache load = ``retained_blocks / num_gpu_blocks`` (∈ [0,1]).

@@ -12,63 +12,36 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Parser abstract base and its update return types.
-
-A ``Parser`` turns a raw transport payload (bytes/str) into a structured
-update that the application sink applies to the store.  The update types
-(``KVCacheUpdate``, ``MetricsUpdate``) live here, next to the base, because
-they are the parser's output contract — the layer that both produces and
-consumes them.
-"""
+"""Parser abstract base and ordered collector updates."""
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal, NamedTuple
 
-from ...types import InflightUpdate, Layer
+from ...types import InflightUpdate
+
+
+class KVBlockChange(NamedTuple):
+    """Add/remove adjust resident references; forget_hint withdraws a located prediction."""
+
+    action: Literal["add", "remove", "forget_hint", "clear"]
+    group_idx: int | None = None
+    local_hash: str | None = None
 
 
 @dataclass
 class KVCacheUpdate:
-    """Mutable accumulator for KVCacheStore updates, built by the parser.
-
-    The parser dispatches each event to a handler that calls ``add``/``remove``
-    to fold blocks in; the updater then reads ``add_blocks``/``remove_blocks``
-    to write the store.
-
-    Attributes:
-        replica_id: Target endpoint identifier.
-        add_blocks: layer → block hashes accumulated to add.
-        remove_blocks: layer → block hashes accumulated to remove.
-        clear_all: If True, clear all blocks for this node.
-        block_size: Block size learned from the first BlockStored (None until then).
-    """
+    """Ordered local-prefix changes translated against one replica layout generation."""
 
     replica_id: str
-    add_blocks: dict[Layer, list[str]] = field(default_factory=dict)
-    remove_blocks: dict[Layer, list[str]] = field(default_factory=dict)
-    clear_all: bool = False
+    changes: list[KVBlockChange] = field(default_factory=list)
+    generation: int = 0
     block_size: int | None = None
-
-    def add(self, layer: Layer, block_hashes: list[str]) -> None:
-        """Fold stored blocks into ``add_blocks`` under ``layer``."""
-        self.add_blocks.setdefault(layer, []).extend(block_hashes)
-
-    def remove(self, layer: Layer, block_hashes: list[str]) -> None:
-        """Fold removed blocks into ``remove_blocks`` under ``layer``."""
-        self.remove_blocks.setdefault(layer, []).extend(block_hashes)
-
-    def clear(self) -> None:
-        """Clear the replica, superseding block operations accumulated so far."""
-        self.clear_all = True
-        self.add_blocks.clear()
-        self.remove_blocks.clear()
-
-    def set_block_size(self, size: int) -> None:
-        """Set the learned block size (first BlockStored wins; set by the parser)."""
-        self.block_size = size
+    retained_blocks: int = 0
+    status: str = "warming"
+    reason: str | None = None
 
 
 @dataclass
@@ -141,5 +114,5 @@ class Parser(ABC):
 
         Returns:
             A single update, a list of updates (applied in order), or ``None``
-            if parsing fails or the payload type is not handled.
+            for skipped input.
         """
