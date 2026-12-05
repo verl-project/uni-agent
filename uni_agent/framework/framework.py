@@ -7,9 +7,10 @@ import io
 import json
 import logging
 import math
+import numbers
 import os
 import random
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from functools import cache, partial
@@ -324,6 +325,80 @@ def _attach_runner_reward_info(trajectories: list[Trajectory], task_result: Task
     ]
 
 
+_SEGMENT_BOUNDARIES_KEY = "segment_boundaries"
+_SEGMENT_REWARDS_KEY = "segment_rewards"
+
+
+def _has_segment_payload(trajectory: Trajectory) -> bool:
+    extra_fields = trajectory.extra_fields or {}
+    return extra_fields.get(_SEGMENT_BOUNDARIES_KEY) is not None or extra_fields.get(_SEGMENT_REWARDS_KEY) is not None
+
+
+def _validate_segment_payload(
+    trajectory: Trajectory,
+    *,
+    uid: str,
+    session_index: int,
+) -> tuple[list[dict[str, int]], list[float]] | None:
+    """Validate and normalize a trajectory's optional segment reward payload.
+
+    The payload lives in ``trajectory.extra_fields`` and is authored by the
+    runner/agent, which owns the segment structure. Phase 1 only transports it:
+    the framework validates the spans against the response tokens and lifts them
+    to top-level TransferQueue fields. No consumer is required for the fields to
+    be inert.
+    """
+    extra_fields = trajectory.extra_fields or {}
+    boundaries = extra_fields.get(_SEGMENT_BOUNDARIES_KEY)
+    rewards = extra_fields.get(_SEGMENT_REWARDS_KEY)
+    where = f"segment payload for uid={uid!r} session_index={session_index}"
+    if boundaries is None and rewards is None:
+        return None
+    if boundaries is None or rewards is None:
+        raise ValueError(f"{where} must provide both {_SEGMENT_BOUNDARIES_KEY} and {_SEGMENT_REWARDS_KEY}")
+    if not isinstance(boundaries, list) or not isinstance(rewards, list):
+        raise ValueError(f"{where} must use lists for both fields")
+    if not boundaries:
+        raise ValueError(f"{where} is present but empty")
+    if len(boundaries) != len(rewards):
+        raise ValueError(f"{where} has {len(boundaries)} boundaries but {len(rewards)} rewards")
+
+    response_length = len(trajectory.response_ids)
+    response_mask = trajectory.response_mask
+    normalized_boundaries: list[dict[str, int]] = []
+    normalized_rewards: list[float] = []
+    previous_end = 0
+    for index, (boundary, reward) in enumerate(zip(boundaries, rewards, strict=True)):
+        if not isinstance(boundary, Mapping):
+            raise ValueError(f"{where} boundary[{index}] must be a mapping")
+        start = boundary.get("response_start")
+        end = boundary.get("response_end")
+        if isinstance(start, bool) or not isinstance(start, numbers.Integral):
+            raise ValueError(f"{where} boundary[{index}].response_start must be an int")
+        if isinstance(end, bool) or not isinstance(end, numbers.Integral):
+            raise ValueError(f"{where} boundary[{index}].response_end must be an int")
+        start = int(start)
+        end = int(end)
+        if not 0 <= start < end <= response_length:
+            raise ValueError(
+                f"{where} boundary[{index}] ({start}, {end}) must satisfy "
+                f"0 <= response_start < response_end <= response_length ({response_length})"
+            )
+        if start < previous_end:
+            raise ValueError(f"{where} boundaries must be ordered and non-overlapping at index {index}")
+        if not any(response_mask[start:end]):
+            raise ValueError(f"{where} boundary[{index}] covers no trainable (response_mask=1) token")
+        if isinstance(reward, bool) or not isinstance(reward, numbers.Real):
+            raise ValueError(f"{where} reward[{index}] must be a number")
+        normalized_reward = float(reward)
+        if not math.isfinite(normalized_reward):
+            raise ValueError(f"{where} reward[{index}] must be finite")
+        normalized_boundaries.append({"response_start": start, "response_end": end})
+        normalized_rewards.append(normalized_reward)
+        previous_end = end
+    return normalized_boundaries, normalized_rewards
+
+
 def _trajectory_to_reward_dataproto(trajectory, sample_fields, task_result: TaskResult):
     """Build a single-sample DataProto for RewardLoopWorker.compute_score.
 
@@ -403,6 +478,8 @@ class GatewayAgentFramework(AgentFramework):
         rollout_config=None,
         log_dir: str | None = None,
         mask_unfinished_episode: bool = False,
+        emit_loss_weight: bool = False,
+        emit_segment_rewards: bool = False,
         trajectory_postprocessor: TrajectoryPostprocessor | None = None,
         trajectory_postprocessor_kwargs: dict[str, object] | None = None,
     ):
@@ -425,6 +502,8 @@ class GatewayAgentFramework(AgentFramework):
         self._semaphore_loop: asyncio.AbstractEventLoop | None = None
         self._log_dir = log_dir
         self._mask_unfinished_episode = mask_unfinished_episode
+        self._emit_loss_weight = emit_loss_weight
+        self._emit_segment_rewards = emit_segment_rewards
         self._trajectory_postprocessor = trajectory_postprocessor
         self._trajectory_postprocessor_kwargs = trajectory_postprocessor_kwargs or {}
         # Preloaded so a bad reference fails at start-up, and kept per runner so a
@@ -494,6 +573,13 @@ class GatewayAgentFramework(AgentFramework):
         if type(mask_unfinished_episode) is not bool:
             raise ValueError("actor_rollout_ref.rollout.custom.agent_framework.mask_unfinished_episode must be a bool")
 
+        emit_loss_weight = af_cfg.get("emit_loss_weight", False)
+        if type(emit_loss_weight) is not bool:
+            raise ValueError("actor_rollout_ref.rollout.custom.agent_framework.emit_loss_weight must be a bool")
+        emit_segment_rewards = af_cfg.get("emit_segment_rewards", False)
+        if type(emit_segment_rewards) is not bool:
+            raise ValueError("actor_rollout_ref.rollout.custom.agent_framework.emit_segment_rewards must be a bool")
+
         postprocessor_fqn = af_cfg.get("trajectory_postprocessor_fqn")
         postprocessor_kwargs = af_cfg.get("trajectory_postprocessor_kwargs")
         if postprocessor_kwargs is None:
@@ -526,6 +612,8 @@ class GatewayAgentFramework(AgentFramework):
             "rollout_config": config.actor_rollout_ref.rollout,
             "log_dir": log_dir,
             "mask_unfinished_episode": mask_unfinished_episode,
+            "emit_loss_weight": emit_loss_weight,
+            "emit_segment_rewards": emit_segment_rewards,
             "trajectory_postprocessor": trajectory_postprocessor,
             "trajectory_postprocessor_kwargs": trajectory_postprocessor_kwargs,
         }
@@ -1368,6 +1456,15 @@ class GatewayAgentFramework(AgentFramework):
         keys = []
         fields = []
         tags = []
+        emit_segment_rewards = getattr(self, "_emit_segment_rewards", False)
+        if emit_segment_rewards:
+            with_payload = [_has_segment_payload(trajectory) for trajectory in trajectories]
+            if any(with_payload) and not all(with_payload):
+                raise ValueError(
+                    f"segment payload for uid={uid!r} session_index={session_index} must be present on every "
+                    "retained trajectory or on none of them"
+                )
+        loss_weight = 1.0 / len(trajectories) if getattr(self, "_emit_loss_weight", False) and trajectories else None
         for index, trajectory in enumerate(trajectories):
             field, tag = self._trajectory_to_tq_field_and_tag(
                 trajectory=trajectory,
@@ -1375,6 +1472,7 @@ class GatewayAgentFramework(AgentFramework):
                 session_index=session_index,
                 global_steps=global_steps,
                 uid=uid,
+                loss_weight=loss_weight,
             )
             keys.append(f"{uid}_{session_index}_{index}")
             fields.append(field)
@@ -1395,6 +1493,7 @@ class GatewayAgentFramework(AgentFramework):
         session_index: int,
         global_steps: int | None,
         uid: str,
+        loss_weight: float | None = None,
     ) -> tuple[dict[str, object], dict[str, object]]:
         prompts = torch.tensor(trajectory.prompt_ids, dtype=torch.long)
         responses = torch.tensor(trajectory.response_ids, dtype=torch.long)
@@ -1462,8 +1561,25 @@ class GatewayAgentFramework(AgentFramework):
             rm_scores[-1] = float(trajectory.reward_score)
         field["rm_scores"] = rm_scores
 
+        if loss_weight is not None:
+            weight = float(loss_weight)
+            if not math.isfinite(weight) or weight <= 0.0:
+                raise ValueError(f"loss_weight for uid={uid!r} session_index={session_index} must be finite and > 0")
+            field["loss_weight"] = torch.tensor(weight, dtype=torch.float32)
+
+        tq_extra_fields = dict(trajectory.extra_fields)
+        if getattr(self, "_emit_segment_rewards", False):
+            segment_payload = _validate_segment_payload(trajectory, uid=uid, session_index=session_index)
+            if segment_payload is not None:
+                segment_boundaries, segment_rewards = segment_payload
+                field[_SEGMENT_BOUNDARIES_KEY] = segment_boundaries
+                field[_SEGMENT_REWARDS_KEY] = segment_rewards
+                # The canonical copy lives in the top-level fields; do not duplicate it.
+                tq_extra_fields.pop(_SEGMENT_BOUNDARIES_KEY, None)
+                tq_extra_fields.pop(_SEGMENT_REWARDS_KEY, None)
+
         field["extra_fields"] = {
-            **trajectory.extra_fields,
+            **tq_extra_fields,
             "reward_extra_info": dict(trajectory.reward_metrics),
         }
         # Framework-owned masks must win over same-named Gateway extra fields.

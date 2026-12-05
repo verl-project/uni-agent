@@ -157,6 +157,9 @@ A trajectory postprocessor receives a deep copy of `TaskResult` as the
 `task_result` keyword argument. It can inspect or modify this copy without
 affecting subsequent scoring. Returned trajectories must preserve their
 `finished`, `reward_score`, and `reward_metrics` fields.
+Framework-managed runs can optionally transport per-segment rewards and a
+per-row `loss_weight` next to the scalar episode reward; see
+[Segment-Level Reward Transport](gateway-and-trajectories.md#segment-level-reward-transport).
 When streaming Reward Loop Worker handles are available, the Framework passes
 the complete Runner result under `extra_info["runner_reward_info"]` to a
 configured custom scorer. Without such a scorer, a non-`None` Runner reward is

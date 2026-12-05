@@ -20,7 +20,7 @@ from tests.uni_agent.framework.support import (
     _trajectory,
 )
 from tests.uni_agent.support import logging_runner
-from uni_agent.framework.framework import GatewayAgentFramework, _align_routed_experts
+from uni_agent.framework.framework import GatewayAgentFramework, _align_routed_experts, _validate_segment_payload
 from uni_agent.gateway.session import Trajectory
 from uni_agent.tasks import TaskResult
 from verl.utils import tensordict_utils as tu
@@ -2186,3 +2186,264 @@ async def test_prompt_failure_counts_requested_sessions(fake_tq, monkeypatch):
     stats = await framework._run_batch_rollouts(prompts, global_steps=7, partition_id="train", num_sessions=8)
     assert stats["num_failed_sessions"] == 4
     assert stats["num_failed_uids"] == 2
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_loss_weight_is_emitted_per_retained_trajectory(fake_tq):
+    async def runner(**kwargs):
+        return TaskResult(reward=0.5, finished=True)
+
+    trajectories = [
+        _trajectory(response_ids=[20, 21], response_mask=[1, 1]),
+        _trajectory(response_ids=[30, 31, 32], response_mask=[1, 0, 1]),
+    ]
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(runner)},
+        gateway_manager=_FakeGatewayManager({"session-sample-0-rollout-0": trajectories}),
+        emit_loss_weight=True,
+    )
+
+    await framework.generate_sequences(_build_prompts(count=1))
+
+    batch = fake_tq.batch_puts[0]
+    assert batch["keys"] == ["uid-0_0_0", "uid-0_0_1"]
+    assert batch["fields"]["loss_weight"].tolist() == pytest.approx([0.5, 0.5])
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_loss_weight_and_segment_fields_are_absent_by_default(fake_tq):
+    async def runner(**kwargs):
+        return TaskResult(reward=0.5, finished=True)
+
+    trajectory = _trajectory(
+        response_ids=[20, 21],
+        response_mask=[1, 1],
+        extra_fields={
+            "segment_boundaries": [{"response_start": 0, "response_end": 2}],
+            "segment_rewards": [0.5],
+        },
+    )
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(runner)},
+        gateway_manager=_FakeGatewayManager({"session-sample-0-rollout-0": [trajectory]}),
+    )
+
+    await framework.generate_sequences(_build_prompts(count=1))
+
+    fields = fake_tq.batch_puts[0]["fields"]
+    assert "loss_weight" not in fields.keys()
+    assert "segment_boundaries" not in fields.keys()
+    assert "segment_rewards" not in fields.keys()
+    assert tu.get(fields, "extra_fields")[0]["segment_boundaries"] == [{"response_start": 0, "response_end": 2}]
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_segment_payload_is_lifted_to_tq_fields(fake_tq):
+    async def runner(**kwargs):
+        return TaskResult(reward=0.5, finished=True)
+
+    boundaries = [
+        {"response_start": 0, "response_end": 2},
+        {"response_start": 2, "response_end": 3},
+    ]
+    trajectory = _trajectory(
+        response_ids=[20, 21, 22],
+        response_mask=[1, 0, 1],
+        extra_fields={
+            "segment_boundaries": boundaries,
+            "segment_rewards": [0.25, 0.75],
+            "keep_me": 7,
+        },
+    )
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(runner)},
+        gateway_manager=_FakeGatewayManager({"session-sample-0-rollout-0": [trajectory]}),
+        emit_segment_rewards=True,
+    )
+
+    await framework.generate_sequences(_build_prompts(count=1))
+
+    fields = fake_tq.batch_puts[0]["fields"]
+    assert tu.get(fields, "segment_boundaries") == [boundaries]
+    assert tu.get(fields, "segment_rewards") == [[0.25, 0.75]]
+    extra = tu.get(fields, "extra_fields")[0]
+    assert "segment_boundaries" not in extra
+    assert "segment_rewards" not in extra
+    assert extra["keep_me"] == 7
+    # The scalar reward channel is unchanged by the optional transport fields.
+    assert fields["rm_scores"][0].tolist() == [0.0, 0.0, 0.5]
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_mixed_segment_payload_presence_is_rejected(fake_tq):
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(_async_noop_runner)},
+        gateway_manager=_FakeGatewayManager({}),
+        emit_segment_rewards=True,
+    )
+    trajectories = [
+        _trajectory(
+            response_ids=[20, 21],
+            response_mask=[1, 1],
+            extra_fields={
+                "segment_boundaries": [{"response_start": 0, "response_end": 2}],
+                "segment_rewards": [0.5],
+            },
+        ),
+        _trajectory(response_ids=[30], response_mask=[1]),
+    ]
+
+    with pytest.raises(ValueError, match="every retained trajectory"):
+        await framework._write_session_trajectories_to_tq(
+            uid="uid-0",
+            session_index=0,
+            trajectories=trajectories,
+            sample_fields={"uid": "uid-0"},
+            global_steps=7,
+            partition_id="train",
+        )
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.parametrize(
+    ("extra_fields", "error_match"),
+    [
+        (
+            {"segment_boundaries": [{"response_start": 0, "response_end": 3}]},
+            "must provide both",
+        ),
+        (
+            {
+                "segment_boundaries": [{"response_start": 0, "response_end": 3}],
+                "segment_rewards": [0.5, 0.6],
+            },
+            "boundaries but 2 rewards",
+        ),
+        (
+            {"segment_boundaries": [], "segment_rewards": []},
+            "present but empty",
+        ),
+        (
+            {
+                "segment_boundaries": [{"response_start": 0, "response_end": 4}],
+                "segment_rewards": [0.5],
+            },
+            "must satisfy",
+        ),
+        (
+            {
+                "segment_boundaries": [
+                    {"response_start": 0, "response_end": 2},
+                    {"response_start": 1, "response_end": 3},
+                ],
+                "segment_rewards": [0.5, 0.5],
+            },
+            "ordered and non-overlapping",
+        ),
+        (
+            {
+                "segment_boundaries": [{"response_start": 1, "response_end": 2}],
+                "segment_rewards": [0.5],
+            },
+            "no trainable",
+        ),
+        (
+            {
+                "segment_boundaries": [{"response_start": 0, "response_end": 2}],
+                "segment_rewards": [float("nan")],
+            },
+            "must be finite",
+        ),
+        (
+            {
+                "segment_boundaries": [{"response_start": True, "response_end": 2}],
+                "segment_rewards": [0.5],
+            },
+            "response_start must be an int",
+        ),
+    ],
+)
+def test_segment_payload_validation_rejects_invalid_payloads(extra_fields, error_match):
+    trajectory = _trajectory(
+        response_ids=[20, 21, 22],
+        response_mask=[1, 0, 1],
+        extra_fields=extra_fields,
+    )
+
+    with pytest.raises(ValueError, match=error_match):
+        _validate_segment_payload(trajectory, uid="uid-0", session_index=0)
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_segment_payload_validation_accepts_gaps_and_observation_tokens():
+    trajectory = _trajectory(
+        response_ids=[20, 21, 22],
+        response_mask=[1, 0, 1],
+        extra_fields={
+            "segment_boundaries": [
+                {"response_start": 0, "response_end": 2},
+                {"response_start": 2, "response_end": 3},
+            ],
+            "segment_rewards": [0.25, 0.75],
+        },
+    )
+
+    assert _validate_segment_payload(trajectory, uid="uid-0", session_index=0) == (
+        [
+            {"response_start": 0, "response_end": 2},
+            {"response_start": 2, "response_end": 3},
+        ],
+        [0.25, 0.75],
+    )
+
+
+@pytest.mark.cpu
+@pytest.mark.parametrize("flag", ["emit_loss_weight", "emit_segment_rewards"])
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_framework_rejects_non_boolean_reward_contract_config(flag):
+    with pytest.raises(ValueError, match=f"{flag} must be a bool"):
+        await _build_framework_with_agent_runners(
+            agent_runners={"runner": _inline_runner_config(_async_noop_runner)},
+            gateway_manager=_FakeGatewayManager({}),
+            **{flag: "true"},
+        )
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_segment_payload_with_null_values_is_treated_as_absent():
+    trajectory = _trajectory(
+        extra_fields={"segment_boundaries": None, "segment_rewards": None},
+    )
+
+    assert _validate_segment_payload(trajectory, uid="uid-0", session_index=0) is None
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_segment_payload_accepts_numpy_scalars():
+    trajectory = _trajectory(
+        response_ids=[20, 21],
+        response_mask=[1, 1],
+        extra_fields={
+            "segment_boundaries": [{"response_start": np.int64(0), "response_end": np.int64(2)}],
+            "segment_rewards": [np.float32(0.5)],
+        },
+    )
+
+    boundaries, rewards = _validate_segment_payload(trajectory, uid="uid-0", session_index=0)
+    assert boundaries == [{"response_start": 0, "response_end": 2}]
+    assert rewards == pytest.approx([0.5])
+    assert type(boundaries[0]["response_start"]) is int
+    assert type(rewards[0]) is float
