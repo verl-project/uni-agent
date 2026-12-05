@@ -2313,6 +2313,7 @@ async def test_mixed_segment_payload_presence_is_rejected(fake_tq):
 
 
 @pytest.mark.cpu
+@pytest.mark.level0
 @pytest.mark.parametrize(
     ("extra_fields", "error_match"),
     [
@@ -2383,6 +2384,7 @@ def test_segment_payload_validation_rejects_invalid_payloads(extra_fields, error
 
 
 @pytest.mark.cpu
+@pytest.mark.level0
 def test_segment_payload_validation_accepts_gaps_and_observation_tokens():
     trajectory = _trajectory(
         response_ids=[20, 21, 22],
@@ -2419,6 +2421,7 @@ async def test_framework_rejects_non_boolean_reward_contract_config(flag):
 
 
 @pytest.mark.cpu
+@pytest.mark.level0
 def test_segment_payload_with_null_values_is_treated_as_absent():
     trajectory = _trajectory(
         extra_fields={"segment_boundaries": None, "segment_rewards": None},
@@ -2428,6 +2431,7 @@ def test_segment_payload_with_null_values_is_treated_as_absent():
 
 
 @pytest.mark.cpu
+@pytest.mark.level0
 def test_segment_payload_accepts_numpy_scalars():
     trajectory = _trajectory(
         response_ids=[20, 21],
