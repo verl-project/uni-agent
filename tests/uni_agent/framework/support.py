@@ -61,6 +61,8 @@ async def _build_framework_with_agent_runners(
     topk_log_probs: int = 0,
     log_dir: str | None = None,
     mask_unfinished_episode: bool = False,
+    emit_loss_weight: bool = False,
+    emit_segment_rewards: bool = False,
     trajectory_postprocessor_fqn: str | None = None,
     trajectory_postprocessor_kwargs: object | None = None,
     reward_config: dict[str, object] | None = None,
@@ -68,6 +70,8 @@ async def _build_framework_with_agent_runners(
     agent_framework_cfg: dict[str, object] = {
         "agent_runners": agent_runners,
         "mask_unfinished_episode": mask_unfinished_episode,
+        "emit_loss_weight": emit_loss_weight,
+        "emit_segment_rewards": emit_segment_rewards,
     }
     if log_dir is not None:
         agent_framework_cfg["log_dir"] = log_dir

@@ -497,6 +497,53 @@ episode rewards only. verl can train from token-level reward tensors, but
 producing process rewards through a Worker requires a separate token- or
 step-aligned output contract rather than placing arrays in validation metrics.
 
+## Segment-Level Reward Transport
+
+The transport half of the segment-level reward contract
+([RFC #360](https://github.com/verl-project/uni-agent/issues/360)) lets a
+Runner carry per-segment rewards and a per-row loss weight next to the scalar
+episode reward. It is disabled by default and writes nothing new when off.
+
+```yaml
+actor_rollout_ref:
+  rollout:
+    custom:
+      agent_framework:
+        emit_loss_weight: true      # write loss_weight = 1/N per retained trajectory
+        emit_segment_rewards: true  # lift the segment payload to top-level fields
+```
+
+The Runner or Agent authors the payload on a trajectory's extra fields, using
+response-token offsets for the spans it intends to train:
+
+```python
+trajectory.extra_fields["segment_boundaries"] = [
+    {"response_start": 0, "response_end": 5120},
+    {"response_start": 5120, "response_end": 18944},
+]
+trajectory.extra_fields["segment_rewards"] = [0.15, 0.60]
+```
+
+With `emit_segment_rewards` enabled, the Framework validates the payload and
+writes it as the top-level TransferQueue fields `segment_boundaries` and
+`segment_rewards`, then removes the original keys from the written
+`extra_fields`. Validation requires both fields together, non-empty and
+equal-length lists, integer spans with
+`0 <= response_start < response_end <= len(response_ids)`, ordered and
+non-overlapping spans, at least one `response_mask=1` token per span, and
+finite numeric rewards. A session must provide the payload on every retained
+trajectory or on none of them; mixed sessions fail instead of silently
+dropping the fields. An invalid payload fails the session.
+
+`loss_weight` is written per session as `1/N` for the N retained trajectories
+after selection and postprocessing. It targets the session-equal objective
+under `seq-mean-token-mean`; under `token-mean` the weight does not recover a
+session-mean objective. The field follows verl's `loss_weight` contract
+([verl #7580](https://github.com/verl-project/verl/pull/7580)). The consumer for
+segment fields — an opt-in advantage estimator and loss aggregation — is a
+separate verl-side change; on trainers without it the fields are inert.
+`rm_scores` is unchanged in all cases.
+
 ## TransferQueue
 
 TransferQueue decouples asynchronous rollout generation from the trainer.

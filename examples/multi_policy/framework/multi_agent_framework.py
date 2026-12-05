@@ -51,6 +51,8 @@ class MultiAgentGatewayFramework(GatewayAgentFramework):
         rollout_config=None,
         log_dir: str | None = None,
         mask_unfinished_episode: bool = False,
+        emit_loss_weight: bool = False,
+        emit_segment_rewards: bool = False,
         trajectory_postprocessor: TrajectoryPostprocessor | None = None,
         trajectory_postprocessor_kwargs: dict[str, object] | None = None,
     ):
@@ -69,6 +71,8 @@ class MultiAgentGatewayFramework(GatewayAgentFramework):
             rollout_config=rollout_config,
             log_dir=log_dir,
             mask_unfinished_episode=mask_unfinished_episode,
+            emit_loss_weight=emit_loss_weight,
+            emit_segment_rewards=emit_segment_rewards,
             trajectory_postprocessor=trajectory_postprocessor,
             trajectory_postprocessor_kwargs=trajectory_postprocessor_kwargs,
         )
