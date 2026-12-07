@@ -18,6 +18,8 @@ from uni_agent.logging.redaction import _redact_sensitive_text
         ("BASE_URL=https://ark.example API_KEY=secret-value", "https://ark.example"),
         ("launch (endpoint=https://ark.example/api/compatible)", "https://ark.example/api/compatible"),
         ("Authorization: Bearer secret-token", "secret-token"),
+        ("X-Auth: private-token", "private-token"),
+        ("ADX_TOKEN=private-token", "private-token"),
         ("unexpected key ark-12345678-1234-1234-1234-123456789012", "ark-12345678-1234-1234-1234-123456789012"),
     ],
 )
