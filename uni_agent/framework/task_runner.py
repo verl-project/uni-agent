@@ -150,18 +150,18 @@ async def run_task(
     logger.info("run_task start: task=%s sample_index=%s", task_name, sample_index)
 
     prompt = task.get("prompt", [])
-    metadata = task.get("metadata") if isinstance(task.get("metadata"), dict) else {}
+    instance_id = (task.get("metadata") or {}).get("instance_id")
     with (
         debug_inference.bind_rid(getattr(session, "session_id", None)),
         debug_inference.span(
-            "trajectory", task=task_name, sample_index=sample_index, instance_id=metadata.get("instance_id")
+            "trajectory", task=task_name, sample_index=sample_index, instance_id=instance_id
         ) as trajectory_span,
         task_span(tools_kwargs, task_name=task_name, prompt=prompt) as span,
     ):
         task_instance = get_task(task)
         result = await task_instance.run()
         span.record_result(result, reward_posted=False)
-        trajectory_span.update(reward=result.reward, finished=result.finished, status="ok")
+        trajectory_span.update(reward=result.reward, finished=result.finished)
         logger.info(
             "run_task done: task=%s reward=%s acc=%s finished=%s",
             task_name,

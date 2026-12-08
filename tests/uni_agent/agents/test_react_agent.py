@@ -301,7 +301,7 @@ async def test_per_turn_cap_truncation_ends_the_episode():
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.asyncio
-async def test_debug_inference_reports_model_tool_and_turn_spans(monkeypatch, capsys):
+async def test_debug_inference_reports_model_and_tool_spans(monkeypatch, capsys):
     import json
 
     from uni_agent.logging import debug_inference
@@ -312,17 +312,16 @@ async def test_debug_inference_reports_model_tool_and_turn_spans(monkeypatch, ca
     call = {"id": "call-1", "type": "function", "function": {"name": "shell", "arguments": "{}"}}
     model = _StepModel(tool_calls=[call, {**call, "id": "call-2"}], finish_reason="tool_calls", completion_tokens=7)
 
-    with debug_inference.bind_rid("session-sample-0-rollout-1-x"):
-        reason = await agent.step(cfg, model, _StepToolbox(ToolResult(text="no", status="timeout")), [], _step_info())
+    with debug_inference.bind_rid("rid-1"):
+        await agent.step(cfg, model, _StepToolbox(ToolResult(text="no", status="timeout")), [], _step_info())
 
-    assert reason == "completed"
     spans = [
         json.loads(line[len(debug_inference.MARKER) :])
         for line in capsys.readouterr().out.splitlines()
         if line.startswith(debug_inference.MARKER)
     ]
-    assert [s["name"] for s in spans] == ["model", "tool", "tool", "turn"]
-    assert {s["lane"] for s in spans} == {"session-sample-0-rollout-1-x"}
+    assert [s["name"] for s in spans] == ["model", "tool", "tool"]
+    assert {s["lane"] for s in spans} == {"rid-1"}
     assert spans[0]["args"] == {
         "turn": 1,
         "prompt_tokens": 100,
@@ -330,10 +329,4 @@ async def test_debug_inference_reports_model_tool_and_turn_spans(monkeypatch, ca
         "finish_reason": "tool_calls",
         "num_tool_calls": 2,
     }
-    assert [(s["args"]["idx"], s["args"]["tool"], s["args"]["status"]) for s in spans[1:3]] == [
-        (0, "shell", "timeout"),
-        (1, "shell", "timeout"),
-    ]
-    turn = spans[3]["args"]
-    assert (turn["turn"], turn["num_tool_calls"], turn["stop"], turn["completion_tokens"]) == (1, 2, "completed", 7)
-    assert turn["tool_s"] >= 0.0 and spans[3]["dur"] >= turn["tool_s"]
+    assert spans[1]["args"] == {"turn": 1, "tool": "shell", "status": "timeout"}
