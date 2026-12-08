@@ -411,6 +411,18 @@ class ShellToolConfig(BaseModel):
     )
     width: int = Field(default=120, description="Terminal width (columns).")
     height: int = Field(default=40, description="Terminal height (rows).")
+    init_command: str = Field(
+        default="",
+        description="Command run once right after the shell session opens, "
+        "before any agent command. Use it to re-pin the environment when the "
+        "image's startup files activate the wrong one: the tmux-backed shell "
+        "sources ``~/.bashrc``, so an image ending it with ``conda activate "
+        "base`` overrides ``env_vars`` and drops the agent into a bare base "
+        "env. ``env_vars`` cannot fix this -- startup files run after the "
+        "channel is launched. The command should be idempotent (``start`` may "
+        "be retried) and its failure is non-fatal. Empty means no init "
+        "command.",
+    )
 
     model_config = ConfigDict(extra="forbid")
 
@@ -432,12 +444,28 @@ class ShellTool(Tool):
 
     async def _ensure_shell(self) -> Shell:
         if self._shell is None:
-            self._shell = await open_shell_session(
+            shell = await open_shell_session(
                 self.sandbox,
                 width=self.config.width,
                 height=self.config.height,
                 env=self.config.env_vars,
             )
+            # Re-pin the intended environment before the agent runs anything.
+            # Failure by exit code is non-fatal: the shell still works, the
+            # agent just ends up wherever the image's startup files put it.
+            # An exception skips the assignment below, so the toolbox's start
+            # retry re-creates the session and re-runs the init command.
+            if self.config.init_command:
+                res = await shell.run(
+                    self.config.init_command, timeout=self.config.command_timeout
+                )
+                if res.exit_code != 0:
+                    logger.warning(
+                        "shell init_command exited %s: %s",
+                        res.exit_code,
+                        (res.stderr or "").strip()[:500],
+                    )
+            self._shell = shell
         return self._shell
 
     async def start(self) -> None:
