@@ -676,3 +676,120 @@ def test_main_passes_resolved_path_and_original_connector_snapshot(router_args, 
     assert metadata["kv_transfer_config"]["kv_connector"] == "MooncakeStoreConnector"
     assert metadata["kv_transfer_config"]["kv_connector_extra_config"] == {"save_decode_cache": False}
     assert os.environ["MOONCAKE_CONFIG_PATH"] == "old-driver-path"
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_expert_and_data_parallel_defaults_and_derivation(monkeypatch):
+    with monkeypatch.context() as context:
+        default_args = _parse_inference_args(context)
+    default_cfg = init_config(default_args, served_model_name="policy")
+    assert default_cfg.actor_rollout_ref.rollout.tensor_model_parallel_size == 4
+    assert default_cfg.actor_rollout_ref.rollout.data_parallel_size == 1
+    assert default_cfg.actor_rollout_ref.rollout.expert_parallel_size == 1
+
+    # MoE EP=8 with TP=2 auto-derives DP=4 so verl RolloutConfig (ep == tp * dp) validates cleanly.
+    with monkeypatch.context() as context:
+        moe_args = _parse_inference_args(context, "--tp", "2", "--ep", "8")
+    moe_cfg = init_config(moe_args, served_model_name="policy")
+    assert moe_cfg.actor_rollout_ref.rollout.tensor_model_parallel_size == 2
+    assert moe_cfg.actor_rollout_ref.rollout.data_parallel_size == 4
+    assert moe_cfg.actor_rollout_ref.rollout.expert_parallel_size == 8
+
+    # Explicit --dp is respected when consistent with --ep (or when --ep == 1).
+    with monkeypatch.context() as context:
+        dp_only_args = _parse_inference_args(context, "--tp", "2", "--dp", "4")
+    dp_only_cfg = init_config(dp_only_args, served_model_name="policy")
+    assert dp_only_cfg.actor_rollout_ref.rollout.data_parallel_size == 4
+    assert dp_only_cfg.actor_rollout_ref.rollout.expert_parallel_size == 1
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.parametrize(
+    "bad_argv,expected_err",
+    [
+        (["--ep", "0"], "--expert-parallel-size must be >= 1"),
+        (["--dp", "0"], "--data-parallel-size must be >= 1"),
+        (["--tp", "4", "--ep", "6"], "must be divisible by --tensor-parallel-size"),
+        (["--tp", "2", "--dp", "2", "--ep", "8"], "must equal --tensor-parallel-size"),
+    ],
+)
+def test_invalid_expert_or_data_parallel_options_fail_before_ray(monkeypatch, capsys, bad_argv, expected_err):
+    with pytest.raises(SystemExit) as exc:
+        _parse_inference_args(monkeypatch, *bad_argv)
+    assert exc.value.code == 2
+    assert expected_err in capsys.readouterr().err
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_verl_serve_config_merges_engine_kwargs_forwards_env_and_validates_engine(monkeypatch, tmp_path, capsys):
+    model_dir = tmp_path / "quant_fp8_hf"
+    model_dir.mkdir()
+    (model_dir / "verl_serve_config.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "target_engine": "vllm",
+                "engine_kwargs": {
+                    "linear_backend": "deep_gemm",
+                    "moe_backend": "deep_gemm",
+                },
+                "recommended_env": {
+                    "VLLM_USE_DEEP_GEMM_E8M0": "0",
+                    "USER_OVERRIDDEN_FLAG": "from_serve_cfg",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # 1. Engine mismatch fails fast before Ray initialization.
+    with pytest.raises(SystemExit) as exc:
+        _parse_inference_args(monkeypatch, "--model-path", str(model_dir), "--engine", "sglang")
+    assert exc.value.code == 2
+    assert "targets engine 'vllm', which mismatches --engine='sglang'" in capsys.readouterr().err
+
+    # 2. Matching engine merges serve_config kwargs after backend defaults, while explicit --engine-kwargs wins.
+    args = Namespace(
+        temperature=0.8,
+        top_p=0.9,
+        top_k=-1,
+        allowed_request_sampling_param_keys=[],
+        n=1,
+        nnodes=1,
+        n_gpus_per_node=8,
+        model_path=str(model_dir),
+        engine="vllm",
+        tensor_parallel_size=2,
+        data_parallel_size=None,
+        expert_parallel_size=8,
+        gpu_memory_utilization=0.9,
+        kv_cache_dtype="fp8",
+        enable_rollout_routing_replay=False,
+        tool_parser="qwen3_coder",
+        gateway_count=2,
+        concurrency=8,
+        task_config="/unused.yaml",
+        log_dir="/tmp/test-inference",
+        prompt_length=4096,
+        response_length=8192,
+        engine_kwargs={"moe_backend": "triton"},
+    )
+    cfg = init_config(args, served_model_name="policy")
+    vllm_kwargs = OmegaConf.to_container(cfg.actor_rollout_ref.rollout.engine_kwargs.vllm, resolve=True)
+    assert vllm_kwargs["kv_cache_dtype"] == "fp8"
+    assert vllm_kwargs["linear_backend"] == "deep_gemm"
+    assert vllm_kwargs["moe_backend"] == "triton"
+
+    # 3. _init_ray_with_serve_env forwards only unset env vars to Ray runtime_env without mutating os.environ.
+    monkeypatch.delenv("VLLM_USE_DEEP_GEMM_E8M0", raising=False)
+    monkeypatch.setenv("USER_OVERRIDDEN_FLAG", "from_driver_env")
+    monkeypatch.setattr(parallel_infer_verl.ray, "is_initialized", lambda: False)
+    ray_init_mock = Mock()
+    monkeypatch.setattr(parallel_infer_verl.ray, "init", ray_init_mock)
+    _, rec_env = parallel_infer_verl._load_verl_serve_config(str(model_dir), "vllm")
+    parallel_infer_verl._init_ray_with_serve_env(rec_env)
+    ray_init_mock.assert_called_once_with(runtime_env={"env_vars": {"VLLM_USE_DEEP_GEMM_E8M0": "0"}})
+    assert "VLLM_USE_DEEP_GEMM_E8M0" not in os.environ

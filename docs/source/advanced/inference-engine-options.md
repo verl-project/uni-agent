@@ -4,10 +4,14 @@ Follow the [inference quickstart](../quickstart/agent-inference.md#verl-rollout-
 
 ## How options are applied
 
-`--engine-kwargs` is merged into `rollout.engine_kwargs.<engine>` after the
-backend-specific defaults. Nested objects, lists, and booleans are preserved.
-Omitting it keeps the existing behavior. Native options must be supported by the
-installed framework and consistent with common options such as `--enforce-eager`.
+When `--model-path` contains a `verl_serve_config.json` file (emitted by `verl`'s
+direct `FP32 -> Quantized HF` offline exporter), `parallel_infer_verl.py`
+validates `target_engine`, forwards any unset `recommended_env` variables to Ray
+workers at startup, and merges its `engine_kwargs` after backend-specific
+defaults. Explicit `--engine-kwargs` values are merged last and take precedence.
+Nested objects, lists, and booleans are preserved. Omitting `--engine-kwargs`
+keeps the existing behavior. Native options must be supported by the installed
+framework and consistent with common options such as `--enforce-eager`.
 
 ## vLLM on CUDA
 

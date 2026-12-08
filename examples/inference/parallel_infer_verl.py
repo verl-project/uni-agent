@@ -86,6 +86,91 @@ def _parse_json_object(value: str, *, error_message: str | None = None) -> dict[
     return parsed
 
 
+def _resolve_parallelism(args: argparse.Namespace) -> tuple[int, int, int]:
+    """Resolve and validate ``(tensor_parallel_size, data_parallel_size, expert_parallel_size)``."""
+    tp_size = int(getattr(args, "tensor_parallel_size", 1))
+    ep_size = int(getattr(args, "expert_parallel_size", 1))
+    raw_dp = getattr(args, "data_parallel_size", None)
+
+    if tp_size < 1:
+        raise ValueError(f"--tensor-parallel-size must be >= 1, got {tp_size}")
+    if ep_size < 1:
+        raise ValueError(f"--expert-parallel-size must be >= 1, got {ep_size}")
+
+    if raw_dp is None:
+        if ep_size > 1:
+            if ep_size % tp_size != 0:
+                raise ValueError(
+                    f"--expert-parallel-size ({ep_size}) must be divisible by --tensor-parallel-size ({tp_size})"
+                )
+            dp_size = ep_size // tp_size
+        else:
+            dp_size = 1
+    else:
+        dp_size = int(raw_dp)
+        if dp_size < 1:
+            raise ValueError(f"--data-parallel-size must be >= 1, got {dp_size}")
+        if ep_size > 1 and ep_size != tp_size * dp_size:
+            raise ValueError(
+                f"--expert-parallel-size ({ep_size}) must equal "
+                f"--tensor-parallel-size ({tp_size}) * --data-parallel-size ({dp_size})"
+            )
+    return tp_size, dp_size, ep_size
+
+
+def _load_verl_serve_config(model_path: str, engine: str) -> tuple[dict[str, object], dict[str, str]]:
+    """Load optional ``<model_path>/verl_serve_config.json`` emitted by verl offline quantized export."""
+    serve_cfg_path = Path(os.path.expanduser(model_path)) / "verl_serve_config.json"
+    if not serve_cfg_path.is_file():
+        return {}, {}
+
+    try:
+        payload = json.loads(serve_cfg_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON in {serve_cfg_path}: {exc.msg}") from exc
+    if not isinstance(payload, dict):
+        raise ValueError(f"Expected JSON object in {serve_cfg_path}")
+
+    target_engine = payload.get("target_engine")
+    if target_engine is not None and target_engine != engine:
+        raise ValueError(f"{serve_cfg_path} targets engine {target_engine!r}, which mismatches --engine={engine!r}")
+
+    raw_kwargs = payload.get("engine_kwargs") or {}
+    if not isinstance(raw_kwargs, dict):
+        raise ValueError(f"Expected 'engine_kwargs' object in {serve_cfg_path}")
+    raw_env = payload.get("recommended_env") or {}
+    if not isinstance(raw_env, dict):
+        raise ValueError(f"Expected 'recommended_env' object in {serve_cfg_path}")
+
+    return dict(raw_kwargs), {str(k): str(v) for k, v in raw_env.items()}
+
+
+def _init_ray_with_serve_env(recommended_env: dict[str, str]) -> None:
+    """Initialize Ray while forwarding missing ``verl_serve_config.json`` env vars to rollout workers."""
+    forwarded = {key: val for key, val in recommended_env.items() if key not in os.environ}
+    if ray.is_initialized():
+        if recommended_env:
+            runtime_ctx = ray.get_runtime_context()
+            active_env = (getattr(runtime_ctx, "runtime_env", None) or {}).get("env_vars") or {}
+            mismatches = []
+            for key, requested in recommended_env.items():
+                effective = os.environ.get(key, active_env.get(key))
+                if effective != requested:
+                    mismatches.append(f"{key}: expected={requested!r}, active={effective!r}")
+            if mismatches:
+                raise ValueError(
+                    "Ray is already initialized without required verl_serve_config.json environment variables: "
+                    + ", ".join(mismatches)
+                )
+        return
+
+    if forwarded:
+        logger.info("Forwarding verl_serve_config.json Ray environment keys: %s", ", ".join(sorted(forwarded)))
+        ray.init(runtime_env={"env_vars": forwarded})
+    else:
+        ray.init()
+
+
 def init_config(args: argparse.Namespace, *, served_model_name: str):
     """Compose verl's ``ppo_trainer`` config and override the engine + framework knobs."""
     from hydra import compose, initialize_config_dir
@@ -130,7 +215,10 @@ def init_config(args: argparse.Namespace, *, served_model_name: str):
     rollout.prompt_length = prompt_length
     rollout.response_length = response_length
     rollout.max_model_len = rollout.prompt_length + rollout.response_length
-    rollout.tensor_model_parallel_size = args.tensor_parallel_size
+    tp_size, dp_size, ep_size = _resolve_parallelism(args)
+    rollout.tensor_model_parallel_size = tp_size
+    rollout.data_parallel_size = dp_size
+    rollout.expert_parallel_size = ep_size
     rollout.gpu_memory_utilization = args.gpu_memory_utilization
     rollout.calculate_log_probs = True
     rollout.enable_rollout_routing_replay = args.enable_rollout_routing_replay
@@ -177,6 +265,16 @@ def init_config(args: argparse.Namespace, *, served_model_name: str):
         )
     if getattr(args, "disable_thinking", False):
         OmegaConf.update(config, "data.apply_chat_template_kwargs.enable_thinking", False, force_add=True)
+
+    serve_engine_kwargs, _ = _load_verl_serve_config(args.model_path, args.engine)
+    if serve_engine_kwargs:
+        OmegaConf.update(
+            config,
+            f"actor_rollout_ref.rollout.engine_kwargs.{args.engine}",
+            serve_engine_kwargs,
+            merge=True,
+            force_add=True,
+        )
 
     engine_kwargs = getattr(args, "engine_kwargs", None)
     if engine_kwargs:
@@ -436,6 +534,22 @@ def main() -> None:
     parser.add_argument(
         "--tensor-parallel-size", "--tp", dest="tensor_parallel_size", type=int, default=4, help="Tensor parallel size."
     )
+    parser.add_argument(
+        "--data-parallel-size",
+        "--dp",
+        dest="data_parallel_size",
+        type=int,
+        default=None,
+        help="Per-replica rollout data parallel size (defaults to ep // tp when --expert-parallel-size > 1, else 1).",
+    )
+    parser.add_argument(
+        "--expert-parallel-size",
+        "--ep",
+        dest="expert_parallel_size",
+        type=int,
+        default=1,
+        help="MoE expert parallel size (rollout.expert_parallel_size; must equal tp * dp when > 1).",
+    )
     parser.add_argument("--gpu-memory-utilization", type=float, default=0.9, help="Engine GPU memory fraction.")
     parser.add_argument(
         "--kv-cache-dtype",
@@ -489,8 +603,13 @@ def main() -> None:
     args = parser.parse_args()
     if args.prompt_length < 1:
         parser.error("--prompt-length must be >= 1")
+    try:
+        _resolve_parallelism(args)
+        _, serve_recommended_env = _load_verl_serve_config(args.model_path, args.engine)
+    except ValueError as exc:
+        parser.error(str(exc))
 
-    ray.init()
+    _init_ray_with_serve_env(serve_recommended_env)
 
     TaskConfigResolver.from_file(args.task_config)
     served_model_name = args.served_model_name or os.path.basename(os.path.expanduser(args.model_path).rstrip("/"))
