@@ -25,6 +25,7 @@ AGENT_MODULES: dict[str, str] = {
     "codex": "uni_agent.agents.codex.agent",
     "openclaw": "uni_agent.agents.openclaw.agent",
     "mem_agent": "uni_agent.agents.mem_agent.agent",
+    "cline": "uni_agent.agents.cline.agent",
     "deepeyes": "uni_agent.agents.deepeyes.agent",
     "deepseek_harness": "uni_agent.agents.deepseek_harness.agent",
     "hermes": "uni_agent.agents.hermes.agent",
