@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "dependencies": {
+    "@sparticuz/chromium": "138.0.2",
+    "playwright-core": "1.53.2"
+  }
+}

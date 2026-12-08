@@ -1,0 +1,20 @@
+# SWE-reBench preprocessing supplies the task image, prompt and verifier metadata per row.
+- name: swe_rebench
+  sandbox:
+    provider: docker
+    runtime_timeout: 3600
+    # Make editor-launched commands use the verifier's Python environment.
+    sandbox_kwargs:
+      run_args:
+        - --env
+        - CONDA_DEFAULT_ENV=testbed
+        - --env
+        - CONDA_PREFIX=/opt/miniconda3/envs/testbed
+        - --env
+        - PATH=/opt/miniconda3/envs/testbed/bin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    image_mounts:
+      - image: cline-gui-tool:3.32.7
+        mount_path: /opt/cline
+  agent:
+    name: cline
+    run_timeout: 1800
