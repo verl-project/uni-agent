@@ -1,14 +1,15 @@
-"""Opt-in trajectory / phase / model-call / tool-call timing spans (``DEBUG_INFERENCE_LOGS=1``).
+"""Opt-in agent-side timing spans (``VERL_TPU_TIMELINE=1`` or ``DEBUG_INFERENCE_LOGS=1``).
 
 Each span is printed to stdout as one line in verl-hardware-plugin's RL timeline format::
 
     VERL_TIMELINE{"name":"tool","group":"agent","lane":"<rid>","ts":...,"dur":...,"args":{...}}
 
 ``rid`` is the gateway session id, which is also the rollout server's request id for every turn, so
-``verl_hardware_plugin...profilers.agent_trajectories`` can join these spans with the server's ``request`` spans.
+``verl_hardware_plugin...profilers.explorer`` can join these spans with the server's ``request`` spans.
 Ray forwards stdout to the job log; the line contains no spaces, so Ray's log deduplication never folds it.
 
-Span names: ``trajectory``; its phases ``sandbox``, ``setup``, ``agent``, ``reward``; per turn ``model`` and ``tool``.
+Only emits spans not already provided by the rollout server: ``trajectory``, ``sandbox``, ``setup``, ``agent``,
+``reward``, and ``tool``.
 """
 
 from __future__ import annotations
@@ -22,12 +23,16 @@ from collections.abc import Iterator
 from typing import Any
 
 MARKER = "VERL_TIMELINE"
+_FALSY = ("", "0", "false", "no", "off")
 
 _rid: contextvars.ContextVar[str | None] = contextvars.ContextVar("debug_inference_rid", default=None)
 
 
 def enabled() -> bool:
-    return os.environ.get("DEBUG_INFERENCE_LOGS", "").strip().lower() not in ("", "0", "false", "no", "off")
+    return any(
+        os.environ.get(var, "").strip().lower() not in _FALSY
+        for var in ("VERL_TPU_TIMELINE", "DEBUG_INFERENCE_LOGS")
+    )
 
 
 @contextlib.contextmanager

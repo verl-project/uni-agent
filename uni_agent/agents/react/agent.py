@@ -130,12 +130,10 @@ class ReActAgent(Agent):
         logger.info(f"{'=' * 25} STEP {info['steps']} {'=' * 25}")
 
         # step 1: query the model
-        with debug_inference.span("model", turn=info["steps"]) as span:
-            content, tool_calls, gen_info = await model.query(
-                transcript,
-                sampling_params=cfg.sampling_params_override.sampling_params(),
-            )
-            span.update(gen_info, num_tool_calls=len(tool_calls))
+        content, tool_calls, gen_info = await model.query(
+            transcript,
+            sampling_params=cfg.sampling_params_override.sampling_params(),
+        )
         info["total_tokens"] = gen_info["prompt_tokens"] + gen_info["completion_tokens"]
         finish_reason = gen_info.get("finish_reason")
         logger.info(

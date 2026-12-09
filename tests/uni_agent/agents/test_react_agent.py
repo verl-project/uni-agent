@@ -301,12 +301,12 @@ async def test_per_turn_cap_truncation_ends_the_episode():
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.asyncio
-async def test_debug_inference_reports_model_and_tool_spans(monkeypatch, capsys):
+async def test_debug_inference_reports_tool_spans(monkeypatch, capsys):
     import json
 
     from uni_agent.logging import debug_inference
 
-    monkeypatch.setenv("DEBUG_INFERENCE_LOGS", "1")
+    monkeypatch.setenv("VERL_TPU_TIMELINE", "1")
     agent = _agent()
     cfg: ReActConfig = agent.config  # type: ignore[assignment]
     call = {"id": "call-1", "type": "function", "function": {"name": "shell", "arguments": "{}"}}
@@ -320,13 +320,6 @@ async def test_debug_inference_reports_model_and_tool_spans(monkeypatch, capsys)
         for line in capsys.readouterr().out.splitlines()
         if line.startswith(debug_inference.MARKER)
     ]
-    assert [s["name"] for s in spans] == ["model", "tool", "tool"]
+    assert [s["name"] for s in spans] == ["tool", "tool"]
     assert {s["lane"] for s in spans} == {"rid-1"}
-    assert spans[0]["args"] == {
-        "turn": 1,
-        "prompt_tokens": 100,
-        "completion_tokens": 7,
-        "finish_reason": "tool_calls",
-        "num_tool_calls": 2,
-    }
-    assert spans[1]["args"] == {"turn": 1, "tool": "shell", "status": "timeout"}
+    assert spans[0]["args"] == {"turn": 1, "tool": "shell", "status": "timeout"}

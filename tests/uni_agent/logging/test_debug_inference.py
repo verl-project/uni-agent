@@ -18,25 +18,30 @@ def _spans(text: str) -> list[dict]:
 
 @pytest.mark.parametrize("value", [None, "", "0", "false", "off"])
 def test_off_by_default(monkeypatch, capsys, value):
+    monkeypatch.delenv("VERL_TPU_TIMELINE", raising=False)
     monkeypatch.delenv("DEBUG_INFERENCE_LOGS", raising=False)
     if value is not None:
+        monkeypatch.setenv("VERL_TPU_TIMELINE", value)
         monkeypatch.setenv("DEBUG_INFERENCE_LOGS", value)
     debug_inference.emit("tool", 1.0, tool="shell")
-    with debug_inference.span("turn") as details:
+    with debug_inference.span("setup") as details:
         details["x"] = 1
     assert capsys.readouterr().out == ""
 
 
-def test_spans_carry_the_bound_rid_and_args(monkeypatch, capsys):
-    monkeypatch.setenv("DEBUG_INFERENCE_LOGS", "1")
+@pytest.mark.parametrize("env_var", ["VERL_TPU_TIMELINE", "DEBUG_INFERENCE_LOGS"])
+def test_spans_carry_the_bound_rid_and_args(monkeypatch, capsys, env_var):
+    monkeypatch.delenv("VERL_TPU_TIMELINE", raising=False)
+    monkeypatch.delenv("DEBUG_INFERENCE_LOGS", raising=False)
+    monkeypatch.setenv(env_var, "1")
     debug_inference.emit("tool", 10.0, tool="stateful shell", skipped=None)
-    with debug_inference.bind_rid("rid-1"), debug_inference.span("model", turn=3) as details:
-        details["completion_tokens"] = 7
-    tool, model = _spans(capsys.readouterr().out)
+    with debug_inference.bind_rid("rid-1"), debug_inference.span("setup", image="img") as details:
+        details["ok"] = True
+    tool, setup = _spans(capsys.readouterr().out)
     assert (tool["name"], tool["group"], tool["lane"], tool["ts"]) == ("tool", "agent", "unknown", 10.0)
     assert tool["args"] == {"tool": "stateful shell"}  # None values are dropped
-    assert (model["lane"], model["args"]) == ("rid-1", {"turn": 3, "completion_tokens": 7})
-    assert model["dur"] >= 0.0
+    assert (setup["lane"], setup["args"]) == ("rid-1", {"image": "img", "ok": True})
+    assert setup["dur"] >= 0.0
 
 
 def test_span_marks_errors_and_rid_follows_spawned_tasks(monkeypatch, capsys):
