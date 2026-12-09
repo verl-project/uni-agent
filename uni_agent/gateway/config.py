@@ -65,6 +65,7 @@ class GatewayActorConfig:
     enable_last_assistant_rollback: bool = True
     coalesce_reserved_exact_requests: bool = True
     use_tree_trajectory_manager: bool = False
+    sandbox_pause: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
         if type(self.use_tree_trajectory_manager) is not bool:
