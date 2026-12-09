@@ -296,3 +296,30 @@ async def test_per_turn_cap_truncation_ends_the_episode():
 
     assert model.sampling_params["max_tokens"] == 8
     assert reason == "token_limit"
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_debug_inference_reports_tool_spans(monkeypatch, capsys):
+    import json
+
+    from uni_agent.logging import debug_inference
+
+    monkeypatch.setenv("VERL_TPU_TIMELINE", "1")
+    agent = _agent()
+    cfg: ReActConfig = agent.config  # type: ignore[assignment]
+    call = {"id": "call-1", "type": "function", "function": {"name": "shell", "arguments": "{}"}}
+    model = _StepModel(tool_calls=[call, {**call, "id": "call-2"}], finish_reason="tool_calls", completion_tokens=7)
+
+    with debug_inference.bind_rid("rid-1"):
+        await agent.step(cfg, model, _StepToolbox(ToolResult(text="no", status="timeout")), [], _step_info())
+
+    spans = [
+        json.loads(line[len(debug_inference.MARKER) :])
+        for line in capsys.readouterr().out.splitlines()
+        if line.startswith(debug_inference.MARKER)
+    ]
+    assert [s["name"] for s in spans] == ["tool", "tool"]
+    assert {s["lane"] for s in spans} == {"rid-1"}
+    assert spans[0]["args"] == {"turn": 1, "tool": "shell", "status": "timeout"}
