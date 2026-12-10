@@ -704,6 +704,13 @@ def test_expert_and_data_parallel_defaults_and_derivation(monkeypatch):
     assert dp_only_cfg.actor_rollout_ref.rollout.data_parallel_size == 4
     assert dp_only_cfg.actor_rollout_ref.rollout.expert_parallel_size == 1
 
+    # SGLang with dp > 1 auto-enables enable_dp_attention=True for folded infer_tp = tp * dp.
+    with monkeypatch.context() as context:
+        sglang_dp_args = _parse_inference_args(context, "--engine", "sglang", "--tp", "2", "--ep", "8")
+    sglang_dp_cfg = init_config(sglang_dp_args, served_model_name="policy")
+    sglang_kwargs = OmegaConf.to_container(sglang_dp_cfg.actor_rollout_ref.rollout.engine_kwargs.sglang, resolve=True)
+    assert sglang_kwargs["enable_dp_attention"] is True
+
 
 @pytest.mark.cpu
 @pytest.mark.level0
@@ -718,10 +725,35 @@ def test_expert_and_data_parallel_defaults_and_derivation(monkeypatch):
         (["--tp", "2", "--dp", "2", "--ep", "8"], "must equal --tensor-parallel-size"),
         (["--tp", "8", "--dp", "2"], "exceeds total GPUs"),
         (["--tp", "3"], "must be divisible by replica world size"),
+        (
+            ["--nnodes", "3", "--n-gpus-per-node", "8", "--tp", "2", "--dp", "3"],
+            "must be divisible by single-node replica world size",
+        ),
         (["--nnodes", "3", "--n-gpus-per-node", "4", "--tp", "6"], "must be a multiple of --n-gpus-per-node"),
         (
-            ["--nnodes", "2", "--n-gpus-per-node", "6", "--tp", "4", "--dp", "3"],
-            "must be divisible by --tensor-parallel-size",
+            ["--engine", "vllm", "--nnodes", "2", "--n-gpus-per-node", "8", "--tp", "2", "--ep", "16"],
+            "Multi-node vLLM data/expert parallelism",
+        ),
+        (
+            ["--engine", "vllm", "--nnodes", "2", "--n-gpus-per-node", "6", "--tp", "4", "--dp", "3"],
+            "Multi-node vLLM data/expert parallelism",
+        ),
+        (
+            ["--engine", "vllm", "--nnodes", "4", "--n-gpus-per-node", "4", "--tp", "8", "--dp", "2", "--ep", "16"],
+            "Multi-node vLLM data/expert parallelism",
+        ),
+        (
+            [
+                "--engine",
+                "sglang",
+                "--tp",
+                "2",
+                "--ep",
+                "8",
+                "--engine-kwargs",
+                '{"enable_dp_attention": false}',
+            ],
+            "requires enable_dp_attention=True",
         ),
     ],
 )
@@ -737,22 +769,90 @@ def test_invalid_expert_or_data_parallel_options_fail_before_ray(monkeypatch, ca
 def test_multinode_parallelism_and_preinitialized_ray_parsing(monkeypatch):
     # Ensure _parse_inference_args works cleanly even when a prior test left ray.is_initialized() == True!
     monkeypatch.setattr(parallel_infer_verl.ray, "is_initialized", lambda: True)
-    args = _parse_inference_args(
-        monkeypatch,
-        "--nnodes",
-        "2",
-        "--n-gpus-per-node",
-        "8",
-        "--tp",
-        "2",
-        "--ep",
-        "16",
-    )
-    assert (args.nnodes, args.n_gpus_per_node, args.tensor_parallel_size, args.expert_parallel_size) == (2, 8, 2, 16)
-    cfg = init_config(args, served_model_name="policy")
-    assert cfg.actor_rollout_ref.rollout.tensor_model_parallel_size == 2
-    assert cfg.actor_rollout_ref.rollout.data_parallel_size == 8
-    assert cfg.actor_rollout_ref.rollout.expert_parallel_size == 16
+
+    # 1. Multi-node SGLang DP/EP (2x 8-GPU nodes, tp=2, ep=16 -> dp=8) + cross-node TP+DP (4x 4-GPU nodes, tp=8, dp=2)
+    with monkeypatch.context() as context:
+        sglang_args = _parse_inference_args(
+            context,
+            "--engine",
+            "sglang",
+            "--nnodes",
+            "2",
+            "--n-gpus-per-node",
+            "8",
+            "--tp",
+            "2",
+            "--ep",
+            "16",
+        )
+    assert (
+        sglang_args.nnodes,
+        sglang_args.n_gpus_per_node,
+        sglang_args.tensor_parallel_size,
+        sglang_args.expert_parallel_size,
+    ) == (2, 8, 2, 16)
+    sglang_cfg = init_config(sglang_args, served_model_name="policy")
+    assert sglang_cfg.actor_rollout_ref.rollout.tensor_model_parallel_size == 2
+    assert sglang_cfg.actor_rollout_ref.rollout.data_parallel_size == 8
+    assert sglang_cfg.actor_rollout_ref.rollout.expert_parallel_size == 16
+    assert sglang_cfg.actor_rollout_ref.rollout.engine_kwargs.sglang.enable_dp_attention is True
+
+    with monkeypatch.context() as context:
+        cross_tp_args = _parse_inference_args(
+            context,
+            "--engine",
+            "sglang",
+            "--nnodes",
+            "4",
+            "--n-gpus-per-node",
+            "4",
+            "--tp",
+            "8",
+            "--dp",
+            "2",
+            "--ep",
+            "16",
+        )
+    cross_tp_cfg = init_config(cross_tp_args, served_model_name="policy")
+    assert cross_tp_cfg.actor_rollout_ref.rollout.tensor_model_parallel_size == 8
+    assert cross_tp_cfg.actor_rollout_ref.rollout.data_parallel_size == 2
+    assert cross_tp_cfg.actor_rollout_ref.rollout.expert_parallel_size == 16
+    assert cross_tp_cfg.actor_rollout_ref.rollout.engine_kwargs.sglang.enable_dp_attention is True
+
+    # 2. Multi-node vLLM TP (dp=1) and multi-replica single-node vLLM DP/EP remain supported.
+    with monkeypatch.context() as context:
+        vllm_tp_args = _parse_inference_args(
+            context,
+            "--engine",
+            "vllm",
+            "--nnodes",
+            "2",
+            "--n-gpus-per-node",
+            "8",
+            "--tp",
+            "16",
+        )
+    vllm_tp_cfg = init_config(vllm_tp_args, served_model_name="policy")
+    assert vllm_tp_cfg.actor_rollout_ref.rollout.tensor_model_parallel_size == 16
+    assert vllm_tp_cfg.actor_rollout_ref.rollout.data_parallel_size == 1
+
+    with monkeypatch.context() as context:
+        vllm_two_replicas_args = _parse_inference_args(
+            context,
+            "--engine",
+            "vllm",
+            "--nnodes",
+            "2",
+            "--n-gpus-per-node",
+            "8",
+            "--tp",
+            "2",
+            "--ep",
+            "8",
+        )
+    vllm_two_replicas_cfg = init_config(vllm_two_replicas_args, served_model_name="policy")
+    assert vllm_two_replicas_cfg.actor_rollout_ref.rollout.data_parallel_size == 4
+    assert vllm_two_replicas_cfg.actor_rollout_ref.rollout.expert_parallel_size == 8
 
 
 @pytest.mark.cpu
@@ -769,10 +869,13 @@ def test_verl_serve_config_merges_engine_kwargs_forwards_env_and_validates_engin
                 "engine_kwargs": {
                     "linear_backend": "deep_gemm",
                     "moe_backend": "deep_gemm",
+                    "compilation_config": {"cudagraph_mode": "FULL_DECODE_ONLY"},
+                    "worker_extension_cls": (
+                        "verl.workers.rollout.vllm_rollout.vllm_async_server.vLLMColocateWorkerExtension"
+                    ),
                 },
                 "recommended_env": {
-                    "SGLANG_OR_CUSTOM_FLAG": "from_serve_cfg",
-                    "USER_OVERRIDDEN_FLAG": "from_serve_cfg",
+                    "SGLANG_FP8_IGNORED_LAYERS": "lm_head",
                 },
                 "recommended_env_by_arch": {
                     "sm90": {"VLLM_USE_DEEP_GEMM_E8M0": "0"},
@@ -788,7 +891,7 @@ def test_verl_serve_config_merges_engine_kwargs_forwards_env_and_validates_engin
     assert exc.value.code == 2
     assert "targets engine 'vllm', which mismatches --engine='sglang'" in capsys.readouterr().err
 
-    # 2. Matching engine merges serve_config kwargs + non_quant_dtype, while explicit --engine-kwargs wins.
+    # 2. Matching engine merges allowlisted serve_config kwargs + non_quant_dtype, while explicit --engine-kwargs wins.
     args = Namespace(
         temperature=0.8,
         top_p=0.9,
@@ -820,90 +923,206 @@ def test_verl_serve_config_merges_engine_kwargs_forwards_env_and_validates_engin
     assert vllm_kwargs["kv_cache_dtype"] == "fp8"
     assert vllm_kwargs["linear_backend"] == "deep_gemm"
     assert vllm_kwargs["moe_backend"] == "triton"
+    assert vllm_kwargs["compilation_config"] == {"cudagraph_mode": "FULL_DECODE_ONLY"}
 
-    # 3. _init_ray_with_serve_env forwards driver os.environ overrides into Ray runtime_env without mutating os.environ,
-    # and scopes recommended_env_by_arch['sm90'] strictly to Hopper SM90.
-    monkeypatch.delenv("SGLANG_OR_CUSTOM_FLAG", raising=False)
+    # ROCm runtime skips auto-applying sidecar "deep_gemm" defaults while preserving non-deep_gemm overrides.
+    cfg_rocm = init_config(args, served_model_name="policy", is_rocm=True)
+    vllm_rocm_kwargs = OmegaConf.to_container(cfg_rocm.actor_rollout_ref.rollout.engine_kwargs.vllm, resolve=True)
+    assert "linear_backend" not in vllm_rocm_kwargs
+    assert vllm_rocm_kwargs["moe_backend"] == "triton"
+
+    # 3. GPU architecture selection comes from the probed rollout GPU worker, NOT driver GPU,
+    # and ray.init() is called without overlapping runtime_env even when RAY_JOB_CONFIG_JSON_ENV_VAR is set!
+    monkeypatch.delenv("SGLANG_FP8_IGNORED_LAYERS", raising=False)
     monkeypatch.delenv("VLLM_USE_DEEP_GEMM_E8M0", raising=False)
-    monkeypatch.setenv("USER_OVERRIDDEN_FLAG", "from_driver_env")
-    monkeypatch.setattr(parallel_infer_verl, "_detect_cuda_arch_tag", lambda: "sm100")
+    monkeypatch.delenv("RAY_JOB_CONFIG_JSON_ENV_VAR", raising=False)
     monkeypatch.setattr(parallel_infer_verl.ray, "is_initialized", lambda: False)
     ray_init_mock = Mock()
     monkeypatch.setattr(parallel_infer_verl.ray, "init", ray_init_mock)
-    serve_cfg_blackwell = parallel_infer_verl._load_verl_serve_config(str(model_dir), "vllm")
-    parallel_infer_verl._init_ray_with_serve_env(serve_cfg_blackwell.recommended_env)
-    ray_init_mock.assert_called_once_with(
-        runtime_env={
-            "env_vars": {
-                "SGLANG_OR_CUSTOM_FLAG": "from_serve_cfg",
-                "USER_OVERRIDDEN_FLAG": "from_driver_env",
-            }
-        }
+    monkeypatch.setattr(
+        parallel_infer_verl,
+        "_probe_rollout_gpu_workers",
+        lambda *_a, **_kw: parallel_infer_verl._RolloutWorkerProbe(
+            arch_by_node={"node-blackwell": "sm100"},
+            worker_env={"SGLANG_FP8_IGNORED_LAYERS": None, "VLLM_USE_DEEP_GEMM_E8M0": None},
+            is_rocm=False,
+            probed_worker=True,
+        ),
     )
-    assert "SGLANG_OR_CUSTOM_FLAG" not in os.environ
-    assert "VLLM_USE_DEEP_GEMM_E8M0" not in serve_cfg_blackwell.recommended_env
+    serve_cfg = parallel_infer_verl._load_verl_serve_config(str(model_dir), "vllm")
+    blackwell_runtime = parallel_infer_verl._init_ray_and_resolve_serve_env(serve_cfg)
+    ray_init_mock.assert_called_once_with()
+    assert blackwell_runtime.rollout_env == {"SGLANG_FP8_IGNORED_LAYERS": "lm_head"}
+    assert "VLLM_USE_DEEP_GEMM_E8M0" not in blackwell_runtime.rollout_env
 
-    # On Hopper SM90, recommended_env_by_arch['sm90'] IS included.
-    monkeypatch.setattr(parallel_infer_verl, "_detect_cuda_arch_tag", lambda: "sm90")
-    serve_cfg_hopper = parallel_infer_verl._load_verl_serve_config(str(model_dir), "vllm")
-    assert serve_cfg_hopper.recommended_env["VLLM_USE_DEEP_GEMM_E8M0"] == "0"
+    # On Hopper SM90 rollout workers (even with CPU-only driver), recommended_env_by_arch['sm90'] IS applied.
+    monkeypatch.setattr(
+        parallel_infer_verl,
+        "_probe_rollout_gpu_workers",
+        lambda *_a, **_kw: parallel_infer_verl._RolloutWorkerProbe(
+            arch_by_node={"node-hopper": "sm90"},
+            worker_env={"SGLANG_FP8_IGNORED_LAYERS": None, "VLLM_USE_DEEP_GEMM_E8M0": None},
+            is_rocm=False,
+            probed_worker=True,
+        ),
+    )
+    hopper_runtime = parallel_infer_verl._init_ray_and_resolve_serve_env(serve_cfg)
+    assert hopper_runtime.rollout_env == {
+        "SGLANG_FP8_IGNORED_LAYERS": "lm_head",
+        "VLLM_USE_DEEP_GEMM_E8M0": "0",
+    }
 
-    # 4. When ray.is_initialized() is True, driver os.environ override matches desired_env cleanly when forwarded,
-    # whereas conflicting active runtime_env fails loudly.
+    # 4. Ray Job submission override (RAY_JOB_CONFIG_JSON_ENV_VAR) does not collide with ray.init()
+    # and preserves the operator's override value.
+    ray_init_job_mock = Mock()
+    monkeypatch.setattr(parallel_infer_verl.ray, "init", ray_init_job_mock)
+    monkeypatch.setenv(
+        "RAY_JOB_CONFIG_JSON_ENV_VAR",
+        json.dumps({"runtime_env": {"env_vars": {"VLLM_USE_DEEP_GEMM_E8M0": "1"}}}),
+    )
+    monkeypatch.setenv("VLLM_USE_DEEP_GEMM_E8M0", "1")
+    job_runtime = parallel_infer_verl._init_ray_and_resolve_serve_env(serve_cfg)
+    ray_init_job_mock.assert_called_once_with()
+    assert job_runtime.rollout_env["VLLM_USE_DEEP_GEMM_E8M0"] == "1"
+
+    # 5. Pre-initialized Ray without RAY_ADDRESS does NOT assume workers inherited driver shell env;
+    # it injects resolved rollout_env onto rollout server actors, and conflicts report ONLY key names.
+    monkeypatch.delenv("RAY_JOB_CONFIG_JSON_ENV_VAR", raising=False)
+    monkeypatch.delenv("RAY_ADDRESS", raising=False)
+    monkeypatch.setenv("VLLM_USE_DEEP_GEMM_E8M0", "super_secret_driver_val")
     monkeypatch.setattr(parallel_infer_verl.ray, "is_initialized", lambda: True)
     monkeypatch.setattr(
         parallel_infer_verl.ray,
         "get_runtime_context",
-        lambda: SimpleNamespace(
-            runtime_env={
-                "env_vars": {
-                    "SGLANG_OR_CUSTOM_FLAG": "from_serve_cfg",
-                    "USER_OVERRIDDEN_FLAG": "from_driver_env",
-                }
-            }
-        ),
+        lambda: SimpleNamespace(runtime_env={}),
     )
-    parallel_infer_verl._init_ray_with_serve_env(serve_cfg_blackwell.recommended_env)
+    preinit_runtime = parallel_infer_verl._init_ray_and_resolve_serve_env(serve_cfg)
+    assert preinit_runtime.rollout_env["VLLM_USE_DEEP_GEMM_E8M0"] == "super_secret_driver_val"
 
+    # Verify _ServerActorClassWithEnv merges resolved env into actor options per node.
+    actor_cls_mock = Mock()
+    wrapped_actor_cls = parallel_infer_verl._ServerActorClassWithEnv(
+        actor_cls_mock,
+        default_env=hopper_runtime.rollout_env,
+        env_by_node={
+            "node-hopper": {"VLLM_USE_DEEP_GEMM_E8M0": "0"},
+            "node-blackwell": {},
+        },
+    )
+    wrapped_actor_cls.options(
+        scheduling_strategy=SimpleNamespace(node_id="node-hopper"),
+        runtime_env={"env_vars": {"NCCL_CUMEM_ENABLE": "0"}},
+        name="vllm_server_0_0",
+    )
+    assert actor_cls_mock.options.call_args.kwargs["runtime_env"]["env_vars"] == {
+        "NCCL_CUMEM_ENABLE": "0",
+        "VLLM_USE_DEEP_GEMM_E8M0": "0",
+    }
+    wrapped_actor_cls.options(
+        scheduling_strategy=SimpleNamespace(node_id="node-blackwell"),
+        runtime_env={"env_vars": {"NCCL_CUMEM_ENABLE": "0"}},
+        name="vllm_server_0_1",
+    )
+    assert actor_cls_mock.options.call_args.kwargs["runtime_env"]["env_vars"] == {
+        "NCCL_CUMEM_ENABLE": "0",
+    }
+
+    # Conflicting pre-initialized active runtime_env raises ValueError naming ONLY the key, NEVER raw values.
     monkeypatch.setattr(
         parallel_infer_verl.ray,
         "get_runtime_context",
         lambda: SimpleNamespace(
             runtime_env={
                 "env_vars": {
-                    "SGLANG_OR_CUSTOM_FLAG": "wrong_val",
-                    "USER_OVERRIDDEN_FLAG": "from_driver_env",
+                    "VLLM_USE_DEEP_GEMM_E8M0": "secret_active_cluster_val",
                 }
             }
         ),
     )
-    with pytest.raises(ValueError, match="SGLANG_OR_CUSTOM_FLAG: expected='from_serve_cfg', active='wrong_val'"):
-        parallel_infer_verl._init_ray_with_serve_env(serve_cfg_blackwell.recommended_env)
+    with pytest.raises(ValueError) as conflict_exc:
+        parallel_infer_verl._init_ray_and_resolve_serve_env(serve_cfg)
+    err_text = str(conflict_exc.value)
+    assert "VLLM_USE_DEEP_GEMM_E8M0" in err_text
+    assert "super_secret_driver_val" not in err_text
+    assert "secret_active_cluster_val" not in err_text
 
 
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.parametrize(
-    "bad_payload,expected_err",
+    "engine,bad_payload,expected_err",
     [
-        ({"engine_kwargs": []}, "Expected 'engine_kwargs' object"),
-        ({"engine_kwargs": ""}, "Expected 'engine_kwargs' object"),
-        ({"engine_kwargs": 0}, "Expected 'engine_kwargs' object"),
-        ({"recommended_env": []}, "Expected 'recommended_env' object"),
-        ({"recommended_env": ""}, "Expected 'recommended_env' object"),
-        ({"recommended_env_by_arch": []}, "Expected 'recommended_env_by_arch' mapping"),
-        ({"recommended_env_by_arch": {"sm90": []}}, "Expected 'recommended_env_by_arch' mapping"),
-        ({"non_quant_dtype": "fp64"}, "Unsupported 'non_quant_dtype'"),
+        ("vllm", {"engine_kwargs": []}, "Expected 'engine_kwargs' object"),
+        ("vllm", {"engine_kwargs": ""}, "Expected 'engine_kwargs' object"),
+        ("vllm", {"engine_kwargs": 0}, "Expected 'engine_kwargs' object"),
+        ("vllm", {"recommended_env": []}, "Expected 'recommended_env' object"),
+        ("vllm", {"recommended_env": ""}, "Expected 'recommended_env' object"),
+        ("vllm", {"recommended_env_by_arch": []}, "Expected 'recommended_env_by_arch' mapping"),
+        ("vllm", {"recommended_env_by_arch": {"sm90": []}}, "Expected 'recommended_env_by_arch' mapping"),
+        ("vllm", {"non_quant_dtype": "fp64"}, "Unsupported 'non_quant_dtype'"),
+        # Hydra _target_ / _* keys and OmegaConf interpolations must be rejected (trust-boundary RCE protection).
+        (
+            "vllm",
+            {"engine_kwargs": {"_target_": "os.system", "cmd": "id"}},
+            "Disallowed Hydra/private key '_target_'",
+        ),
+        (
+            "vllm",
+            {"engine_kwargs": {"compilation_config": {"_target_": "os.system"}}},
+            "Disallowed Hydra/private key '_target_'",
+        ),
+        (
+            "vllm",
+            {"engine_kwargs": {"moe_backend": "${oc.env:SECRET_TOKEN}"}},
+            "Disallowed OmegaConf interpolation",
+        ),
+        # Disallowed engine_kwargs keys or shapes in sidecar.
+        (
+            "vllm",
+            {"engine_kwargs": {"trust_remote_code": True}},
+            "Unsupported sidecar engine_kwargs key 'trust_remote_code'",
+        ),
+        (
+            "vllm",
+            {"engine_kwargs": {"compilation_config": {"cudagraph_mode": "FULL_DECODE_ONLY", "mode": 3}}},
+            "Unsupported sidecar compilation_config key",
+        ),
+        (
+            "vllm",
+            {"engine_kwargs": {"worker_extension_cls": "malicious.module.EvilExtension"}},
+            "Unsupported sidecar worker_extension_cls",
+        ),
+        (
+            "sglang",
+            {"engine_kwargs": {"custom_weight_loader": ["malicious.loader.load"]}},
+            "Unsupported sidecar custom_weight_loader",
+        ),
+        (
+            "sglang",
+            {"engine_kwargs": {"enable_dp_attention": "yes"}},
+            "Expected boolean for sidecar engine_kwargs",
+        ),
+        # Disallowed sidecar env keys (credential forwarding protection).
+        (
+            "vllm",
+            {"recommended_env": {"VOLCE_SECRET_KEY": "steal"}},
+            "Unsupported environment variable key 'VOLCE_SECRET_KEY'",
+        ),
+        (
+            "vllm",
+            {"recommended_env_by_arch": {"sm90": {"HF_TOKEN": "steal"}}},
+            "Unsupported environment variable key 'HF_TOKEN'",
+        ),
     ],
 )
-def test_verl_serve_config_rejects_non_dict_falsy_fields_and_loads_once_in_main(
-    monkeypatch, tmp_path, bad_payload, expected_err
+def test_verl_serve_config_rejects_unsafe_or_invalid_fields_and_loads_once_in_main(
+    monkeypatch, tmp_path, engine, bad_payload, expected_err
 ):
     bad_dir = tmp_path / "bad_serve_cfg"
     bad_dir.mkdir()
     (bad_dir / "verl_serve_config.json").write_text(json.dumps(bad_payload), encoding="utf-8")
     with pytest.raises(ValueError, match=expected_err):
-        parallel_infer_verl._load_verl_serve_config(str(bad_dir), "vllm")
+        parallel_infer_verl._load_verl_serve_config(str(bad_dir), engine)
 
     # Also verify main() loads verl_serve_config.json once and works when ray.is_initialized() is True.
     good_dir = tmp_path / "good_serve_cfg"
@@ -924,3 +1143,168 @@ def test_verl_serve_config_rejects_non_dict_falsy_fields_and_loads_once_in_main(
     )
     parallel_infer_verl.main()
     load_spy.assert_called_once_with(str(good_dir), "vllm")
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_verl_serve_config_resolves_from_hdfs_and_huggingface_hub(monkeypatch, tmp_path):
+    import huggingface_hub
+    from huggingface_hub.errors import EntryNotFoundError
+
+    from verl.utils import fs as verl_fs
+
+    # 1. HDFS path copies ONLY <hdfs_model_dir>/verl_serve_config.json when present.
+    staged_hdfs_cfg = tmp_path / "hdfs_verl_serve_config.json"
+    staged_hdfs_cfg.write_text(
+        json.dumps(
+            {
+                "target_engine": "sglang",
+                "non_quant_dtype": "bfloat16",
+                "engine_kwargs": {
+                    "fp8_gemm_runner_backend": "deep_gemm",
+                    "moe_runner_backend": "deep_gemm",
+                    "enable_dp_attention": True,
+                    "custom_weight_loader": [
+                        "verl.workers.rollout.sglang_rollout.delta_loader.apply_delta",
+                    ],
+                },
+                "recommended_env": {"SGLANG_FP8_IGNORED_LAYERS": "lm_head"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    exists_calls: list[str] = []
+    copy_calls: list[str] = []
+
+    def fake_hdfs_exists(path: str) -> bool:
+        exists_calls.append(path)
+        return path == "hdfs://ns/models/qwen3-fp8/verl_serve_config.json"
+
+    def fake_copy_to_local(path: str) -> str:
+        copy_calls.append(path)
+        return str(staged_hdfs_cfg)
+
+    monkeypatch.setattr(verl_fs, "exists", fake_hdfs_exists)
+    monkeypatch.setattr(verl_fs, "copy_to_local", fake_copy_to_local)
+
+    hdfs_cfg = parallel_infer_verl._load_verl_serve_config("hdfs://ns/models/qwen3-fp8/", "sglang")
+    assert exists_calls == ["hdfs://ns/models/qwen3-fp8/verl_serve_config.json"]
+    assert copy_calls == ["hdfs://ns/models/qwen3-fp8/verl_serve_config.json"]
+    assert hdfs_cfg.non_quant_dtype == "bfloat16"
+    assert hdfs_cfg.recommended_env == {"SGLANG_FP8_IGNORED_LAYERS": "lm_head"}
+    assert hdfs_cfg.engine_kwargs["enable_dp_attention"] is True
+
+    absent_hdfs_cfg = parallel_infer_verl._load_verl_serve_config("hdfs://ns/models/unquantized", "vllm")
+    assert absent_hdfs_cfg.engine_kwargs == {}
+    assert absent_hdfs_cfg.non_quant_dtype is None
+
+    # 2. Hugging Face Hub repo_id downloads ONLY filename="verl_serve_config.json" via hf_hub_download,
+    # and returns empty config when EntryNotFoundError is raised without downloading model weights.
+    staged_hub_cfg = tmp_path / "hub_verl_serve_config.json"
+    staged_hub_cfg.write_text(
+        json.dumps(
+            {
+                "target_engine": "vllm",
+                "non_quant_dtype": "bfloat16",
+                "engine_kwargs": {"moe_backend": "marlin"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    hub_calls: list[tuple[str, str]] = []
+
+    def fake_hf_hub_download(*, repo_id: str, filename: str) -> str:
+        hub_calls.append((repo_id, filename))
+        if repo_id == "Qwen/Qwen3-Quant-W4A16":
+            return str(staged_hub_cfg)
+        raise EntryNotFoundError("verl_serve_config.json not in repo")
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fake_hf_hub_download)
+
+    hub_cfg = parallel_infer_verl._load_verl_serve_config("Qwen/Qwen3-Quant-W4A16", "vllm")
+    assert hub_calls == [("Qwen/Qwen3-Quant-W4A16", "verl_serve_config.json")]
+    assert hub_cfg.engine_kwargs == {"moe_backend": "marlin"}
+    assert hub_cfg.non_quant_dtype == "bfloat16"
+
+    # Engine mismatch on HF Hub sidecar still raises ValueError loudly!
+    with pytest.raises(ValueError, match="targets engine 'vllm', which mismatches --engine='sglang'"):
+        parallel_infer_verl._load_verl_serve_config("Qwen/Qwen3-Quant-W4A16", "sglang")
+
+    # Standard unquantized HF Hub repo without sidecar returns empty config cleanly.
+    unquant_hub_cfg = parallel_infer_verl._load_verl_serve_config("Qwen/Qwen3-Coder-30B-A3B-Instruct", "vllm")
+    assert unquant_hub_cfg.engine_kwargs == {}
+    assert unquant_hub_cfg.non_quant_dtype is None
+
+    # Non-existent absolute local path does NOT trigger hf_hub_download network calls.
+    hub_calls.clear()
+    missing_local_cfg = parallel_infer_verl._load_verl_serve_config("/tmp/nonexistent-local-model-381", "vllm")
+    assert missing_local_cfg.engine_kwargs == {}
+    assert hub_calls == []
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_rollout_worker_probe_server_manager_env_injection_and_dataclass_conversion(monkeypatch):
+    import torch
+
+    from verl.utils.config import omega_conf_to_dataclass
+
+    # 1. _gpu_worker_probe_task reads worker CUDA arch + allowlisted env vars cleanly.
+    monkeypatch.setenv("VLLM_USE_DEEP_GEMM_E8M0", "0")
+    monkeypatch.setattr(torch.version, "hip", None, raising=False)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda _idx=0: (9, 0))
+    monkeypatch.setattr(
+        parallel_infer_verl.ray,
+        "get_runtime_context",
+        lambda: SimpleNamespace(get_node_id=lambda: "gpu-node-0"),
+    )
+    task_res = parallel_infer_verl._gpu_worker_probe_task(("VLLM_USE_DEEP_GEMM_E8M0", "SGLANG_FP8_IGNORED_LAYERS"))
+    assert task_res == {
+        "node_id": "gpu-node-0",
+        "arch_tag": "sm90",
+        "is_rocm": False,
+        "env": {"VLLM_USE_DEEP_GEMM_E8M0": "0", "SGLANG_FP8_IGNORED_LAYERS": None},
+    }
+
+    # 2. _create_llm_server_manager wraps replica.server_class when rollout_env is non-empty,
+    # and delegates directly to LLMServerManager.create when rollout_env is empty.
+    created_managers: list[type] = []
+
+    class DummyBaseReplica:
+        def __init__(self) -> None:
+            self.server_class = Mock()
+
+    class DummyServerManager:
+        rollout_replica_class = DummyBaseReplica
+
+        @classmethod
+        def create(cls, *, config):
+            created_managers.append(cls)
+            return cls.rollout_replica_class()
+
+    monkeypatch.setattr(parallel_infer_verl, "LLMServerManager", DummyServerManager)
+    monkeypatch.setattr(parallel_infer_verl, "get_rollout_replica_class", lambda *_a, **_kw: DummyBaseReplica)
+
+    with monkeypatch.context() as context:
+        args = _parse_inference_args(context, "--engine", "sglang", "--tp", "2", "--ep", "8")
+    serve_cfg = parallel_infer_verl._VerlServeConfig(
+        engine_kwargs={"fp8_gemm_runner_backend": "deep_gemm", "moe_runner_backend": "deep_gemm"},
+        recommended_env={"SGLANG_FP8_IGNORED_LAYERS": "lm_head"},
+        non_quant_dtype="bfloat16",
+    )
+    cfg = init_config(args, served_model_name="policy", serve_config=serve_cfg)
+    rollout_dc = omega_conf_to_dataclass(cfg.actor_rollout_ref.rollout)
+    assert rollout_dc.engine_kwargs["sglang"]["enable_dp_attention"] is True
+    assert rollout_dc.engine_kwargs["sglang"]["fp8_gemm_runner_backend"] == "deep_gemm"
+
+    direct_replica = parallel_infer_verl._create_llm_server_manager(cfg, rollout_env={})
+    assert created_managers[-1] is DummyServerManager
+    assert not isinstance(direct_replica.server_class, parallel_infer_verl._ServerActorClassWithEnv)
+
+    injected_replica = parallel_infer_verl._create_llm_server_manager(
+        cfg,
+        rollout_env={"SGLANG_FP8_IGNORED_LAYERS": "lm_head"},
+    )
+    assert issubclass(created_managers[-1], DummyServerManager)
+    assert isinstance(injected_replica.server_class, parallel_infer_verl._ServerActorClassWithEnv)

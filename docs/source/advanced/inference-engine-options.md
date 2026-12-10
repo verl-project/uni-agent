@@ -4,13 +4,15 @@ Follow the [inference quickstart](../quickstart/agent-inference.md#verl-rollout-
 
 ## How options are applied
 
-When `--model-path` contains a `verl_serve_config.json` file (emitted by `verl`'s
-direct `FP32 -> Quantized HF` offline exporter), `parallel_infer_verl.py`
-validates `target_engine`, forwards `recommended_env` (and matching
-architecture-scoped `recommended_env_by_arch`, respecting driver shell overrides)
-to Ray workers at startup, propagates `non_quant_dtype` onto `rollout.dtype`,
-and merges its `engine_kwargs` after backend-specific defaults. Explicit
-`--engine-kwargs` values are merged last and take precedence.
+When `--model-path` (a local directory, `hdfs://` path, or Hugging Face Hub
+`repo_id`) contains a `verl_serve_config.json` file (emitted by `verl`'s direct
+`FP32 -> Quantized HF` offline exporter), `parallel_infer_verl.py` validates
+`target_engine`, probes rollout GPU workers to resolve exporter-allowlisted
+`recommended_env` and architecture-scoped `recommended_env_by_arch` settings
+(respecting Ray Job and shell overrides) onto the rollout server actors,
+propagates `non_quant_dtype` onto `rollout.dtype`, and merges exporter-allowlisted
+`engine_kwargs` after backend-specific defaults. Explicit `--engine-kwargs`
+values are merged last, remain unrestricted, and take precedence.
 Nested objects, lists, and booleans are preserved. Omitting `--engine-kwargs`
 keeps the existing behavior. Native options must be supported by the installed
 framework and consistent with common options such as `--enforce-eager`.
