@@ -6,9 +6,11 @@ Follow the [inference quickstart](../quickstart/agent-inference.md#verl-rollout-
 
 When `--model-path` contains a `verl_serve_config.json` file (emitted by `verl`'s
 direct `FP32 -> Quantized HF` offline exporter), `parallel_infer_verl.py`
-validates `target_engine`, forwards any unset `recommended_env` variables to Ray
-workers at startup, and merges its `engine_kwargs` after backend-specific
-defaults. Explicit `--engine-kwargs` values are merged last and take precedence.
+validates `target_engine`, forwards `recommended_env` (and matching
+architecture-scoped `recommended_env_by_arch`, respecting driver shell overrides)
+to Ray workers at startup, propagates `non_quant_dtype` onto `rollout.dtype`,
+and merges its `engine_kwargs` after backend-specific defaults. Explicit
+`--engine-kwargs` values are merged last and take precedence.
 Nested objects, lists, and booleans are preserved. Omitting `--engine-kwargs`
 keeps the existing behavior. Native options must be supported by the installed
 framework and consistent with common options such as `--enforce-eager`.

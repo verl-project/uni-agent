@@ -33,6 +33,7 @@ import logging
 import os
 import time
 from collections import defaultdict
+from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from uuid import uuid4
@@ -66,6 +67,22 @@ DEFAULT_TOP_P = 0.9
 DEFAULT_RESPONSE_LENGTH = 65536
 DEFAULT_PROMPT_LENGTH = 4096
 
+_SERVE_DTYPE_MAP: dict[str, str] = {
+    "bf16": "bfloat16",
+    "bfloat16": "bfloat16",
+    "fp16": "float16",
+    "float16": "float16",
+    "fp32": "float32",
+    "float32": "float32",
+}
+
+
+@dataclass(frozen=True)
+class _VerlServeConfig:
+    engine_kwargs: dict[str, object]
+    recommended_env: dict[str, str]
+    non_quant_dtype: str | None = None
+
 
 def _rule(text: str = "", width: int = 50, ch: str = "-") -> str:
     """A centered-title horizontal rule."""
@@ -88,10 +105,16 @@ def _parse_json_object(value: str, *, error_message: str | None = None) -> dict[
 
 def _resolve_parallelism(args: argparse.Namespace) -> tuple[int, int, int]:
     """Resolve and validate ``(tensor_parallel_size, data_parallel_size, expert_parallel_size)``."""
+    nnodes = int(getattr(args, "nnodes", 1))
+    n_gpus_per_node = int(getattr(args, "n_gpus_per_node", 8))
     tp_size = int(getattr(args, "tensor_parallel_size", 1))
     ep_size = int(getattr(args, "expert_parallel_size", 1))
     raw_dp = getattr(args, "data_parallel_size", None)
 
+    if nnodes < 1:
+        raise ValueError(f"--nnodes must be >= 1, got {nnodes}")
+    if n_gpus_per_node < 1:
+        raise ValueError(f"--n-gpus-per-node must be >= 1, got {n_gpus_per_node}")
     if tp_size < 1:
         raise ValueError(f"--tensor-parallel-size must be >= 1, got {tp_size}")
     if ep_size < 1:
@@ -115,14 +138,53 @@ def _resolve_parallelism(args: argparse.Namespace) -> tuple[int, int, int]:
                 f"--expert-parallel-size ({ep_size}) must equal "
                 f"--tensor-parallel-size ({tp_size}) * --data-parallel-size ({dp_size})"
             )
+
+    total_gpus = nnodes * n_gpus_per_node
+    replica_gpus = tp_size * dp_size
+    if replica_gpus > total_gpus:
+        raise ValueError(
+            f"Replica world size tp * dp ({tp_size} * {dp_size} = {replica_gpus}) exceeds total GPUs "
+            f"nnodes * n_gpus_per_node ({nnodes} * {n_gpus_per_node} = {total_gpus})"
+        )
+    if total_gpus % replica_gpus != 0:
+        raise ValueError(
+            f"Total GPUs nnodes * n_gpus_per_node ({nnodes} * {n_gpus_per_node} = {total_gpus}) must be divisible "
+            f"by replica world size tp * dp ({tp_size} * {dp_size} = {replica_gpus})"
+        )
+    if replica_gpus > n_gpus_per_node and replica_gpus % n_gpus_per_node != 0:
+        raise ValueError(
+            f"Multi-node replica world size tp * dp ({replica_gpus}) must be a multiple of "
+            f"--n-gpus-per-node ({n_gpus_per_node})"
+        )
+    if (n_gpus_per_node >= tp_size or dp_size > 1) and min(n_gpus_per_node, replica_gpus) % tp_size != 0:
+        raise ValueError(
+            f"Per-node replica GPUs ({min(n_gpus_per_node, replica_gpus)}) must be divisible by "
+            f"--tensor-parallel-size ({tp_size})"
+        )
+    if tp_size > n_gpus_per_node and tp_size % n_gpus_per_node != 0:
+        raise ValueError(
+            f"Multi-node --tensor-parallel-size ({tp_size}) must be a multiple of --n-gpus-per-node ({n_gpus_per_node})"
+        )
     return tp_size, dp_size, ep_size
 
 
-def _load_verl_serve_config(model_path: str, engine: str) -> tuple[dict[str, object], dict[str, str]]:
+def _detect_cuda_arch_tag() -> str | None:
+    """Return the local CUDA compute capability tag (e.g. ``'sm90'``) when detectable, else ``None``."""
+    try:
+        import torch
+    except ImportError:
+        return None
+    if not torch.cuda.is_available():
+        return None
+    major, minor = torch.cuda.get_device_capability(0)
+    return f"sm{major}{minor}"
+
+
+def _load_verl_serve_config(model_path: str, engine: str) -> _VerlServeConfig:
     """Load optional ``<model_path>/verl_serve_config.json`` emitted by verl offline quantized export."""
     serve_cfg_path = Path(os.path.expanduser(model_path)) / "verl_serve_config.json"
     if not serve_cfg_path.is_file():
-        return {}, {}
+        return _VerlServeConfig(engine_kwargs={}, recommended_env={}, non_quant_dtype=None)
 
     try:
         payload = json.loads(serve_cfg_path.read_text(encoding="utf-8"))
@@ -135,28 +197,62 @@ def _load_verl_serve_config(model_path: str, engine: str) -> tuple[dict[str, obj
     if target_engine is not None and target_engine != engine:
         raise ValueError(f"{serve_cfg_path} targets engine {target_engine!r}, which mismatches --engine={engine!r}")
 
-    raw_kwargs = payload.get("engine_kwargs") or {}
+    raw_kwargs = payload.get("engine_kwargs")
+    if raw_kwargs is None:
+        raw_kwargs = {}
     if not isinstance(raw_kwargs, dict):
         raise ValueError(f"Expected 'engine_kwargs' object in {serve_cfg_path}")
-    raw_env = payload.get("recommended_env") or {}
+
+    raw_env = payload.get("recommended_env")
+    if raw_env is None:
+        raw_env = {}
     if not isinstance(raw_env, dict):
         raise ValueError(f"Expected 'recommended_env' object in {serve_cfg_path}")
 
-    return dict(raw_kwargs), {str(k): str(v) for k, v in raw_env.items()}
+    raw_env_by_arch = payload.get("recommended_env_by_arch")
+    if raw_env_by_arch is None:
+        raw_env_by_arch = {}
+    if not isinstance(raw_env_by_arch, dict) or any(not isinstance(v, dict) for v in raw_env_by_arch.values()):
+        raise ValueError(f"Expected 'recommended_env_by_arch' mapping of objects in {serve_cfg_path}")
+
+    merged_env = {str(k): str(v) for k, v in raw_env.items()}
+    arch_tag = _detect_cuda_arch_tag()
+    if arch_tag is not None and arch_tag in raw_env_by_arch:
+        for key, val in raw_env_by_arch[arch_tag].items():
+            merged_env.setdefault(str(key), str(val))
+
+    raw_dtype = payload.get("non_quant_dtype")
+    non_quant_dtype: str | None = None
+    if raw_dtype is not None:
+        if not isinstance(raw_dtype, str) or raw_dtype.strip().lower() not in _SERVE_DTYPE_MAP:
+            raise ValueError(f"Unsupported 'non_quant_dtype' {raw_dtype!r} in {serve_cfg_path}")
+        non_quant_dtype = _SERVE_DTYPE_MAP[raw_dtype.strip().lower()]
+
+    return _VerlServeConfig(
+        engine_kwargs=dict(raw_kwargs),
+        recommended_env=merged_env,
+        non_quant_dtype=non_quant_dtype,
+    )
 
 
 def _init_ray_with_serve_env(recommended_env: dict[str, str]) -> None:
-    """Initialize Ray while forwarding missing ``verl_serve_config.json`` env vars to rollout workers."""
-    forwarded = {key: val for key, val in recommended_env.items() if key not in os.environ}
+    """Initialize Ray while forwarding ``verl_serve_config.json`` env vars (with driver overrides) to workers."""
+    desired_env = {key: os.environ.get(key, val) for key, val in recommended_env.items()}
     if ray.is_initialized():
-        if recommended_env:
+        if desired_env:
             runtime_ctx = ray.get_runtime_context()
             active_env = (getattr(runtime_ctx, "runtime_env", None) or {}).get("env_vars") or {}
+            is_remote_cluster = bool(os.environ.get("RAY_ADDRESS"))
             mismatches = []
-            for key, requested in recommended_env.items():
-                effective = os.environ.get(key, active_env.get(key))
-                if effective != requested:
-                    mismatches.append(f"{key}: expected={requested!r}, active={effective!r}")
+            for key, expected in desired_env.items():
+                if key in active_env:
+                    effective = active_env[key]
+                elif not is_remote_cluster:
+                    effective = os.environ.get(key)
+                else:
+                    effective = None
+                if effective != expected:
+                    mismatches.append(f"{key}: expected={expected!r}, active={effective!r}")
             if mismatches:
                 raise ValueError(
                     "Ray is already initialized without required verl_serve_config.json environment variables: "
@@ -164,14 +260,19 @@ def _init_ray_with_serve_env(recommended_env: dict[str, str]) -> None:
                 )
         return
 
-    if forwarded:
-        logger.info("Forwarding verl_serve_config.json Ray environment keys: %s", ", ".join(sorted(forwarded)))
-        ray.init(runtime_env={"env_vars": forwarded})
+    if desired_env:
+        logger.info("Forwarding verl_serve_config.json Ray environment keys: %s", ", ".join(sorted(desired_env)))
+        ray.init(runtime_env={"env_vars": desired_env})
     else:
         ray.init()
 
 
-def init_config(args: argparse.Namespace, *, served_model_name: str):
+def init_config(
+    args: argparse.Namespace,
+    *,
+    served_model_name: str,
+    serve_config: _VerlServeConfig | None = None,
+):
     """Compose verl's ``ppo_trainer`` config and override the engine + framework knobs."""
     from hydra import compose, initialize_config_dir
 
@@ -266,12 +367,20 @@ def init_config(args: argparse.Namespace, *, served_model_name: str):
     if getattr(args, "disable_thinking", False):
         OmegaConf.update(config, "data.apply_chat_template_kwargs.enable_thinking", False, force_add=True)
 
-    serve_engine_kwargs, _ = _load_verl_serve_config(args.model_path, args.engine)
-    if serve_engine_kwargs:
+    if serve_config is None:
+        serve_config = _load_verl_serve_config(args.model_path, args.engine)
+    if serve_config.non_quant_dtype is not None:
+        OmegaConf.update(
+            config,
+            "actor_rollout_ref.rollout.dtype",
+            serve_config.non_quant_dtype,
+            force_add=True,
+        )
+    if serve_config.engine_kwargs:
         OmegaConf.update(
             config,
             f"actor_rollout_ref.rollout.engine_kwargs.{args.engine}",
-            serve_engine_kwargs,
+            serve_config.engine_kwargs,
             merge=True,
             force_add=True,
         )
@@ -605,11 +714,11 @@ def main() -> None:
         parser.error("--prompt-length must be >= 1")
     try:
         _resolve_parallelism(args)
-        _, serve_recommended_env = _load_verl_serve_config(args.model_path, args.engine)
+        serve_cfg = _load_verl_serve_config(args.model_path, args.engine)
     except ValueError as exc:
         parser.error(str(exc))
 
-    _init_ray_with_serve_env(serve_recommended_env)
+    _init_ray_with_serve_env(serve_cfg.recommended_env)
 
     TaskConfigResolver.from_file(args.task_config)
     served_model_name = args.served_model_name or os.path.basename(os.path.expanduser(args.model_path).rstrip("/"))
@@ -627,7 +736,7 @@ def main() -> None:
 
     # 1. TransferQueue + verl inference engine (Ray auto-inits via the actors below).
     logger.info("initializing configuration, TransferQueue, and LLMServerManager...")
-    config = init_config(args, served_model_name=served_model_name)
+    config = init_config(args, served_model_name=served_model_name, serve_config=serve_cfg)
     tq.init(config.transfer_queue)
     llm_server_manager = LLMServerManager.create(config=config)
 
