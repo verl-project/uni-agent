@@ -222,7 +222,9 @@ counts = GKEAgentSandbox.cleanup_run(run_id="my-run")  # per-kind counts from th
 
 It deletes the run's claims, warm pools, Sandboxes and templates and force-deletes its pods, including pods left in Error or Terminating, and leaves other runs in the namespace alone. It requires a run ID (`run_id` or `SANDBOX_RUN_ID`).
 
-A process that is killed cannot clean up; remove what it left with the reaper from `agent-sandbox-rl`, using `--in-cluster` when running inside the cluster:
+A run that is killed (its pods evicted when a reservation ends, preempted, or deleted) gets no chance to call it. For that case, name the run's head pod in `owner_pod` (or `SANDBOX_OWNER_POD`): it becomes the Kubernetes owner of the run's warm pools, templates and claims, so once that pod is gone the cluster deletes them and their sandbox pods. The pod must be in the sandbox namespace; the provider reads it back before using it and logs a warning and sets no owner when it cannot. The ServiceAccount needs `get` on `pods` and `patch` on the three resources.
+
+To remove what a killed run left without an owner pod, use the reaper from `agent-sandbox-rl`, with `--in-cluster` when running inside the cluster:
 
 ```bash
 python -m agent_sandbox_rl.reaper --namespace <namespace> --run-id <run_id>

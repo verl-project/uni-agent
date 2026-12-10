@@ -32,8 +32,11 @@ def sdk(monkeypatch):
     monkeypatch.setattr(gke, "_load_sdk", lambda: fake)
     monkeypatch.setattr(gke, "_FLEETS", {})
     monkeypatch.setattr(gke, "_COLD_STARTED", {})
-    for var in ("SANDBOX_RUN_ID", "SANDBOX_NAMESPACE", "KUBERNETES_SERVICE_HOST", "NODE_SELECTOR_KEY"):
+    monkeypatch.setattr(gke, "_OWNER_REFS", {})
+    monkeypatch.setattr(gke, "_OWNED_IMAGES", {})
+    for var in ("SANDBOX_RUN_ID", "SANDBOX_NAMESPACE", "SANDBOX_OWNER_POD", "KUBERNETES_SERVICE_HOST"):
         monkeypatch.delenv(var, raising=False)
+    monkeypatch.delenv("NODE_SELECTOR_KEY", raising=False)
     return fake
 
 

@@ -88,6 +88,7 @@ class _FleetSettings:
     node_selector: tuple[tuple[str, str], ...]
     network_policy_management: str
     network_policy: str  # JSON, so the settings stay hashable
+    owner_pod: str | None = None
 
     @classmethod
     def resolve(
@@ -98,8 +99,9 @@ class _FleetSettings:
         node_selector: Mapping[str, str] | None = None,
         network_policy_management: str = "Managed",
         network_policy: Mapping[str, Any] | None = None,
+        owner_pod: str | None = None,
     ) -> _FleetSettings:
-        """Fill unset values from the environment: these three change per run, which a Task Config file cannot."""
+        """Fill unset values from the environment: these change per run, which a Task Config file cannot."""
         if network_policy_management not in _NETWORK_POLICY_MODES:
             raise ValueError(
                 f"network_policy_management must be one of {_NETWORK_POLICY_MODES}, got {network_policy_management!r}"
@@ -117,6 +119,7 @@ class _FleetSettings:
             network_policy=json.dumps(
                 _DENY_ALL_NETWORK_POLICY if network_policy is None else dict(network_policy), sort_keys=True
             ),
+            owner_pod=owner_pod or os.getenv("SANDBOX_OWNER_POD") or None,
         )
 
 
@@ -124,6 +127,10 @@ _FLEETS: dict[_FleetSettings, Any] = {}
 _FLEETS_LOCK = threading.Lock()
 # Images this process started a sandbox for without prewarming them, per fleet.
 _COLD_STARTED: dict[_FleetSettings, set[str]] = {}
+# The verified owner reference of each fleet's owner pod (None when it could not be verified), and the images whose
+# pool and template this process has already given that owner.
+_OWNER_REFS: dict[_FleetSettings, dict[str, Any] | None] = {}
+_OWNED_IMAGES: dict[_FleetSettings, set[str]] = {}
 
 
 def _get_fleet(settings: _FleetSettings) -> Any:
@@ -240,6 +247,86 @@ def _delete_cold_start_pools(fleet: Any, images: Iterable[str]) -> None:
             cluster.resources.delete_template(template["name"], uid=template["uid"])
 
 
+def _owner_reference(settings: _FleetSettings, cluster: Any) -> dict[str, Any] | None:
+    """The owner reference to ``settings.owner_pod``, or None when there is none or it cannot be verified.
+
+    Kubernetes deletes an object whose owner no longer exists, so when the run's head pod is gone (evicted, preempted
+    or deleted) its warm pools, templates and claims, and with them their sandbox pods, are deleted by the cluster,
+    even if no process of the run is left to clean up. Only a pod read back from the sandbox namespace is used: an
+    owner that does not exist in the object's namespace counts as gone, so an unverified reference would get the
+    run's sandboxes deleted at once.
+    """
+    if not settings.owner_pod:
+        return None
+    with _FLEETS_LOCK:
+        if settings in _OWNER_REFS:
+            return _OWNER_REFS[settings]
+    try:
+        pod = cluster.core_api.read_namespaced_pod(settings.owner_pod, cluster.namespace)
+        ref: dict[str, Any] | None = {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "name": pod.metadata.name,
+            "uid": pod.metadata.uid,
+        }
+    except Exception:
+        logger.warning(
+            "Could not read owner pod %s in namespace %s; this run's sandboxes are not tied to it and are left "
+            "behind if the run is killed",
+            settings.owner_pod,
+            cluster.namespace,
+            exc_info=True,
+        )
+        ref = None
+    with _FLEETS_LOCK:
+        return _OWNER_REFS.setdefault(settings, ref)
+
+
+def _add_owner(cluster: Any, plural: str, name: str, owner: Mapping[str, Any]) -> None:
+    """Add ``owner`` to the owner references of a pool or template, keeping any it already has. Best effort."""
+    constants = _load_sdk().rl.constants
+    api = cluster.custom_api
+    for _ in range(3):
+        try:
+            obj = api.get_namespaced_custom_object(constants.GROUP, constants.VERSION, cluster.namespace, plural, name)
+            meta = obj.get("metadata") or {}
+            refs = list(meta.get("ownerReferences") or [])
+            if any(ref.get("uid") == owner["uid"] for ref in refs):
+                return
+            # A merge patch replaces the whole list; the resourceVersion makes it fail rather than drop a reference
+            # someone added since the read.
+            api.patch_namespaced_custom_object(
+                constants.GROUP,
+                constants.VERSION,
+                cluster.namespace,
+                plural,
+                name,
+                {"metadata": {"ownerReferences": [*refs, dict(owner)], "resourceVersion": meta.get("resourceVersion")}},
+            )
+            return
+        except Exception as exc:
+            if getattr(exc, "status", None) != 409:
+                logger.warning("Could not set the owner of %s %s", plural, name, exc_info=True)
+                return
+    logger.warning("Could not set the owner of %s %s: it kept changing", plural, name)
+
+
+def _own_pools(settings: _FleetSettings, fleet: Any, images: Iterable[str]) -> None:
+    """Give the warm pools and templates of ``images`` the run's owner pod, once per image and process."""
+    cluster = fleet.registry.get("default")
+    owner = _owner_reference(settings, cluster)
+    if owner is None:
+        return
+    with _FLEETS_LOCK:
+        owned = _OWNED_IMAGES.setdefault(settings, set())
+        todo = [image for image in dict.fromkeys(images) if image not in owned]
+        owned.update(todo)
+    constants = _load_sdk().rl.constants
+    for image in todo:
+        _add_owner(cluster, constants.WARMPOOLS_PLURAL, fleet.config.pool_name(image), owner)
+        _add_owner(cluster, constants.TEMPLATES_PLURAL, fleet.config.template_name(image), owner)
+
+
 def _plan(fleet: Any, images: Iterable[str]) -> None:
     """Register images with the fleet, which only warms images it has planned a pool for."""
     tasks = [_load_sdk().rl.Task(id=image, image=image) for image in images]
@@ -264,24 +351,30 @@ def _claim(settings: _FleetSettings, image: str, runtime_timeout: float) -> tupl
         with _FLEETS_LOCK:
             _COLD_STARTED.setdefault(settings, set()).add(image)
     handle = fleet.acquire(sdk.rl.Task(id=image, image=image))
+    # The pool and template may have just been created, by this claim (a cold start) or by the re-warm above.
+    _own_pools(settings, fleet, [image])
     try:
-        # Best effort: have the controller delete the claim at the deadline even if this process has died.
+        # Best effort: have the controller delete the claim at the deadline even if this process has died, and the
+        # cluster delete it as soon as the run's owner pod is gone. The claim was just created by acquire() and has
+        # no owner references yet, so the patch can set the whole list.
         cluster = fleet.registry.get(handle.cluster_name)
         deadline = datetime.now(timezone.utc) + timedelta(seconds=math.ceil(runtime_timeout))
+        body: dict[str, Any] = {
+            "spec": {"lifecycle": {"shutdownTime": deadline.strftime("%Y-%m-%dT%H:%M:%SZ"), "shutdownPolicy": "Delete"}}
+        }
+        owner = _owner_reference(settings, cluster)
+        if owner is not None:
+            body["metadata"] = {"ownerReferences": [owner]}
         cluster.custom_api.patch_namespaced_custom_object(
             group=sdk.rl.constants.GROUP,
             version=sdk.rl.constants.VERSION,
             namespace=cluster.namespace,
             plural=sdk.rl.constants.CLAIMS_PLURAL,
             name=handle.claim_name,
-            body={
-                "spec": {
-                    "lifecycle": {"shutdownTime": deadline.strftime("%Y-%m-%dT%H:%M:%SZ"), "shutdownPolicy": "Delete"}
-                }
-            },
+            body=body,
         )
     except Exception:
-        logger.debug("could not set a shutdown time on claim %s", handle.claim_name, exc_info=True)
+        logger.warning("could not set a shutdown time or owner on claim %s", handle.claim_name, exc_info=True)
     return fleet, handle
 
 
@@ -415,6 +508,10 @@ class GKEAgentSandbox(Sandbox):
     ``NODE_SELECTOR_KEY`` / ``NODE_SELECTOR_VAL`` environment variables. Sandboxes that share a ``run_id`` share
     warm pools across processes; without one, each process uses and cleans up its own.
 
+    ``owner_pod`` (or ``SANDBOX_OWNER_POD``) names a pod in the sandbox namespace, normally the run's head pod, that
+    becomes the owner of the run's warm pools, templates and claims: once that pod is gone, the cluster deletes them
+    and their sandbox pods, even if the run was killed without cleaning up.
+
     Pods have no network access by default: ``network_policy_management='Managed'`` gives every image a
     NetworkPolicy with the rules in ``network_policy`` (deny all when unset). ``'Unmanaged'`` creates none and
     requires a namespace policy that restricts the pods' egress.
@@ -433,6 +530,7 @@ class GKEAgentSandbox(Sandbox):
         network_policy_management: str = "Managed",
         network_policy: Mapping[str, Any] | None = None,
         executable_paths: dict[str, str] | None = None,
+        owner_pod: str | None = None,
     ) -> None:
         if not math.isfinite(runtime_timeout) or runtime_timeout <= 0:
             raise ValueError("runtime_timeout must be finite and positive")
@@ -445,6 +543,7 @@ class GKEAgentSandbox(Sandbox):
             node_selector=node_selector,
             network_policy_management=network_policy_management,
             network_policy=network_policy,
+            owner_pod=owner_pod,
         )
         self._fleet: Any = None
         self._handle: Any = None
@@ -477,20 +576,23 @@ class GKEAgentSandbox(Sandbox):
 
         ``images`` maps each image to the number of ready sandboxes to keep; a pool that is already larger is left
         as it is. ``fleet_kwargs`` are the constructor's ``namespace``, ``run_id``, ``node_selector``,
-        ``network_policy_management`` and ``network_policy``, and must match the sandboxes that will use the pools.
+        ``network_policy_management``, ``network_policy`` and ``owner_pod``, and must match the sandboxes that will use
+        the pools.
 
         With ``wait``, blocks for up to ``timeout`` seconds and returns ``image -> ready``. This call blocks: use a
         worker thread from async code.
         """
         if not images:
             return {}
-        fleet = _get_fleet(_FleetSettings.resolve(**fleet_kwargs))
+        settings = _FleetSettings.resolve(**fleet_kwargs)
+        fleet = _get_fleet(settings)
         _plan(fleet, images)
         by_replicas: dict[int, list[str]] = {}
         for image, replicas in images.items():
             by_replicas.setdefault(int(replicas), []).append(image)
         for replicas, group in by_replicas.items():
             fleet.warm_images(group, replicas_override=replicas, wait=False)
+        _own_pools(settings, fleet, images)
         return fleet.wait_pools_ready(list(images), timeout=timeout, replicas=dict(images)) if wait else {}
 
     @classmethod
@@ -500,9 +602,13 @@ class GKEAgentSandbox(Sandbox):
         Call it once the sandboxes using those pools have stopped. Pools still present at interpreter exit are
         deleted then. This call blocks: use a worker thread from async code.
         """
-        fleet = _get_fleet(_FleetSettings.resolve(**fleet_kwargs))
+        settings = _FleetSettings.resolve(**fleet_kwargs)
+        fleet = _get_fleet(settings)
         if fleet.plan_ is not None:
             fleet.unwarm_images(list(images))
+            # A pool re-created later under the same name is a new object that needs its owner again.
+            with _FLEETS_LOCK:
+                _OWNED_IMAGES.get(settings, set()).difference_update(images)
 
     @classmethod
     def cleanup_run(cls, **fleet_kwargs: Any) -> dict[str, Any]:
@@ -514,7 +620,7 @@ class GKEAgentSandbox(Sandbox):
         of the run has stopped (for example when training ends): sandboxes other processes still hold are deleted too.
 
         ``fleet_kwargs`` are the constructor's ``namespace``, ``run_id``, ``node_selector``,
-        ``network_policy_management`` and ``network_policy``. A run ID is required, from ``run_id`` or
+        ``network_policy_management``, ``network_policy`` and ``owner_pod``. A run ID is required, from ``run_id`` or
         ``SANDBOX_RUN_ID``. Returns the reaper's per-kind counts. Safe to call again. This call blocks.
         """
         settings = _FleetSettings.resolve(**fleet_kwargs)
@@ -527,6 +633,7 @@ class GKEAgentSandbox(Sandbox):
         with _FLEETS_LOCK:
             fleet = _FLEETS.pop(settings, None)
             cold_started = _COLD_STARTED.pop(settings, set())
+            _OWNED_IMAGES.pop(settings, None)
         if fleet is not None:
             try:
                 fleet.teardown()
