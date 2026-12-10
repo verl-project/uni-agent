@@ -214,7 +214,15 @@ Both calls take the same `sandbox_kwargs` as the sandboxes that will use the poo
 
 ### Cleanup
 
-When a process exits it releases its sandboxes and deletes the pools it created. A process that is killed cannot do that; remove what it left with the reaper from `agent-sandbox-rl`, using `--in-cluster` when running inside the cluster:
+When a process exits it releases its sandboxes and deletes the pools it created. With a shared `run_id`, sandboxes and pools of the run's other processes are left behind, for example by a Ray worker that died. Once every sandbox of the run has stopped (for example when training ends), delete everything the run created from one process:
+
+```python
+counts = GKEAgentSandbox.cleanup_run(run_id="my-run")  # per-kind counts from the reaper
+```
+
+It deletes the run's claims, warm pools, Sandboxes and templates and force-deletes its pods, including pods left in Error or Terminating, and leaves other runs in the namespace alone. It requires a run ID (`run_id` or `SANDBOX_RUN_ID`).
+
+A process that is killed cannot clean up; remove what it left with the reaper from `agent-sandbox-rl`, using `--in-cluster` when running inside the cluster:
 
 ```bash
 python -m agent_sandbox_rl.reaper --namespace <namespace> --run-id <run_id>

@@ -53,6 +53,7 @@ def _load_sdk() -> SimpleNamespace:
     try:
         import agent_sandbox_rl
         from agent_sandbox_rl.preflight import pod_selector_covers
+        from agent_sandbox_rl.reaper import reap
         from kubernetes import client
         from kubernetes.stream import stream
     except ImportError as exc:
@@ -60,7 +61,9 @@ def _load_sdk() -> SimpleNamespace:
             "the gke_agent_sandbox provider requires kubernetes, k8s-agent-sandbox and agent-sandbox-rl; "
             "see the GKE section of docs/source/concepts/sandbox.md for the install commands"
         ) from exc
-    return SimpleNamespace(rl=agent_sandbox_rl, client=client, stream=stream, pod_selector_covers=pod_selector_covers)
+    return SimpleNamespace(
+        rl=agent_sandbox_rl, client=client, stream=stream, pod_selector_covers=pod_selector_covers, reap=reap
+    )
 
 
 @functools.cache
@@ -146,14 +149,16 @@ def _build_fleet(settings: _FleetSettings) -> Any:
     }
     if settings.network_policy_management == "Managed":
         template["extra_template_spec"] = {"networkPolicy": json.loads(settings.network_policy)}
+    # The pod only runs the keepalive ``sleep infinity``, which ignores SIGTERM: with the default grace period every
+    # delete waits 30 seconds, ends in SIGKILL and leaves the pod in Error. Nothing in it needs a graceful stop.
+    extra_pod_spec: dict[str, Any] = {"terminationGracePeriodSeconds": 0}
     if node_selector:
         # A dedicated sandbox node pool is usually tainted with its own label; tolerate that taint.
-        template["extra_pod_spec"] = {
-            "tolerations": [
-                {"key": key, "operator": "Equal", "value": value, "effect": "NoSchedule"}
-                for key, value in node_selector.items()
-            ]
-        }
+        extra_pod_spec["tolerations"] = [
+            {"key": key, "operator": "Equal", "value": value, "effect": "NoSchedule"}
+            for key, value in node_selector.items()
+        ]
+    template["extra_pod_spec"] = extra_pod_spec
     fleet = sdk.rl.SandboxFleet(
         sdk.rl.FleetConfig(
             clusters=[
@@ -498,6 +503,43 @@ class GKEAgentSandbox(Sandbox):
         fleet = _get_fleet(_FleetSettings.resolve(**fleet_kwargs))
         if fleet.plan_ is not None:
             fleet.unwarm_images(list(images))
+
+    @classmethod
+    def cleanup_run(cls, **fleet_kwargs: Any) -> dict[str, Any]:
+        """Delete everything the run created in its namespace, whichever process created it.
+
+        Tears down this process's fleet, then runs the ``agent-sandbox-rl`` reaper for the run ID: it deletes the
+        run's claims, warm pools, Sandboxes and templates and force-deletes its pods, including pods left in Error or
+        Terminating. Other runs in the namespace are not touched. Call it once, from one process, after every sandbox
+        of the run has stopped (for example when training ends): sandboxes other processes still hold are deleted too.
+
+        ``fleet_kwargs`` are the constructor's ``namespace``, ``run_id``, ``node_selector``,
+        ``network_policy_management`` and ``network_policy``. A run ID is required, from ``run_id`` or
+        ``SANDBOX_RUN_ID``. Returns the reaper's per-kind counts. Safe to call again. This call blocks.
+        """
+        settings = _FleetSettings.resolve(**fleet_kwargs)
+        if not settings.run_id:
+            raise ValueError(
+                "cleanup_run needs a run_id (or SANDBOX_RUN_ID): without one there is no way to tell this run's "
+                "sandboxes from other runs' in the namespace"
+            )
+        sdk = _load_sdk()
+        with _FLEETS_LOCK:
+            fleet = _FLEETS.pop(settings, None)
+            cold_started = _COLD_STARTED.pop(settings, set())
+        if fleet is not None:
+            try:
+                fleet.teardown()
+                _delete_cold_start_pools(fleet, cold_started)
+            except Exception:
+                logger.warning("GKE sandbox teardown failed; the reaper deletes what is left", exc_info=True)
+        counts = sdk.reap(
+            run_id=settings.run_id,
+            namespace=settings.namespace,
+            in_cluster="KUBERNETES_SERVICE_HOST" in os.environ,
+        )
+        logger.info("GKE sandbox cleanup for run %s in namespace %s: %s", settings.run_id, settings.namespace, counts)
+        return counts
 
     # ----- control plane -----
     async def start(self) -> None:
