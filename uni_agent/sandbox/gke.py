@@ -45,6 +45,10 @@ _CLAIM_WORKERS = 128
 _EXEC_WORKERS = 256
 # Threads the fleet uses to create or delete several warm pools at once.
 _FLEET_WORKERS = 64
+# Setting an owner on a pool the controller is still updating: attempts, and the pause between them (doubling).
+_OWNER_PATCH_ATTEMPTS = 10
+_OWNER_PATCH_BACKOFF = 0.1
+_OWNER_PATCH_BACKOFF_MAX = 2.0
 
 
 @functools.cache
@@ -282,17 +286,21 @@ def _owner_reference(settings: _FleetSettings, cluster: Any) -> dict[str, Any] |
         return _OWNER_REFS.setdefault(settings, ref)
 
 
-def _add_owner(cluster: Any, plural: str, name: str, owner: Mapping[str, Any]) -> None:
-    """Add ``owner`` to the owner references of a pool or template, keeping any it already has. Best effort."""
+def _add_owner(cluster: Any, plural: str, name: str, owner: Mapping[str, Any]) -> bool:
+    """Add ``owner`` to the owner references of a pool or template, keeping any it already has. Best effort.
+
+    Returns whether the object now has the owner. Right after a pool is created the controller keeps updating it, so
+    the guarded patch can conflict several times in a row: it is retried with a short, growing pause.
+    """
     constants = _load_sdk().rl.constants
     api = cluster.custom_api
-    for _ in range(3):
+    for attempt in range(_OWNER_PATCH_ATTEMPTS):
         try:
             obj = api.get_namespaced_custom_object(constants.GROUP, constants.VERSION, cluster.namespace, plural, name)
             meta = obj.get("metadata") or {}
             refs = list(meta.get("ownerReferences") or [])
             if any(ref.get("uid") == owner["uid"] for ref in refs):
-                return
+                return True
             # A merge patch replaces the whole list; the resourceVersion makes it fail rather than drop a reference
             # someone added since the read.
             api.patch_namespaced_custom_object(
@@ -303,16 +311,23 @@ def _add_owner(cluster: Any, plural: str, name: str, owner: Mapping[str, Any]) -
                 name,
                 {"metadata": {"ownerReferences": [*refs, dict(owner)], "resourceVersion": meta.get("resourceVersion")}},
             )
-            return
+            return True
         except Exception as exc:
             if getattr(exc, "status", None) != 409:
                 logger.warning("Could not set the owner of %s %s", plural, name, exc_info=True)
-                return
+                return False
+        if attempt < _OWNER_PATCH_ATTEMPTS - 1:
+            time.sleep(min(_OWNER_PATCH_BACKOFF * 2**attempt, _OWNER_PATCH_BACKOFF_MAX))
     logger.warning("Could not set the owner of %s %s: it kept changing", plural, name)
+    return False
 
 
 def _own_pools(settings: _FleetSettings, fleet: Any, images: Iterable[str]) -> None:
-    """Give the warm pools and templates of ``images`` the run's owner pod, once per image and process."""
+    """Give the warm pools and templates of ``images`` the run's owner pod, once per image and process.
+
+    An image only counts as done once both its pool and template have the owner, so a failed attempt is made again
+    the next time the image is warmed or claimed.
+    """
     cluster = fleet.registry.get("default")
     owner = _owner_reference(settings, cluster)
     if owner is None:
@@ -320,11 +335,13 @@ def _own_pools(settings: _FleetSettings, fleet: Any, images: Iterable[str]) -> N
     with _FLEETS_LOCK:
         owned = _OWNED_IMAGES.setdefault(settings, set())
         todo = [image for image in dict.fromkeys(images) if image not in owned]
-        owned.update(todo)
     constants = _load_sdk().rl.constants
     for image in todo:
-        _add_owner(cluster, constants.WARMPOOLS_PLURAL, fleet.config.pool_name(image), owner)
-        _add_owner(cluster, constants.TEMPLATES_PLURAL, fleet.config.template_name(image), owner)
+        pool_ok = _add_owner(cluster, constants.WARMPOOLS_PLURAL, fleet.config.pool_name(image), owner)
+        template_ok = _add_owner(cluster, constants.TEMPLATES_PLURAL, fleet.config.template_name(image), owner)
+        if pool_ok and template_ok:
+            with _FLEETS_LOCK:
+                owned.add(image)
 
 
 def _plan(fleet: Any, images: Iterable[str]) -> None:

@@ -233,6 +233,56 @@ def test_conflicting_update_is_retried(cluster):
 
 @pytest.mark.cpu
 @pytest.mark.level0
+def test_a_pool_the_controller_keeps_updating_is_retried_with_a_pause(cluster, monkeypatch):
+    """Seen live: a fresh pool conflicted three times in a row while the controller was still updating it."""
+    pauses = []
+    monkeypatch.setattr(gke.time, "sleep", pauses.append)
+    cluster.custom_api.conflicts_left = 6
+    GKEAgentSandbox.prewarm({"img": 1}, **_kwargs(owner_pod="head-0"))
+    assert _owners(cluster, "sandboxwarmpools", "pool-img") == [_HEAD]
+    assert pauses == [0.1, 0.2, 0.4, 0.8, 1.6, 2.0]  # doubling, capped
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_an_image_whose_owner_could_not_be_set_is_tried_again(cluster, monkeypatch, caplog):
+    monkeypatch.setattr(gke.time, "sleep", lambda seconds: None)
+    kwargs = _kwargs(owner_pod="head-0")
+    cluster.custom_api.conflicts_left = 10**6
+    GKEAgentSandbox.prewarm({"img": 1}, **kwargs)
+    assert _owners(cluster, "sandboxwarmpools", "pool-img") is None
+    assert "it kept changing" in caplog.text
+    # The controller settles; the next warm or claim of the image sets the owner.
+    cluster.custom_api.conflicts_left = 0
+    gke._claim(_FleetSettings.resolve(**kwargs), "img", 60)
+    assert _owners(cluster, "sandboxwarmpools", "pool-img") == [_HEAD]
+    assert _owners(cluster, "sandboxtemplates", "tmpl-img") == [_HEAD]
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_a_failed_template_keeps_the_image_pending(cluster, monkeypatch):
+    kwargs = _kwargs(owner_pod="head-0")
+    real_patch = cluster.custom_api.patch_namespaced_custom_object
+    failures = {"left": 1}
+
+    def flaky_patch(group, version, namespace, plural, name, body):
+        if plural == "sandboxtemplates" and failures["left"]:
+            failures["left"] -= 1
+            raise _ApiError(500)
+        return real_patch(group, version, namespace, plural, name, body)
+
+    monkeypatch.setattr(cluster.custom_api, "patch_namespaced_custom_object", flaky_patch)
+    GKEAgentSandbox.prewarm({"img": 1}, **kwargs)
+    assert _owners(cluster, "sandboxwarmpools", "pool-img") == [_HEAD]
+    assert _owners(cluster, "sandboxtemplates", "tmpl-img") is None
+    GKEAgentSandbox.prewarm({"img": 1}, **kwargs)
+    assert _owners(cluster, "sandboxtemplates", "tmpl-img") == [_HEAD]
+    assert "img" in gke._OWNED_IMAGES[_FleetSettings.resolve(**kwargs)]
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
 def test_pools_are_owned_once_per_process_and_again_after_unwarm(cluster):
     kwargs = _kwargs(owner_pod="head-0")
     GKEAgentSandbox.prewarm({"img": 1}, **kwargs)
