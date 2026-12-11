@@ -7,6 +7,24 @@ Uni-Agent supports two integration styles:
 - **White-box Agent:** Uni-Agent owns the interaction loop, model calls, Tool dispatch, and transcript.
 - **Black-box Agent:** an external harness owns the loop and runs as a process inside the Sandbox.
 
+## Built-in Agents
+
+All built-in agents are lazily loaded from `uni_agent.agents.registry` so optional dependencies only apply to the selected agent:
+
+| Registered Name | Style | Model Protocol | Typical Use Case / Recipe |
+| --- | --- | --- | --- |
+| `react` | White-box | OpenAI Chat Completions | General tool-use coding & terminal tasks (`examples/quickstart/training/`) |
+| `deepeyes` | White-box | OpenAI Chat Completions (VL) | Multimodal active perception with `ImageZoomInTool` (`examples/deepeyes/`) |
+| `mem_agent` | White-box | OpenAI Chat Completions | Chunked memory reasoning up to 1M context (`examples/mem_agent/`) |
+| `claude_code` | Black-box | Anthropic Messages | Claude Code CLI for SWE and kernel tasks (`examples/claude_code_swe_task/`, `examples/claude_code_kernel_task/`) |
+| `mini_swe_agent` | Black-box | OpenAI Chat Completions | In-sandbox `mini-swe-agent` CLI (`examples/mini_swe_agent/`) |
+| `deepseek_harness` | Black-box | OpenAI Chat Completions | In-sandbox DeepSeek Harness (`dsh`) CLI (`examples/deepseek_harness/`) |
+| `codex` | Black-box | OpenAI Responses | In-sandbox Codex CLI (`examples/blackbox_recipes/codex_swe_task/`) |
+| `hermes` | Black-box | OpenAI Chat Completions | In-sandbox Hermes Agent (`examples/blackbox_recipes/hermes_swe_task/`) |
+| `openclaw` | Black-box | OpenAI Chat Completions | In-sandbox OpenClaw CLI (`examples/blackbox_recipes/openclaw_swe_task/`) |
+
+In addition, the [`harbor`](../quickstart/harbor-integration.md) task integrates any Harbor-compatible agent harness (such as `terminus-2` or `openhands`).
+
 ## Configuration
 
 All Agent configurations inherit from `AgentConfig`:

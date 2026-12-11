@@ -318,7 +318,17 @@ continue through the original scoring, logging, and TransferQueue path.
 
 ## Multiple Turns and Chains
 
-One session may contain multiple model turns. Tool observations are encoded as continuation tokens and marked with `response_mask=0`, while model completions are marked with `response_mask=1`.
+External harnesses communicate via stateless text and multimodal message APIs, sending full conversation histories on every turn. Re-tokenizing decoded histories can shift prior BPE token boundaries and break KV-cache prefixes, whereas treating each API call as a standalone sample fragments long trajectories.
+
+To solve this, the Gateway keeps a **token-native incremental buffer** per session: each turn encodes only the newly added observation delta (`response_mask=0`), concatenates it onto the exact prior token buffer, and dispatches token IDs directly to the rollout engine so generated actions (`response_mask=1`), rollout log probabilities, parameter versions, and MoE routing metadata stay bit-aligned.
+
+Online, the Gateway matches incoming requests against active chains via rolling message hashes and handles real-world harness behaviors through three primitives:
+
+- **Trajectory Append**: Extends the active chain in place when incoming messages match the prior prefix and tool schema.
+- **Trajectory Split**: Starts a new chain (encoding the revised context as its masked prompt) when context compaction, summarization, or subagent branching diverges from existing tips, ensuring every generated action token is trained once.
+- **Trajectory Rollback**: Rolls back the token buffer, loss masks, and per-token metadata to the pre-turn snapshot when the client rewrites only the latest assistant message, avoiding redundant trajectory splits.
+
+![Dynamic token-level trajectory reconstruction in the Uni-Agent Gateway](../assets/gateway-trajectory-reconstruction.png){ width="960" }
 
 Concurrent requests may create multiple chains within one session. Chains sharing a message prefix and agent context reuse the same encoded context where possible, then materialize as separate trajectories during finalization.
 

@@ -1,5 +1,5 @@
 site_name: Uni-Agent Docs
-site_description: Build, run, and train long-horizon agents at scale.
+site_description: An Open Training Framework Towards Frontier Agentic Intelligence.
 site_url: https://uni-agent.readthedocs.io/en/latest/
 repo_name: verl-project/uni-agent
 repo_url: https://github.com/verl-project/uni-agent
@@ -54,6 +54,7 @@ nav:
       - Launch a Sandbox: quickstart/launch-sandbox.md
       - Verify Oracle Solutions: quickstart/oracle-verification.md
       - Run Agent Inference: quickstart/agent-inference.md
+      - Inference Engine Options: advanced/inference-engine-options.md
       - Run the Agent Aware Router: quickstart/agent-aware-router.md
       - Harbor Integration: quickstart/harbor-integration.md
       - Run Agent RL Training: quickstart/rl-training.md
@@ -66,11 +67,15 @@ nav:
       - Agent: concepts/agent.md
       - Task and Reward: concepts/task-and-reward.md
       - Gateway and Trajectories: concepts/gateway-and-trajectories.md
+      - Framework: concepts/framework.md
+      - RL Systems: concepts/rl-systems.md
       - Logging: concepts/logging.md
       - RL-Insight Integration: concepts/rl-insight-integration.md
       - Agent Aware Router: concepts/agent-aware-router.md
-  - Advanced:
-      - Inference Engine Options: advanced/inference-engine-options.md
+  - Recipes:
+      - Overview: recipes/index.md
+      - Multi-Policy MARL: recipes/multi-policy-marl.md
+      - Multi-Scenario & Harnesses: recipes/multi-scenario.md
   - Benchmark:
       - Overview: benchmark/index.md
       - Inference and Verification: benchmark/inference.md
@@ -102,7 +107,7 @@ extra_javascript:
   - assets/js/runllm-widget.js
 
 extra_css:
-  - assets/stylesheets/extra.css?v=31
+  - assets/stylesheets/extra.css?v=32
 
 extra:
   social:

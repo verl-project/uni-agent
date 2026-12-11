@@ -4,6 +4,23 @@ A Sandbox is the execution boundary of an agent episode. It owns the runtime lif
 
 Tools depend on the narrow `SandboxBackend` protocol. Tasks and Agents receive the full `Sandbox` object, but the Task remains responsible for starting and stopping it.
 
+## Built-in Providers
+
+Providers are registered lazily in `uni_agent.sandbox.registry`. See [Launch a Sandbox](../quickstart/launch-sandbox.md) for setup guides per provider.
+
+| Provider (`provider`) | Runtime Environment | `image_mounts` | Reverse Tunnel |
+| --- | --- | :---: | :---: |
+| `local` | Direct host process (not isolated; non-sandboxed tasks only) | No | No |
+| `docker` | Local or remote Docker daemon container | Yes | No |
+| `vefaas` | Volcengine FaaS serverless sandbox | No | No |
+| `modal` | Modal serverless cloud container | Yes | No |
+| `e2b` | E2B hosted or self-hosted cloud sandbox | No | No |
+| `agentkit` | AgentKit cloud sandbox | No | No |
+| `openyuanrong` | OpenYuanRong / AKernel cluster sandbox | Yes | Yes |
+| `agent_dx` | OpenJiuwen Agent DX cluster sandbox | Yes | Yes |
+| `gke_agent_sandbox` | Kubernetes / GKE `agent-sandbox` CRD pods | No | No |
+| `boxd` | boxd microVM (optional nested Docker container) | Yes (with `image`) | No |
+
 ## Configuration
 
 `SandboxConfig` selects the provider and carries common lifecycle settings:

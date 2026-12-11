@@ -45,9 +45,62 @@ body[data-md-color-scheme] .md-content__inner {
     margin-left: 0.2rem;
 }
 
+/* Synced Uni-Agent hero block on the docs landing page with theme-aware wordmark switching. */
+.ua-hero {
+    margin: 0.25rem 0 1.5rem;
+}
+
+.md-typeset h1.ua-hero-wordmark {
+    line-height: 1;
+    margin: 0 0 0.55rem;
+}
+
+.md-typeset h1.ua-hero-wordmark .headerlink {
+    display: none;
+}
+
+.md-typeset h1.ua-hero-wordmark img {
+    display: block;
+    margin-left: -15px;
+}
+
+[data-md-color-scheme="default"] .ua-wordmark-dark,
+[data-md-color-scheme="slate"] .ua-wordmark-light {
+    display: none !important;
+}
+
+.md-typeset .ua-hero-tagline {
+    color: var(--md-default-fg-color--light);
+    font-family: "Space Grotesk", "Inter", sans-serif;
+    font-size: 1.02rem;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.45;
+    margin: 0 0 1.15rem;
+}
+
+.md-typeset .ua-hero-actions p {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    margin: 0;
+}
+
+.md-typeset .ua-hero-actions .md-button {
+    border-radius: 0.5rem;
+    font-size: 0.76rem;
+    padding: 0.45rem 1.05rem;
+}
+
+.md-typeset .ua-arch-diagram {
+    border-radius: 0.75rem;
+    display: block;
+    width: 100%;
+}
+
 /* Mintlify-inspired feature cards for the documentation landing page. */
-.md-typeset .ua-feature-grid > ul {
-    gap: 0.8rem;
+.md-typeset .grid.cards.ua-feature-grid {
+    gap: 0.85rem;
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
@@ -105,7 +158,7 @@ body[data-md-color-scheme] .md-content__inner {
 }
 
 @media screen and (max-width: 40em) {
-    .md-typeset .ua-feature-grid > ul {
+    .md-typeset .grid.cards.ua-feature-grid {
         grid-template-columns: 1fr;
     }
 }
