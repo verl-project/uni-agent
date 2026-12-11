@@ -1,6 +1,6 @@
 # PD decode selector exposed through uni-agent's verl router adapter.
-router_class: uni_agent.rollout.router_balancer.SelectorRouter
-selector_class: uni_agent.rollout.decode_selectors.SessionStickyDecodeSelector
+router_class: uni_agent.pd_decode_router.verl_adapter.PDDecodeRouter
+selector_class: uni_agent.pd_decode_router.decode_selectors.SessionStickyDecodeSelector
 kv_hard_stop: 0.95
 wait_budget: 32
 inflight_token_budget: 2000000

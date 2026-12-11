@@ -9,7 +9,7 @@ import random
 import types
 import unittest
 
-from uni_agent.rollout.decode_selectors import (
+from uni_agent.pd_decode_router.decode_selectors import (
     CacheAwareDecodeSelector,
     ConsistentHashDecodeSelector,
     LeastLoadDecodeSelector,

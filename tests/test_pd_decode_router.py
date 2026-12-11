@@ -1,11 +1,12 @@
 """CPU tests for the uni-agent-to-verl router protocol adapter."""
 
 import unittest
+from importlib import import_module
 from importlib.resources import files
 
 from omegaconf import OmegaConf
 
-from uni_agent.rollout.router_balancer import SelectorRouter
+from uni_agent.pd_decode_router.verl_adapter import PDDecodeRouter
 
 
 class _NoPressure:
@@ -16,14 +17,14 @@ class _NoPressure:
         return None
 
 
-class TestSelectorRouter(unittest.TestCase):
+class TestPDDecodeRouter(unittest.TestCase):
     def setUp(self):
         self.servers = {"http://decode-a:1": object(), "http://decode-b:1": object()}
-        self.router = SelectorRouter(
+        self.router = PDDecodeRouter(
             self.servers,
             {
-                "router_class": "uni_agent.rollout.router_balancer.SelectorRouter",
-                "selector_class": "uni_agent.rollout.decode_selectors.SessionStickyDecodeSelector",
+                "router_class": "uni_agent.pd_decode_router.verl_adapter.PDDecodeRouter",
+                "selector_class": "uni_agent.pd_decode_router.decode_selectors.SessionStickyDecodeSelector",
                 "pressure_cache": _NoPressure(),
             },
         )
@@ -56,11 +57,11 @@ class TestSelectorRouter(unittest.TestCase):
 
     def test_session_sticky_yaml_is_upstream_router_compatible(self):
         config = OmegaConf.to_container(
-            OmegaConf.create(files("uni_agent.rollout.configs").joinpath("session_sticky.yaml").read_text()),
+            OmegaConf.create(files("uni_agent.pd_decode_router.configs").joinpath("session_sticky.yaml").read_text()),
             resolve=True,
         )
         config["pressure_cache"] = _NoPressure()
-        router = SelectorRouter(self.servers, config)
+        router = PDDecodeRouter(self.servers, config)
         server_id, _ = router.acquire_server("yaml-session", prompt_ids=[1, 2, 3])
         self.assertIn(server_id, self.servers)
 
@@ -80,12 +81,17 @@ class TestSelectorRouter(unittest.TestCase):
         ):
             with self.subTest(policy=policy):
                 config = OmegaConf.to_container(
-                    OmegaConf.create(files("uni_agent.rollout.configs").joinpath(f"{policy}.yaml").read_text()),
+                    OmegaConf.create(
+                        files("uni_agent.pd_decode_router.configs").joinpath(f"{policy}.yaml").read_text()
+                    ),
                     resolve=True,
                 )
                 if policy == "session_sticky":
                     config["pressure_cache"] = _NoPressure()
-                router = SelectorRouter(self.servers, config)
+                module_name, class_name = config["router_class"].rsplit(".", 1)
+                router_class = getattr(import_module(module_name), class_name)
+                self.assertIs(router_class, PDDecodeRouter)
+                router = router_class(self.servers, config)
                 self.assertEqual(router.get_total_inflight(), 0)
                 server_id, handle = router.acquire_server("test-session", [1, 2, 3])
                 self.assertIs(handle, self.servers[server_id])
@@ -103,13 +109,13 @@ class TestSelectorRouter(unittest.TestCase):
 
     def test_missing_selector_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "selector_class"):
-            SelectorRouter(self.servers, {})
+            PDDecodeRouter(self.servers, {})
 
     def test_out_of_order_release_returns_the_finished_request_weight(self):
-        self.router = SelectorRouter(
+        self.router = PDDecodeRouter(
             {"d": object()},
             {
-                "selector_class": "uni_agent.rollout.decode_selectors.SessionStickyDecodeSelector",
+                "selector_class": "uni_agent.pd_decode_router.decode_selectors.SessionStickyDecodeSelector",
                 "pressure_cache": _NoPressure(),
             },
         )
@@ -182,8 +188,8 @@ class TestSelectorRouter(unittest.TestCase):
         self.assertEqual(self.router.get_total_inflight(), 0)
 
     def test_duplicate_release_is_also_idempotent_for_request_count_policy(self):
-        router = SelectorRouter(
-            {"d": object()}, {"selector_class": "uni_agent.rollout.decode_selectors.LeastLoadDecodeSelector"}
+        router = PDDecodeRouter(
+            {"d": object()}, {"selector_class": "uni_agent.pd_decode_router.decode_selectors.LeastLoadDecodeSelector"}
         )
         router.acquire_server("one", [1])
         router.acquire_server("two", [2])
@@ -206,9 +212,9 @@ class TestSelectorRouter(unittest.TestCase):
 
     def test_same_id_replacement_after_drain_uses_new_handle_and_resets_affinity(self):
         first_handle, old_handle, new_handle = object(), object(), object()
-        router = SelectorRouter(
+        router = PDDecodeRouter(
             {"d0": first_handle, "d1": old_handle},
-            {"selector_class": "uni_agent.rollout.decode_selectors.CacheAwareDecodeSelector"},
+            {"selector_class": "uni_agent.pd_decode_router.decode_selectors.CacheAwareDecodeSelector"},
         )
         self.assertEqual(router.acquire_server("busy", [9])[0], "d0")
         self.assertEqual(router.acquire_server("warm", [1, 2, 3])[0], "d1")

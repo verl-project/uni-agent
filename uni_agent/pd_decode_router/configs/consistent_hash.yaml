@@ -1,0 +1,3 @@
+router_class: uni_agent.pd_decode_router.verl_adapter.PDDecodeRouter
+selector_class: uni_agent.pd_decode_router.decode_selectors.ConsistentHashDecodeSelector
+virtual_nodes: 160

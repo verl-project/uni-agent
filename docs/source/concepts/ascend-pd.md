@@ -11,7 +11,7 @@ shared cross-P decode-load ledger.
 ## Configuration and ownership
 
 Uni-Agent owns the policy classes, `DecodeCandidate`, and
-`uni_agent.rollout.router_balancer.SelectorRouter`. The adapter implements
+`uni_agent.pd_decode_router.verl_adapter.PDDecodeRouter`. The adapter implements
 verl's router protocol, while the companion verl integration owns request
 dispatch, engine startup and KV-transfer configuration.
 
@@ -29,13 +29,13 @@ This is a fragment, not a complete training recipe. The companion integration
 currently enables the optional inner D router on NPU. An unset path keeps
 round-robin; GPU PD retains the companion's native selection behavior.
 
-Policy YAMLs are packaged in `uni_agent.rollout.configs` and can be located with
+Policy YAMLs are packaged in `uni_agent.pd_decode_router.configs` and can be located with
 `importlib.resources.files`. The selected path must be readable by the Ray
 actor. The loader expects a filesystem path, not a `pkg://` resource URL.
 
 ```yaml
-router_class: uni_agent.rollout.router_balancer.SelectorRouter
-selector_class: uni_agent.rollout.decode_selectors.SessionStickyDecodeSelector
+router_class: uni_agent.pd_decode_router.verl_adapter.PDDecodeRouter
+selector_class: uni_agent.pd_decode_router.decode_selectors.SessionStickyDecodeSelector
 inflight_token_budget: 2000000
 ```
 
@@ -113,7 +113,7 @@ configuration and are independent of this policy YAML.
 ## Validation
 
 ```bash
-python -m pytest -q tests/test_decode_selectors.py tests/test_router_balancer.py --noconftest
+python -m pytest -q tests/test_decode_selectors.py tests/test_pd_decode_router.py --noconftest
 pre-commit run --all-files --show-diff-on-failure
 ```
 

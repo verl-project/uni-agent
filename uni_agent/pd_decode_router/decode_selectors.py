@@ -1,7 +1,7 @@
 """PD decode-node scheduling strategies (uni-agent side, one-shot select).
 
 Each strategy is a plain class with the uni-agent selector interface:
-``select(req, candidates) -> DecodeCandidate``. ``SelectorRouter`` exposes
+``select(req, candidates) -> DecodeCandidate``. ``PDDecodeRouter`` exposes
 these policies through verl's standard request-load-balancer protocol.
 The cache-aware and hash strategies are ported from the private repo's
 ``pd_routing.py`` (token radix tree + FBI/murmur hash), keeping the original
@@ -245,6 +245,7 @@ class LeastLoadDecodeSelector:
         if len(candidates) == 1:
             self._pending_requests[0] += 1
             return candidates[0]
+        # Pick the sampled candidate with the fewest active requests. Sampling two gives power of two choices.
         sampled = random.sample(range(len(candidates)), min(self._sample_size, len(candidates)))
         chosen = min(sampled, key=self._pending_requests.__getitem__)
         self._pending_requests[chosen] += 1
@@ -301,6 +302,7 @@ class CacheAwareDecodeSelector:
         candidate_loads = self._pending_requests
         min_load = min(candidate_loads)
         max_load = max(candidate_loads)
+        # Override prefix affinity only when both absolute and relative load gaps exceed their thresholds.
         imbalanced = (
             max_load - min_load > self._balance_abs_threshold and max_load > min_load * self._balance_rel_threshold
         )
@@ -315,6 +317,7 @@ class CacheAwareDecodeSelector:
             else:
                 selected = min(range(len(candidates)), key=candidate_loads.__getitem__)
 
+        # Estimate prefix reuse from past dispatches and periodically evict entries to stay within capacity.
         self._tree.insert(prompt_ids, selected)
         self._pending_requests[selected] += 1
         return candidates[selected]
@@ -367,6 +370,7 @@ class ConsistentHashDecodeSelector:
             raise ValueError("no decode candidates available")
         routing_key = (req or {}).get("routing_key") or (req or {}).get("request_id") or ""
         self._ensure_ring(candidates)
+        # The first virtual node clockwise from the session hash identifies its decode engine.
         position = bisect.bisect_left(self._points, _fbi_hash(str(routing_key)))
         if position == len(self._ring):
             position = 0
@@ -394,6 +398,7 @@ class RendezvousHashDecodeSelector:
         if not candidates:
             raise ValueError("no decode candidates available")
         routing_key = (req or {}).get("routing_key") or (req or {}).get("request_id") or ""
+        # The engine with the highest stable hash score for this session wins affinity.
         return max(candidates, key=lambda c: _fbi_hash(f"{routing_key}:{c.key}"))
 
 
@@ -455,6 +460,7 @@ class _MetricsPressureCache:
             self._thread.start()
 
     def snapshot(self, key: str) -> _PressureSnapshot | None:
+        # Use local token counts for pressure when the background sample is missing or stale.
         with self._lock:
             snap = self._snapshots.get(key)
         if snap is None or (time.monotonic() - snap.ts) > self._stale:
@@ -584,6 +590,7 @@ class SessionStickyDecodeSelector:
 
         scores, hot = self._pressure_scores()
         available = [i for i in range(len(candidates)) if not hot[i]]
+        # Prefer engines below their pressure limits. If all are overloaded, use the full pool to make progress.
         pool = available or list(range(len(candidates)))
         if not available:
             self.stats["overload_all"] += 1
@@ -594,6 +601,7 @@ class SessionStickyDecodeSelector:
                 selected = owner
                 self.stats["sticky"] += 1
             else:
+                # Rank by locally tracked pending prompt tokens, using the pressure score to break ties.
                 selected = min(pool, key=lambda i: (self._pending_tokens[i], scores[i], i))
                 self.stats["rebalance"] += 1
         else:
@@ -603,10 +611,11 @@ class SessionStickyDecodeSelector:
 
         self._pending_tokens[selected] += tokens
         if reservation_id is not None:
+            # Record the selected index and token count so completion removes exactly this call's load.
             self._request_weights[reservation_id] = (selected, tokens)
         elif tokens:
             # Legacy direct callers without identity retain index/FIFO release.
-            # SelectorRouter always supplies identity and uses release_request.
+            # PDDecodeRouter always supplies identity and uses release_request.
             self._inflight[selected].append(tokens)
         self._maybe_log(scores, hot)
         return candidates[selected]
@@ -619,6 +628,7 @@ class SessionStickyDecodeSelector:
 
     def release_request(self, index: int, reservation_id: str) -> None:
         """Return exactly this request's prompt weight, independent of completion order."""
+        # Look up the reservation so concurrent calls of different sizes can finish in any order.
         reservation = self._request_weights.get(reservation_id)
         if reservation is None:
             return
@@ -651,6 +661,8 @@ class SessionStickyDecodeSelector:
 
     def _pressure_scores(self) -> tuple[list[float], list[bool]]:
         """Per-replica soft score (for ranking) and hard overload flag."""
+        # The largest pressure ratio determines the ranking score. An engine is hot when its local
+        # token count, KV usage, or queue length reaches its respective limit.
         n = len(self._candidate_keys)
         scores: list[float] = [0.0] * n
         hot: list[bool] = [False] * n
