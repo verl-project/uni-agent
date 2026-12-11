@@ -6,9 +6,9 @@
     <source media="(prefers-color-scheme: light)" srcset="./assets/uni-agent-wordmark.svg">
     <img src="./assets/uni-agent-wordmark.svg" width="380" alt="Uni-Agent">
   </picture>
+  <br>
+  <strong>An Open Training Framework Towards Frontier Agentic Intelligence</strong>
 </p>
-
-<h3>An Open Training Framework Towards Frontier Agentic Intelligence</h3>
 
 <p>
   <a href="https://uni-agent.readthedocs.io/en/latest/index.html"><img src="https://img.shields.io/badge/Docs-Read%20the%20Docs-6D28D9?style=flat-square" alt="Read the Uni-Agent documentation"></a>
