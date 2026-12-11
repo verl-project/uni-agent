@@ -2,10 +2,10 @@
   <title id="title">Uni-Agent</title>
   <defs>
     <linearGradient id="mainGrad" gradientUnits="userSpaceOnUse" x1="0" y1="33" x2="380" y2="33">
-      <stop offset="0%" stop-color="#3B0764"/>
-      <stop offset="32%" stop-color="#5B21B6"/>
-      <stop offset="68%" stop-color="#7C3AED"/>
-      <stop offset="100%" stop-color="#C084FC"/>
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="32%" stop-color="#8B5CF6"/>
+      <stop offset="68%" stop-color="#A855F7"/>
+      <stop offset="100%" stop-color="#D8B4FE"/>
     </linearGradient>
     <linearGradient id="trail1" gradientUnits="userSpaceOnUse" x1="316" y1="0" x2="380" y2="0">
       <stop offset="0%" stop-color="#9333EA" stop-opacity="0.95"/>
