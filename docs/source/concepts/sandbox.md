@@ -220,9 +220,9 @@ When a process exits it releases its sandboxes and deletes the pools it created.
 counts = GKEAgentSandbox.cleanup_run(run_id="my-run")  # per-kind counts from the reaper
 ```
 
-It deletes the run's claims, warm pools, Sandboxes and templates and force-deletes its pods, including pods left in Error or Terminating, and leaves other runs in the namespace alone. It requires a run ID (`run_id` or `SANDBOX_RUN_ID`).
+It deletes the run's claims, warm pools, Sandboxes and templates and force-deletes its pods, including pods left in Error or Terminating, and leaves other runs in the namespace alone. It requires a run ID (`run_id` or `SANDBOX_RUN_ID`). Force-deleting pods needs `deletecollection` on `pods`; when the ServiceAccount does not have it, that step is skipped with a warning and the counts report `skipped (no permission to delete pods)`. Deleting the claims and pools still removes their pods.
 
-A run that is killed (its pods evicted when a reservation ends, preempted, or deleted) gets no chance to call it. For that case, name the run's head pod in `owner_pod` (or `SANDBOX_OWNER_POD`): it becomes the Kubernetes owner of the run's warm pools, templates and claims, so once that pod is gone the cluster deletes them and their sandbox pods. The pod must be in the sandbox namespace; the provider reads it back before using it and logs a warning and sets no owner when it cannot. The ServiceAccount needs `get` on `pods` and `patch` on the three resources.
+A run that is killed (its pods evicted when a reservation ends, preempted, or deleted) gets no chance to call it. For that case, name the run's head pod in `owner_pod` (or `SANDBOX_OWNER_POD`): it becomes the Kubernetes owner of the run's warm pools, templates and claims, so once that pod is gone the cluster deletes them and their sandbox pods. The pod must be in the sandbox namespace; the provider reads it back before using it and logs a warning and sets no owner when it cannot. Claims get the owner (and their shutdown time) in their create request; pools and templates get it with a patch. The ServiceAccount needs `get` on `pods` and `patch` on warm pools and templates.
 
 To remove what a killed run left without an owner pod, use the reaper from `agent-sandbox-rl`, with `--in-cluster` when running inside the cluster:
 

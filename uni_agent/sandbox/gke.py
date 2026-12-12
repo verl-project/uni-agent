@@ -58,7 +58,7 @@ def _load_sdk() -> SimpleNamespace:
         import agent_sandbox_rl
         from agent_sandbox_rl.preflight import pod_selector_covers
         from agent_sandbox_rl.reaper import reap
-        from kubernetes import client
+        from kubernetes import client, config
         from kubernetes.stream import stream
     except ImportError as exc:
         raise ImportError(
@@ -66,7 +66,12 @@ def _load_sdk() -> SimpleNamespace:
             "see the GKE section of docs/source/concepts/sandbox.md for the install commands"
         ) from exc
     return SimpleNamespace(
-        rl=agent_sandbox_rl, client=client, stream=stream, pod_selector_covers=pod_selector_covers, reap=reap
+        rl=agent_sandbox_rl,
+        client=client,
+        config=config,
+        stream=stream,
+        pod_selector_covers=pod_selector_covers,
+        reap=reap,
     )
 
 
@@ -249,6 +254,31 @@ def _delete_cold_start_pools(fleet: Any, images: Iterable[str]) -> None:
         template = (cluster.resources.get_template(fleet.config.template_name(image)) or {}).get("metadata") or {}
         if (template.get("labels") or {}).get(constants.RUN_ID_LABEL) == fleet.run_id:
             cluster.resources.delete_template(template["name"], uid=template["uid"])
+
+
+def _can_delete_pods(namespace: str, in_cluster: bool) -> bool:
+    """Whether this identity may delete pods by selector in ``namespace``, which the reaper's last step needs.
+
+    Asked with a SelfSubjectAccessReview, which any authenticated identity may create. When the answer cannot be
+    had, the reaper tries anyway, as it would without this check.
+    """
+    sdk = _load_sdk()
+    try:
+        if in_cluster:
+            sdk.config.load_incluster_config()
+        else:
+            sdk.config.load_kube_config()
+        review = sdk.client.V1SelfSubjectAccessReview(
+            spec=sdk.client.V1SelfSubjectAccessReviewSpec(
+                resource_attributes=sdk.client.V1ResourceAttributes(
+                    namespace=namespace, verb="deletecollection", resource="pods"
+                )
+            )
+        )
+        return bool(sdk.client.AuthorizationV1Api().create_self_subject_access_review(review).status.allowed)
+    except Exception:
+        logger.warning("Could not check whether pods may be deleted in namespace %s", namespace, exc_info=True)
+        return True
 
 
 def _owner_reference(settings: _FleetSettings, cluster: Any) -> dict[str, Any] | None:
@@ -689,8 +719,10 @@ class GKEAgentSandbox(Sandbox):
 
         Tears down this process's fleet, then runs the ``agent-sandbox-rl`` reaper for the run ID: it deletes the
         run's claims, warm pools, Sandboxes and templates and force-deletes its pods, including pods left in Error or
-        Terminating. Other runs in the namespace are not touched. Call it once, from one process, after every sandbox
-        of the run has stopped (for example when training ends): sandboxes other processes still hold are deleted too.
+        Terminating. Force-deleting pods needs ``deletecollection`` on pods; without it that step is skipped with a
+        warning (deleting the claims and pools still removes their pods). Other runs in the namespace are not touched.
+        Call it once, from one process, after every sandbox of the run has stopped (for example when training ends):
+        sandboxes other processes still hold are deleted too.
 
         ``fleet_kwargs`` are the constructor's ``namespace``, ``run_id``, ``node_selector``,
         ``network_policy_management``, ``network_policy`` and ``owner_pod``. A run ID is required, from ``run_id`` or
@@ -713,11 +745,24 @@ class GKEAgentSandbox(Sandbox):
                 _delete_cold_start_pools(fleet, cold_started)
             except Exception:
                 logger.warning("GKE sandbox teardown failed; the reaper deletes what is left", exc_info=True)
+        in_cluster = "KUBERNETES_SERVICE_HOST" in os.environ
+        delete_pods = _can_delete_pods(settings.namespace, in_cluster)
+        if not delete_pods:
+            logger.warning(
+                "Not force-deleting the pods of run %s: this identity may not delete pods in namespace %s. Deleting "
+                "the run's claims and pools removes their pods; pods left without an owner (Error or Terminating) "
+                "stay until someone with that permission deletes them.",
+                settings.run_id,
+                settings.namespace,
+            )
         counts = sdk.reap(
             run_id=settings.run_id,
             namespace=settings.namespace,
-            in_cluster="KUBERNETES_SERVICE_HOST" in os.environ,
+            in_cluster=in_cluster,
+            delete_pods=delete_pods,
         )
+        if not delete_pods:
+            counts = {**counts, "pods": "skipped (no permission to delete pods)"}
         logger.info("GKE sandbox cleanup for run %s in namespace %s: %s", settings.run_id, settings.namespace, counts)
         return counts
 

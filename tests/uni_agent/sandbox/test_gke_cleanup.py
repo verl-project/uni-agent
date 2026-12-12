@@ -28,7 +28,27 @@ def sdk(monkeypatch):
         calls.append(kwargs)
         return {"claims": 3, "warmpools": 2, "pods": "requested (force) via 1 selector(s)"}
 
-    fake = SimpleNamespace(reap=reap, reap_calls=calls)
+    fake = SimpleNamespace(reap=reap, reap_calls=calls, allowed=True, review_error=None, reviews=[], configs=[])
+
+    def create_review(review):
+        if fake.review_error is not None:
+            raise fake.review_error
+        fake.reviews.append(review)
+        return SimpleNamespace(status=SimpleNamespace(allowed=fake.allowed))
+
+    # Just enough of the Kubernetes client for the SelfSubjectAccessReview cleanup_run makes.
+    fake.client = SimpleNamespace(
+        V1SelfSubjectAccessReview=lambda spec: SimpleNamespace(spec=spec),
+        V1SelfSubjectAccessReviewSpec=lambda resource_attributes: SimpleNamespace(
+            resource_attributes=resource_attributes
+        ),
+        V1ResourceAttributes=lambda **kwargs: SimpleNamespace(**kwargs),
+        AuthorizationV1Api=lambda: SimpleNamespace(create_self_subject_access_review=create_review),
+    )
+    fake.config = SimpleNamespace(
+        load_incluster_config=lambda: fake.configs.append("incluster"),
+        load_kube_config=lambda: fake.configs.append("kubeconfig"),
+    )
     monkeypatch.setattr(gke, "_load_sdk", lambda: fake)
     monkeypatch.setattr(gke, "_FLEETS", {})
     monkeypatch.setattr(gke, "_COLD_STARTED", {})
@@ -56,7 +76,8 @@ def test_cleanup_run_reaps_run_from_env_without_a_fleet(sdk, monkeypatch):
     monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "10.0.0.1")
     counts = GKEAgentSandbox.cleanup_run()
     assert counts["claims"] == 3
-    assert sdk.reap_calls == [{"run_id": "dsw-1", "namespace": "r-abc", "in_cluster": True}]
+    assert sdk.reap_calls == [{"run_id": "dsw-1", "namespace": "r-abc", "in_cluster": True, "delete_pods": True}]
+    assert sdk.configs == ["incluster"]
 
 
 @pytest.mark.cpu
@@ -77,7 +98,7 @@ def test_cleanup_run_tears_down_only_its_own_fleet(sdk, monkeypatch):
     assert other_fleet.teardown_calls == 0
     assert gke._FLEETS == {other: other_fleet}
     assert gke._COLD_STARTED == {other: {"img:2"}}
-    assert sdk.reap_calls == [{"run_id": "run-a", "namespace": "ns", "in_cluster": False}]
+    assert sdk.reap_calls == [{"run_id": "run-a", "namespace": "ns", "in_cluster": False, "delete_pods": True}]
 
 
 @pytest.mark.cpu
@@ -111,6 +132,37 @@ def test_cleanup_run_propagates_reaper_errors(sdk, monkeypatch):
     monkeypatch.setattr(sdk, "reap", failing_reap)
     with pytest.raises(RuntimeError, match="could not list claims"):
         GKEAgentSandbox.cleanup_run(namespace="ns", run_id="run-a")
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_cleanup_run_asks_whether_it_may_delete_the_pods(sdk):
+    counts = GKEAgentSandbox.cleanup_run(namespace="ns", run_id="run-a")
+    (review,) = sdk.reviews
+    attributes = review.spec.resource_attributes
+    assert (attributes.namespace, attributes.verb, attributes.resource) == ("ns", "deletecollection", "pods")
+    assert sdk.configs == ["kubeconfig"]
+    assert counts["pods"] == "requested (force) via 1 selector(s)"
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_cleanup_run_skips_the_pods_it_may_not_delete(sdk, caplog):
+    """Seen live: the namespace role allows deleting claims and pools but not pods (403 on every run)."""
+    sdk.allowed = False
+    counts = GKEAgentSandbox.cleanup_run(namespace="ns", run_id="run-a")
+    assert sdk.reap_calls[0]["delete_pods"] is False
+    assert counts == {"claims": 3, "warmpools": 2, "pods": "skipped (no permission to delete pods)"}
+    assert "may not delete pods in namespace ns" in caplog.text
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_cleanup_run_still_deletes_pods_when_the_check_fails(sdk, caplog):
+    sdk.review_error = RuntimeError("authorization API unavailable")
+    GKEAgentSandbox.cleanup_run(namespace="ns", run_id="run-a")
+    assert sdk.reap_calls[0]["delete_pods"] is True
+    assert "Could not check whether pods may be deleted" in caplog.text
 
 
 def _fake_fleet_sdk():
