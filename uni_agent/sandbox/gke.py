@@ -344,6 +344,54 @@ def _own_pools(settings: _FleetSettings, fleet: Any, images: Iterable[str]) -> N
                 owned.add(image)
 
 
+# What the claim this thread is creating gets in its create request: ``metadata`` and ``spec`` entries.
+_CLAIM_CREATE = threading.local()
+
+
+class _ClaimCreateApi:
+    """Wraps the SDK's custom objects client so that a new claim gets its owner and shutdown time when it is created.
+
+    The namespace role may let the run create claims but not patch them, and a claim without its owner outlives a
+    run whose processes were killed (the cluster only deletes what has an owner that is gone). Put in the create
+    request, both need no permission beyond creating the claim. Everything else goes to the wrapped client as is.
+    """
+
+    def __init__(self, api: Any, plural: str) -> None:
+        self._api = api
+        self._plural = plural
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._api, name)
+
+    def create_namespaced_custom_object(
+        self, group: str, version: str, namespace: str, plural: str, body: Any, **kwargs: Any
+    ) -> Any:
+        extra = getattr(_CLAIM_CREATE, "extra", None)
+        if plural == self._plural and extra and isinstance(body, dict):
+            body = {**body, "metadata": {**(body.get("metadata") or {})}, "spec": {**(body.get("spec") or {})}}
+            for key, value in extra.get("metadata", {}).items():
+                body["metadata"].setdefault(key, value)
+            for key, value in extra.get("spec", {}).items():
+                body["spec"].setdefault(key, value)
+        return self._api.create_namespaced_custom_object(
+            group=group, version=version, namespace=namespace, plural=plural, body=body, **kwargs
+        )
+
+
+def _wrap_claim_create(cluster: Any) -> bool:
+    """Route the cluster's claim creation through `_ClaimCreateApi`; returns whether claims now get set on create."""
+    try:
+        helper = cluster.k8s_helper
+        api = helper.custom_objects_api
+    except AttributeError:
+        return False
+    if not isinstance(api, _ClaimCreateApi):
+        with _FLEETS_LOCK:
+            if not isinstance(helper.custom_objects_api, _ClaimCreateApi):
+                helper.custom_objects_api = _ClaimCreateApi(api, _load_sdk().rl.constants.CLAIMS_PLURAL)
+    return True
+
+
 def _plan(fleet: Any, images: Iterable[str]) -> None:
     """Register images with the fleet, which only warms images it has planned a pool for."""
     tasks = [_load_sdk().rl.Task(id=image, image=image) for image in images]
@@ -367,21 +415,29 @@ def _claim(settings: _FleetSettings, image: str, runtime_timeout: float) -> tupl
     else:
         with _FLEETS_LOCK:
             _COLD_STARTED.setdefault(settings, set()).add(image)
-    handle = fleet.acquire(sdk.rl.Task(id=image, image=image))
+    # Have the controller delete the claim at the deadline even if this process has died, and the cluster delete it as
+    # soon as the run's owner pod is gone. Both go into the claim's create request where the SDK allows it.
+    cluster = fleet.registry.get("default")
+    deadline = datetime.now(timezone.utc) + timedelta(seconds=math.ceil(runtime_timeout))
+    body: dict[str, Any] = {
+        "spec": {"lifecycle": {"shutdownTime": deadline.strftime("%Y-%m-%dT%H:%M:%SZ"), "shutdownPolicy": "Delete"}}
+    }
+    owner = _owner_reference(settings, cluster)
+    if owner is not None:
+        body["metadata"] = {"ownerReferences": [owner]}
+    set_on_create = _wrap_claim_create(cluster)
+    _CLAIM_CREATE.extra = body if set_on_create else None
+    try:
+        handle = fleet.acquire(sdk.rl.Task(id=image, image=image))
+    finally:
+        _CLAIM_CREATE.extra = None
     # The pool and template may have just been created, by this claim (a cold start) or by the re-warm above.
     _own_pools(settings, fleet, [image])
+    if set_on_create:
+        return fleet, handle
     try:
-        # Best effort: have the controller delete the claim at the deadline even if this process has died, and the
-        # cluster delete it as soon as the run's owner pod is gone. The claim was just created by acquire() and has
-        # no owner references yet, so the patch can set the whole list.
-        cluster = fleet.registry.get(handle.cluster_name)
-        deadline = datetime.now(timezone.utc) + timedelta(seconds=math.ceil(runtime_timeout))
-        body: dict[str, Any] = {
-            "spec": {"lifecycle": {"shutdownTime": deadline.strftime("%Y-%m-%dT%H:%M:%SZ"), "shutdownPolicy": "Delete"}}
-        }
-        owner = _owner_reference(settings, cluster)
-        if owner is not None:
-            body["metadata"] = {"ownerReferences": [owner]}
+        # This SDK creates claims some other way: set both with a patch instead, best effort. The claim was just
+        # created by acquire() and has no owner references yet, so the patch can set the whole list.
         cluster.custom_api.patch_namespaced_custom_object(
             group=sdk.rl.constants.GROUP,
             version=sdk.rl.constants.VERSION,

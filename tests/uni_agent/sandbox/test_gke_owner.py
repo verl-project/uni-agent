@@ -30,11 +30,19 @@ class _FakeCustomApi:
         self.objects = {}
         self.gets = 0
         self.patches = []
+        self.creates = []
         self.conflicts_left = 0
 
     def create(self, plural, name, owner_refs=None):
         meta = {"name": name, "resourceVersion": "1", "ownerReferences": owner_refs}
         self.objects[(plural, name)] = {"metadata": meta}
+
+    def create_namespaced_custom_object(self, group, version, namespace, plural, body):
+        """The SDK's way of creating a claim: the whole object in one request, keyword arguments."""
+        self.creates.append((plural, copy.deepcopy(body)))
+        meta = {"resourceVersion": "1", "ownerReferences": None, **copy.deepcopy(body["metadata"])}
+        self.objects[(plural, meta["name"])] = {"metadata": meta, "spec": copy.deepcopy(body.get("spec", {}))}
+        return copy.deepcopy(self.objects[(plural, meta["name"])])
 
     def get_namespaced_custom_object(self, group, version, namespace, plural, name):
         self.gets += 1
@@ -115,7 +123,21 @@ class _FakeFleet:
         self._ensure_pool(task.image)  # an on-demand pool for a cold start
         self._claims += 1
         name = f"claim-{self._claims}"
-        self.cluster.custom_api.create(_CONSTANTS.CLAIMS_PLURAL, name)
+        helper = getattr(self.cluster, "k8s_helper", None)
+        if helper is None:  # an SDK that does not create claims through K8sHelper
+            self.cluster.custom_api.create(_CONSTANTS.CLAIMS_PLURAL, name)
+        else:
+            helper.custom_objects_api.create_namespaced_custom_object(
+                group=_CONSTANTS.GROUP,
+                version=_CONSTANTS.VERSION,
+                namespace=self.cluster.namespace,
+                plural=_CONSTANTS.CLAIMS_PLURAL,
+                body={
+                    "kind": "SandboxClaim",
+                    "metadata": {"name": name, "labels": {"a": "b"}},
+                    "spec": {"warmPoolRef": {}},
+                },
+            )
         return SimpleNamespace(claim_name=name, cluster_name="default")
 
 
@@ -126,6 +148,8 @@ def cluster(monkeypatch):
         custom_api=_FakeCustomApi(),
         core_api=_FakeCoreApi({("head-0", "r-run"): "uid-head", ("head-other", "r-other"): "uid-other"}),
     )
+    # Like the SDK's cluster: its K8sHelper shares the cluster's custom objects client.
+    cluster.k8s_helper = SimpleNamespace(custom_objects_api=cluster.custom_api)
     fleet = _FakeFleet(cluster)
     cluster.fleet = fleet
     sdk = SimpleNamespace(rl=SimpleNamespace(constants=_CONSTANTS, Task=lambda id, image: SimpleNamespace(image=image)))
@@ -169,11 +193,12 @@ def test_prewarmed_pool_template_and_claim_get_the_head_pod_as_owner(cluster):
     assert _owners(cluster, "sandboxwarmpools", "pool-img") == [_HEAD]
     assert _owners(cluster, "sandboxtemplates", "tmpl-img") == [_HEAD]
     assert _owners(cluster, "sandboxclaims", "claim-1") == [_HEAD]
-    # The claim's owner comes in the same patch as its shutdown time.
-    claim_patches = [body for plural, _, body in cluster.custom_api.patches if plural == "sandboxclaims"]
-    assert len(claim_patches) == 1
-    assert claim_patches[0]["metadata"]["ownerReferences"] == [_HEAD]
-    assert "lifecycle" in claim_patches[0]["spec"]
+    # The claim gets its owner and shutdown time in its create request: the namespace role may not allow a patch.
+    assert not [p for p in cluster.custom_api.patches if p[0] == "sandboxclaims"]
+    (created,) = [body for plural, body in cluster.custom_api.creates if plural == "sandboxclaims"]
+    assert created["metadata"] == {"name": "claim-1", "labels": {"a": "b"}, "ownerReferences": [_HEAD]}
+    assert created["spec"]["warmPoolRef"] == {}
+    assert created["spec"]["lifecycle"]["shutdownPolicy"] == "Delete"
     assert cluster.core_api.reads == 1  # the owner pod is read once per run and process
 
 
@@ -292,3 +317,66 @@ def test_pools_are_owned_once_per_process_and_again_after_unwarm(cluster):
     GKEAgentSandbox.unwarm(["img"], **kwargs)
     GKEAgentSandbox.prewarm({"img": 1}, **kwargs)  # a new pool object under the same name
     assert _owners(cluster, "sandboxwarmpools", "pool-img") == [_HEAD]
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_claims_are_patched_when_the_sdk_does_not_create_them_through_k8s_helper(cluster):
+    del cluster.k8s_helper
+    gke._claim(_FleetSettings.resolve(**_kwargs(owner_pod="head-0")), "img", 60)
+    assert _owners(cluster, "sandboxclaims", "claim-1") == [_HEAD]
+    claim_patches = [body for plural, _, body in cluster.custom_api.patches if plural == "sandboxclaims"]
+    assert len(claim_patches) == 1
+    assert claim_patches[0]["metadata"]["ownerReferences"] == [_HEAD]
+    assert "lifecycle" in claim_patches[0]["spec"]
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_only_claims_created_by_a_claim_call_are_changed(cluster):
+    """Other objects, and claims created outside ``_claim`` (or after a failed one), go out unchanged."""
+    settings = _FleetSettings.resolve(**_kwargs(owner_pod="head-0"))
+    gke._claim(settings, "img", 60)
+    api = cluster.k8s_helper.custom_objects_api
+    assert isinstance(api, gke._ClaimCreateApi)
+    api.create_namespaced_custom_object(
+        group="g", version="v", namespace="r-run", plural="sandboxclaims", body={"metadata": {"name": "manual"}}
+    )
+    api.create_namespaced_custom_object(
+        group="g", version="v", namespace="r-run", plural="sandboxwarmpools", body={"metadata": {"name": "p"}}
+    )
+    assert _owners(cluster, "sandboxclaims", "manual") is None
+    assert _owners(cluster, "sandboxwarmpools", "p") is None
+    assert "lifecycle" not in cluster.custom_api.objects[("sandboxclaims", "manual")]["spec"]
+
+    def failing_acquire(task):
+        raise RuntimeError("no capacity")
+
+    cluster.fleet.acquire = failing_acquire
+    with pytest.raises(RuntimeError):
+        gke._claim(settings, "img", 60)
+    assert gke._CLAIM_CREATE.extra is None
+    del cluster.fleet.acquire
+    gke._claim(settings, "img", 60)  # wrapped once, not once per claim
+    assert cluster.k8s_helper.custom_objects_api is api
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_owner_set_by_the_sdk_is_kept(cluster):
+    """Values the SDK already put in the request win over the run's."""
+    sdk_owner = {"apiVersion": "v1", "kind": "ConfigMap", "name": "sdk", "uid": "uid-sdk"}
+    gke._wrap_claim_create(cluster)
+    gke._CLAIM_CREATE.extra = {"metadata": {"ownerReferences": [_HEAD]}, "spec": {"lifecycle": {"x": 1}}}
+    try:
+        cluster.k8s_helper.custom_objects_api.create_namespaced_custom_object(
+            group="g",
+            version="v",
+            namespace="r-run",
+            plural="sandboxclaims",
+            body={"metadata": {"name": "c", "ownerReferences": [sdk_owner]}, "spec": {"lifecycle": {"y": 2}}},
+        )
+    finally:
+        gke._CLAIM_CREATE.extra = None
+    assert _owners(cluster, "sandboxclaims", "c") == [sdk_owner]
+    assert cluster.custom_api.objects[("sandboxclaims", "c")]["spec"]["lifecycle"] == {"y": 2}
