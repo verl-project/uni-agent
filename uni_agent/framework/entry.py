@@ -21,6 +21,7 @@ from uni_agent.framework.base import AgentFramework
 from uni_agent.gateway.config import GatewayActorConfig
 from uni_agent.gateway.manager import GatewayManager
 from uni_agent.rl_insight.adapter import init_rollout_trace_config
+from uni_agent.tracing import load_tracer, rl_insight_generation_tracer
 from verl.utils.config import omega_conf_to_dataclass
 from verl.utils.import_utils import load_class_from_fqn
 from verl.utils.transferqueue_utils import tq
@@ -84,6 +85,11 @@ def build_gateway_manager(*, config, llm_client) -> GatewayManager:
         allowed_request_sampling_param_keys=allowed_sampling_keys,
         coalesce_reserved_exact_requests=af_cfg.get("coalesce_reserved_exact_requests", True),
         use_tree_trajectory_manager=af_cfg.get("use_tree_trajectory_manager", False),
+        generation_tracer=load_tracer(
+            (af_cfg.get("tracing") or {}).get("generation_tracer"),
+            default=rl_insight_generation_tracer,
+            description="generation tracer",
+        ),
     )
 
     return GatewayManager(

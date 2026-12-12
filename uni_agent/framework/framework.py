@@ -25,8 +25,8 @@ from tensordict.tensorclass import NonTensorData, NonTensorStack
 
 from uni_agent.gateway.session import Trajectory
 from uni_agent.logging import LogContext, sample_logging
-from uni_agent.rl_insight.adapter import agent_loop_session
 from uni_agent.tasks import TaskResult
+from uni_agent.tracing import EpisodeTracer, load_tracer, rl_insight_episode_tracer, start_episode_trace
 from verl.tools.tool_registry import initialize_tools_from_config
 from verl.utils import tensordict_utils as tu
 from verl.utils.import_utils import load_class_from_fqn
@@ -405,6 +405,7 @@ class GatewayAgentFramework(AgentFramework):
         mask_unfinished_episode: bool = False,
         trajectory_postprocessor: TrajectoryPostprocessor | None = None,
         trajectory_postprocessor_kwargs: dict[str, object] | None = None,
+        episode_tracer: EpisodeTracer | None = None,
     ):
         self.gateway_manager = gateway_manager
         self.runner_registry = runner_registry
@@ -427,6 +428,7 @@ class GatewayAgentFramework(AgentFramework):
         self._mask_unfinished_episode = mask_unfinished_episode
         self._trajectory_postprocessor = trajectory_postprocessor
         self._trajectory_postprocessor_kwargs = trajectory_postprocessor_kwargs or {}
+        self._episode_tracer = episode_tracer or rl_insight_episode_tracer
         # Preloaded so a bad reference fails at start-up, and kept per runner so a
         # multi-agent deployment can mix select functions.
         self._select_functions: dict[str, TrajectorySelectFunction] = {}
@@ -520,6 +522,12 @@ class GatewayAgentFramework(AgentFramework):
                 raise TypeError(f"Trajectory postprocessor {postprocessor_fqn!r} must resolve to a callable")
             trajectory_postprocessor_kwargs = dict(postprocessor_kwargs)
 
+        episode_tracer = load_tracer(
+            (af_cfg.get("tracing") or {}).get("episode_tracer"),
+            default=rl_insight_episode_tracer,
+            description="episode tracer",
+        )
+
         return {
             "runner_registry": runner_registry,
             "custom_reward_function_configured": custom_reward_function_path is not None,
@@ -528,6 +536,7 @@ class GatewayAgentFramework(AgentFramework):
             "mask_unfinished_episode": mask_unfinished_episode,
             "trajectory_postprocessor": trajectory_postprocessor,
             "trajectory_postprocessor_kwargs": trajectory_postprocessor_kwargs,
+            "episode_tracer": episode_tracer,
         }
 
     async def _apply_trajectory_postprocessor(
@@ -939,14 +948,46 @@ class GatewayAgentFramework(AgentFramework):
     ) -> tuple[list[Trajectory], dict[str, object]]:
         """Run one AgentRunner episode inside a Framework-created Gateway session."""
         session_id = f"session-sample-{sample_index}-rollout-{session_index}-{uuid4().hex}"
-        uid = str(sample_fields.get("uid", ""))
-        session_trace = agent_loop_session(
+        session_trace = start_episode_trace(
+            self._episode_tracer,
             sample=sample_index,
             session=session_index,
-            uid=uid,
+            uid=str(sample_fields.get("uid", "")),
             global_steps=global_steps,
             session_id=session_id,
+            runner_name=runner_name,
         )
+        try:
+            return await self._run_traced_agent_episode(
+                session_id=session_id,
+                session_trace=session_trace,
+                sample_fields=sample_fields,
+                sample_index=sample_index,
+                session_index=session_index,
+                global_steps=global_steps,
+                runner_name=runner_name,
+                runner_config=runner_config,
+                sampling_params=sampling_params,
+            )
+        except BaseException as exc:
+            # Cancellation, and failures after the runner such as postprocessing or
+            # scoring, end the episode without reaching a finish call below.
+            session_trace.finish_if_open(runner_name=runner_name, error=exc)
+            raise
+
+    async def _run_traced_agent_episode(
+        self,
+        *,
+        session_id: str,
+        session_trace,
+        sample_fields: dict[str, object],
+        sample_index: int,
+        session_index: int,
+        global_steps: int | None,
+        runner_name: str,
+        runner_config: _RunnerConfig,
+        sampling_params: dict[str, object],
+    ) -> tuple[list[Trajectory], dict[str, object]]:
         trace_identity = session_trace.identity
         if self._log_dir:
             log_root = Path(self._log_dir)
@@ -1026,6 +1067,7 @@ class GatewayAgentFramework(AgentFramework):
                         f"Agent runner {runner_name!r} must return TaskResult or None, got {type(task_result).__name__}"
                     )
                 session_trajectories = await self.gateway_manager.finalize_session(session_id)
+                finalized_trajectory_count = len(session_trajectories)
                 # Audit only: the full list the policy chose from, so the dump can
                 # report what it discarded. Skipped entirely when logging is off.
                 audit_candidates = list(session_trajectories) if run_dir is not None else []
@@ -1050,13 +1092,14 @@ class GatewayAgentFramework(AgentFramework):
                 except Exception:
                     logger.exception("session %s: Gateway abort failed during parent cancellation", session_id)
                 raise
-            except Exception:
+            except Exception as exc:
                 logger.exception("session %s failed (runner=%s); aborting session", session_id, runner_name)
                 await self.gateway_manager.abort_session(session_id)
                 session_trace.finish(
                     runner_name=runner_name,
                     status="failure",
                     trajectories=[],
+                    error=exc,
                 )
                 raise
 
@@ -1087,6 +1130,8 @@ class GatewayAgentFramework(AgentFramework):
                     runner_name=runner_name,
                     status="empty",
                     trajectories=[],
+                    task_result=task_result,
+                    finalized_trajectory_count=finalized_trajectory_count,
                 )
                 return session_trajectories, sample_fields
 
@@ -1128,6 +1173,8 @@ class GatewayAgentFramework(AgentFramework):
                 trajectories=result_trajectories,
                 reward_source=reward_source,
                 finished=result_trajectories[0].finished if result_trajectories else None,
+                task_result=task_result,
+                finalized_trajectory_count=finalized_trajectory_count,
             )
             return result_trajectories, sample_fields
 

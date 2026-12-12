@@ -64,11 +64,14 @@ async def _build_framework_with_agent_runners(
     trajectory_postprocessor_fqn: str | None = None,
     trajectory_postprocessor_kwargs: object | None = None,
     reward_config: dict[str, object] | None = None,
+    tracing: dict[str, object] | None = None,
 ):
     agent_framework_cfg: dict[str, object] = {
         "agent_runners": agent_runners,
         "mask_unfinished_episode": mask_unfinished_episode,
     }
+    if tracing is not None:
+        agent_framework_cfg["tracing"] = tracing
     if log_dir is not None:
         agent_framework_cfg["log_dir"] = log_dir
     if trajectory_postprocessor_fqn is not None:

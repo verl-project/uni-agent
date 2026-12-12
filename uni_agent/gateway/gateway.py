@@ -416,6 +416,7 @@ class _GatewayActor:
             coalesce_reserved_exact_requests=config.coalesce_reserved_exact_requests,
             pass_through_message_history=pass_through_message_history,
             metadata=metadata,
+            generation_tracer=config.generation_tracer,
         )
         self._session_policies[session_id] = policy_name
         return handle
