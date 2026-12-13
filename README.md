@@ -27,6 +27,10 @@
 - **Customize agent workflows with ease**: compose tasks, tools, and sandboxes via YAML; plug in external harnesses or any Harbor-compatible tasks and agents; or build custom loops.
 - **Scale end-to-end RL throughput**: run highly concurrent long-horizon rollouts and efficient asynchronous RL training across NVIDIA, AMD, and Ascend hardware.
 
+<p align="center">
+  <img src="./assets/abstract_figure.png" width="95%" alt="Uni-Agent RL system optimization and frontier model agent RL results">
+</p>
+
 ## Architecture 🏗️
 
 <p align="center">
@@ -140,10 +144,6 @@ The [Uni-Agent documentation](https://uni-agent.readthedocs.io/en/latest/) is or
 - **[Benchmarks](https://uni-agent.readthedocs.io/en/latest/benchmark/index.html)**: *Reference results.* Evaluation baselines, RL training curves, and system throughput benchmarks.
 
 ## Results 📊
-
-<p align="center">
-  <img src="./assets/abstract_figure.png" width="95%" alt="Uni-Agent RL system optimization and frontier model agent RL results">
-</p>
 
 - **Reproducible RL Recipes**: end-to-end agent RL across SWE, multimodal, kernel, and long-context tasks on NVIDIA, AMD ROCm, and Ascend NPU ([Recipes](https://uni-agent.readthedocs.io/en/latest/recipes/index.html), [RL Training Benchmarks](https://uni-agent.readthedocs.io/en/latest/benchmark/rl-training.html)).
 - **Multi-Policy Black-Box MARL** ([`examples/multi_policy/`](./examples/multi_policy/)): trains three independent `Qwen3-4B` policies on an unmodified external Search-MAS workflow (**5.0% → 35.0%**, **3.6×** asynchronous speedup).
