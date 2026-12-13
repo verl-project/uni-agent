@@ -13,6 +13,7 @@ from tests.uni_agent.framework.support import (
     _inline_runner_config,
     _trajectory,
 )
+from uni_agent.framework.framework import GatewayAgentFramework
 from uni_agent.tasks import TaskResult
 from uni_agent.tracing import _RLInsightEpisodeTrace, rl_insight_episode_tracer
 
@@ -266,6 +267,53 @@ async def test_rl_insight_is_the_default_episode_tracer():
         gateway_manager=_FakeGatewayManager({}),
     )
     assert framework._episode_tracer is rl_insight_episode_tracer
+
+
+class _PreTracingFramework(GatewayAgentFramework):
+    """A subclass whose explicit __init__ predates the episode_tracer option."""
+
+    def __init__(
+        self,
+        gateway_manager,
+        *,
+        runner_registry,
+        reward_loop_worker_handles=None,
+        custom_reward_function_configured=False,
+        processor=None,
+        rollout_config=None,
+        log_dir=None,
+        mask_unfinished_episode=False,
+        trajectory_postprocessor=None,
+        trajectory_postprocessor_kwargs=None,
+    ):
+        super().__init__(
+            gateway_manager,
+            runner_registry=runner_registry,
+            reward_loop_worker_handles=reward_loop_worker_handles,
+            custom_reward_function_configured=custom_reward_function_configured,
+            processor=processor,
+            rollout_config=rollout_config,
+            log_dir=log_dir,
+            mask_unfinished_episode=mask_unfinished_episode,
+            trajectory_postprocessor=trajectory_postprocessor,
+            trajectory_postprocessor_kwargs=trajectory_postprocessor_kwargs,
+        )
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_subclass_without_episode_tracer_builds_until_tracing_is_configured():
+    build = {
+        "agent_runners": {"runner": _inline_runner_config(_async_noop_runner)},
+        "gateway_manager": _FakeGatewayManager({}),
+        "framework_cls": _PreTracingFramework,
+    }
+    framework = await _build_framework_with_agent_runners(**build)
+    assert framework._episode_tracer is rl_insight_episode_tracer
+
+    with pytest.raises(TypeError, match="episode_tracer"):
+        await _build_framework_with_agent_runners(**build, tracing={"episode_tracer": f"{__name__}.start_episode"})
 
 
 @pytest.mark.cpu

@@ -1,38 +1,9 @@
-"""Pluggable episode and generation tracers.
+"""Pluggable episode and generation tracers, with rl-insight as the default.
 
-The framework opens one episode trace per agent session and the Gateway opens
-one generation trace per model call. rl-insight is the default; a deployment
-can supply its own tracers under ``agent_framework.tracing``:
-
-.. code-block:: yaml
-
-    actor_rollout_ref.rollout.custom.agent_framework:
-      tracing:
-        episode_tracer: my_package.tracing.start_episode
-        generation_tracer: my_package.tracing.start_generation
-
-``episode_tracer`` runs in the framework process before the Gateway session is
-created and returns an :class:`EpisodeTrace`. Its ``identity`` is the trace
-carrier: the framework passes it to the runner as
-``tools_kwargs["_trace_identity"]`` and to the Gateway session as metadata, and
-the session hands it to ``generation_tracer`` for every model call. Keep it a
-small, picklable mapping of strings. ``finish`` is called exactly once: after
-scoring on success, or with ``failure``, ``empty`` or ``cancelled``.
-
-``generation_tracer`` runs in each Gateway actor and returns a
-:class:`GenerationTrace` for one generation request. It receives the
-provider-normalized request, including messages and tools; the decoded
-response, trajectory (chain) id and turn arrive through ``success``. A request
-coalesced onto an identical in-flight request reports ``coalesced=True`` and
-shares that request's backend call, so count its tokens once. ``chain_id`` is
-the chain the call committed to; a later last-assistant rollback can remove the
-call from that chain, so per-call trajectory membership is not final.
-
-Both tracers must be module-level functions or classes: the generation tracer
-reaches Gateway actors by reference. Create exporters and other process-local
-state lazily inside the tracer. Tracers only observe. Their exceptions,
-including a ``CancelledError`` they raise, are logged and swallowed, and they
-must not mutate the request, trajectories or task result they receive.
+The framework opens one episode trace per agent session and each Gateway
+session opens one generation trace per model call. Configuration, call order
+and tracer requirements are documented under "Custom tracers" in
+``docs/source/concepts/rl-insight-integration.md``.
 """
 
 from __future__ import annotations

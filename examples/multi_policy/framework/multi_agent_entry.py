@@ -15,6 +15,7 @@ from examples.multi_policy.framework.multi_agent_gateway_manager import (
 )
 from uni_agent.gateway.config import GatewayActorConfig
 from uni_agent.rl_insight.adapter import init_rollout_trace_config
+from uni_agent.tracing import load_tracer, rl_insight_generation_tracer
 from verl.utils.config import omega_conf_to_dataclass
 from verl.utils.transferqueue_utils import tq
 from verl.workers.config import HFModelConfig, RolloutConfig
@@ -44,6 +45,11 @@ def build_policy_gateway_configs(
         if any(not isinstance(key, str) for key in allowed_sampling_keys):
             raise ValueError("allowed_request_sampling_param_keys must be a list of strings or null")
         allowed_sampling_keys = set(allowed_sampling_keys)
+    generation_tracer = load_tracer(
+        (agent_framework_config.get("tracing") or {}).get("generation_tracer"),
+        default=rl_insight_generation_tracer,
+        description="generation tracer",
+    )
 
     policy_gateway_configs: dict[str, GatewayActorConfig] = {}
     for policy_name, policy_config in policy_configs.items():
@@ -70,6 +76,7 @@ def build_policy_gateway_configs(
             enable_last_assistant_rollback=agent_framework_config.get("enable_last_assistant_rollback", True),
             allowed_request_sampling_param_keys=allowed_sampling_keys,
             coalesce_reserved_exact_requests=agent_framework_config.get("coalesce_reserved_exact_requests", True),
+            generation_tracer=generation_tracer,
             # Not wired for multi-policy yet: all roles in a session group share
             # one log_dir, so TreeGatewaySession snapshots would collide.
             use_tree_trajectory_manager=False,

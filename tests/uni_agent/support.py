@@ -319,6 +319,35 @@ class QueuedBackend:
         )
 
 
+class FileGenerationTrace:
+    """Appends generation-tracer events to the file named in the trace carrier."""
+
+    def __init__(self, path, request):
+        self._path = path
+        self._write("start", {"messages": request["messages"]})
+
+    def _write(self, name, payload=None):
+        with open(self._path, "a") as file:
+            file.write(json.dumps([name, payload]) + "\n")
+
+    def capacity_exhausted(self, **kwargs):
+        self._write("capacity_exhausted")
+
+    def success(self, **kwargs):
+        self._write("success", {"chain_id": kwargs["chain_id"], "content": kwargs["assistant_msg"]["content"]})
+
+    def failure(self, exc):
+        self._write("failure", str(exc))
+
+    def report(self):
+        self._write("report")
+
+
+def file_generation_tracer(identity, request):
+    # Defined in an importable module so Ray can ship it to Gateway actors by reference.
+    return FileGenerationTrace(identity["trace_file"], request)
+
+
 class RecordingLLMClient:
     def __init__(self, response_text="OK"):
         self.response_text = response_text

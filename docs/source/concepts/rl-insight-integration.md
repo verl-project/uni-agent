@@ -114,10 +114,12 @@ actor_rollout_ref.rollout.custom.agent_framework:
 
 - **Episode tracer.** The framework calls it before creating the Gateway
   session, with the sample, session, uid, global step, session id and runner
-  name. The returned trace's `identity` is the carrier sent to the runner and
-  the Gateway session. Its `finish` is called once: after scoring with the
-  retained trajectories, reward source, task result and finalized trajectory
-  count, or with `failure`, `empty` or `cancelled`.
+  name. The returned trace's `identity` is the carrier sent to the runner as
+  `tools_kwargs["_trace_identity"]` and to the Gateway session; keep it a small,
+  picklable mapping of strings. Its `finish` is called once: after scoring with
+  the retained trajectories, reward source, task result and finalized trajectory
+  count; with `empty`; or with `failure` or `cancelled` and the `error` that
+  ended the episode.
 - **Generation tracer.** Each Gateway session calls it per generation request
   with the identity and the provider-normalized request, including messages and
   tools. The returned trace has the `GenerationSpan` methods above; `success`
@@ -126,10 +128,18 @@ actor_rollout_ref.rollout.custom.agent_framework:
   the chain the call committed to; a later last-assistant rollback can remove
   the call from it.
 
-Tracers must be module-level functions or classes, because the generation
-tracer reaches Gateway actors by reference; create exporters lazily inside each
-process. A configured tracer that cannot be loaded fails start-up. Exceptions
-raised by a tracer are logged and never fail an episode or a generation.
+Tracers must be module-level functions or classes in a module that Gateway
+actor processes can import, because the generation tracer reaches them by
+reference; create exporters lazily inside each process. Callbacks run
+synchronously on the framework or Gateway event loop, in the request path and
+sometimes under the session's request lock, so keep them cheap and hand
+completed spans to a background or batching exporter. Tracers only observe and
+must not mutate the request, trajectories or task result they receive. A
+configured tracer that cannot be loaded fails start-up. Exceptions raised by a
+tracer are logged and never fail an episode or a generation.
+
+A framework subclass that overrides `__init__` receives `episode_tracer` only
+when one is configured, and must forward it to `GatewayAgentFramework.__init__`.
 
 ## Verification
 

@@ -522,13 +522,7 @@ class GatewayAgentFramework(AgentFramework):
                 raise TypeError(f"Trajectory postprocessor {postprocessor_fqn!r} must resolve to a callable")
             trajectory_postprocessor_kwargs = dict(postprocessor_kwargs)
 
-        episode_tracer = load_tracer(
-            (af_cfg.get("tracing") or {}).get("episode_tracer"),
-            default=rl_insight_episode_tracer,
-            description="episode tracer",
-        )
-
-        return {
+        framework_kwargs: dict[str, object] = {
             "runner_registry": runner_registry,
             "custom_reward_function_configured": custom_reward_function_path is not None,
             "rollout_config": config.actor_rollout_ref.rollout,
@@ -536,8 +530,17 @@ class GatewayAgentFramework(AgentFramework):
             "mask_unfinished_episode": mask_unfinished_episode,
             "trajectory_postprocessor": trajectory_postprocessor,
             "trajectory_postprocessor_kwargs": trajectory_postprocessor_kwargs,
-            "episode_tracer": episode_tracer,
         }
+        # Passed only when configured, so subclasses whose __init__ predates the
+        # option keep working until a deployment opts in.
+        episode_tracer_fqn = (af_cfg.get("tracing") or {}).get("episode_tracer")
+        if episode_tracer_fqn is not None:
+            framework_kwargs["episode_tracer"] = load_tracer(
+                episode_tracer_fqn,
+                default=rl_insight_episode_tracer,
+                description="episode tracer",
+            )
+        return framework_kwargs
 
     async def _apply_trajectory_postprocessor(
         self,

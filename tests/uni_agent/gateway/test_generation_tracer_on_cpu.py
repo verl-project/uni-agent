@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import json
 
+import httpx
 import pytest
+import ray
 from fastapi import HTTPException
 
-from tests.uni_agent.support import FakeTokenizer, SequencedBackend
+from tests.uni_agent.support import FakeTokenizer, QueuedBackend, SequencedBackend, file_generation_tracer
 from uni_agent.gateway.config import GatewayActorConfig
-from uni_agent.gateway.gateway import SINGLE_POLICY_NAME, _GatewayActor
+from uni_agent.gateway.gateway import SINGLE_POLICY_NAME, GatewayActor, _GatewayActor
 from uni_agent.gateway.session import GatewaySession, MessageCodec, SessionHandle
 from uni_agent.tracing import _RLInsightGenerationTrace, rl_insight_generation_tracer
 from verl.workers.rollout.replica import TokenOutput
@@ -228,3 +231,44 @@ def test_rl_insight_is_the_default_generation_tracer():
     assert GatewayActorConfig(tokenizer=FakeTokenizer()).generation_tracer is None
     session = GatewaySession(SessionHandle(session_id="default"), MessageCodec(FakeTokenizer()))
     assert session._generation_tracer is rl_insight_generation_tracer
+
+
+@pytest.fixture(scope="module")
+def ray_runtime():
+    # Leave a Ray runtime started by another module's fixture running.
+    owns_runtime = not ray.is_initialized()
+    ray.init(ignore_reinit_error=True, include_dashboard=False)
+    yield
+    if owns_runtime:
+        ray.shutdown()
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_generation_tracer_reaches_a_remote_gateway_actor(ray_runtime, tmp_path):
+    trace_file = tmp_path / "trace.jsonl"
+    actor = GatewayActor.remote(
+        GatewayActorConfig(tokenizer=FakeTokenizer(), generation_tracer=file_generation_tracer),
+        QueuedBackend(["ANSWER"]),
+    )
+    ray.get(actor.start.remote())
+    session = ray.get(
+        actor.create_session.remote("traced", metadata={"_trace_identity": {**IDENTITY, "trace_file": str(trace_file)}})
+    )
+    try:
+        async with httpx.AsyncClient(timeout=5.0, trust_env=False) as client:
+            response = await client.post(
+                f"{session.base_url}/chat/completions",
+                json={"model": "dummy-model", "messages": [{"role": "user", "content": "task"}]},
+            )
+        assert response.status_code == 200
+    finally:
+        ray.get(actor.shutdown.remote())
+
+    events = [json.loads(line) for line in trace_file.read_text().splitlines()]
+    assert events == [
+        ["start", {"messages": [{"role": "user", "content": "task"}]}],
+        ["success", {"chain_id": 1, "content": "ANSWER"}],
+        ["report", None],
+    ]

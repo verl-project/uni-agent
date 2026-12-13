@@ -10,6 +10,11 @@ from examples.multi_policy.framework.multi_agent_entry import (
     build_policy_gateway_configs,
 )
 from examples.multi_policy.trainer.multi_policy_trainer import MultiPolicyTrainer
+from uni_agent.tracing import rl_insight_generation_tracer
+
+
+def _generation_tracer(identity, request):
+    raise AssertionError("configuration tests never open a generation")
 
 
 @pytest.mark.cpu
@@ -142,6 +147,21 @@ def test_policy_configs_use_per_policy_runtime_and_input_processing_kwargs():
     assert result["beta"].allowed_request_sampling_param_keys == {"temperature"}
     assert result["alpha"].use_tree_trajectory_manager is False
     assert result["beta"].use_tree_trajectory_manager is False
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_policy_configs_share_the_configured_generation_tracer():
+    cfg = config()
+    policy_configs = {"alpha": policy_config("qwen"), "beta": policy_config("llama")}
+    default = build_policy_gateway_configs(cfg, policy_configs)
+    cfg.actor_rollout_ref.rollout.custom.agent_framework.tracing = {
+        "generation_tracer": f"{__name__}._generation_tracer"
+    }
+    configured = build_policy_gateway_configs(cfg, policy_configs)
+
+    assert {gateway.generation_tracer for gateway in default.values()} == {rl_insight_generation_tracer}
+    assert {gateway.generation_tracer for gateway in configured.values()} == {_generation_tracer}
 
 
 @pytest.mark.cpu

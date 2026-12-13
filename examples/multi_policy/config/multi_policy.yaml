@@ -161,6 +161,10 @@ actor_rollout_ref:
         # Optional processor for role trajectories before reward scoring.
         trajectory_postprocessor_fqn: null
         trajectory_postprocessor_kwargs: {}
+        # Optional episode/generation tracer import paths; null keeps rl-insight.
+        tracing:
+          episode_tracer: null
+          generation_tracer: null
         # Shared Gateway defaults applied to every policy.
         # Per-policy overrides are not implemented for these switches yet.
         enable_tool_parser_cache: true
