@@ -38,6 +38,12 @@ Trained on Huawei Ascend NPUs with Megatron-LM (`separate_async`), sidecar `dsh`
 
 ![Training and evaluation dynamics for Qwen3.5-9B with black-box DeepSeek Harness](../assets/recipe-qwen35-9b-dsh.png){ width="1000" }
 
+### Multimodal (DeepEyes) & Ascend Triton Kernel (DrKernel)
+
+Beyond software engineering, the same decoupled Task Runner and Gateway stack trains multimodal active-perception agents (`Qwen3.5-4B` on Ascend NPU via FSDP2, validation accuracy **50.0% → 79.2%**, **+29.2 pts**) and heterogeneous GPU+NPU Triton kernel optimization agents (`Qwen3.6-35B` with black-box Claude Code, DrKernel score **20.3 → 36.9**, **+16.6**).
+
+![Training and evaluation dynamics for DeepEyes multimodal perception and DrKernel Triton optimization](../assets/recipe-deepeyes-kernel.png){ width="1000" }
+
 ## Emerging RL Paradigms
 
 ### Multi-Policy Black-Box MARL (Search-MAS)
