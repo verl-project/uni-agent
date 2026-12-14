@@ -18,6 +18,8 @@ from uni_agent.rl_insight.adapter import agent_loop_session, start_generation_sp
 from verl.utils.import_utils import load_class_from_fqn
 
 if TYPE_CHECKING:
+    from types import TracebackType
+
     from uni_agent.gateway.session.types import InternalGenerationRequest, Trajectory
     from uni_agent.tasks import TaskResult
 
@@ -193,30 +195,28 @@ def load_tracer(fqn: object, *, default: Callable[..., Any], description: str) -
 _TRACER_ERRORS = (Exception, asyncio.CancelledError)
 
 
-class _NullEpisodeTrace:
-    @property
-    def identity(self) -> dict[str, Any]:
-        return {}
-
-    def finish(self, **_: Any) -> None:
-        return None
-
-
 class _GuardedEpisodeTrace:
-    """Isolate the framework from tracer failures and finish exactly once."""
+    """Isolate the framework from tracer failures and finish exactly once.
 
-    def __init__(self, trace: EpisodeTrace, session_id: str) -> None:
+    ``trace`` is None when the tracer failed to start. Used as ``async with``,
+    an episode that raises before a finish call is finished as ``cancelled`` or
+    ``failure``.
+    """
+
+    def __init__(self, trace: EpisodeTrace | None, session_id: str, runner_name: str) -> None:
         self._trace = trace
         self._session_id = session_id
+        self._runner_name = runner_name
         self._finished = False
-        try:
-            self.identity = dict(trace.identity or {})
-        except _TRACER_ERRORS:
-            logger.exception("session %s: episode tracer identity failed; continuing untraced", session_id)
-            self.identity = {}
+        self.identity: dict[str, Any] = {}
+        if trace is not None:
+            try:
+                self.identity = dict(trace.identity or {})
+            except _TRACER_ERRORS:
+                logger.exception("session %s: episode tracer identity failed; continuing untraced", session_id)
 
     def finish(self, **kwargs: Any) -> None:
-        if self._finished:
+        if self._trace is None or self._finished:
             return
         self._finished = True
         try:
@@ -224,43 +224,44 @@ class _GuardedEpisodeTrace:
         except _TRACER_ERRORS:
             logger.exception("session %s: episode tracer finish failed", self._session_id)
 
-    def finish_if_open(self, *, runner_name: str, error: BaseException) -> None:
-        """Close an episode that ended without reaching one of the framework's finish calls."""
-        status = "cancelled" if isinstance(error, asyncio.CancelledError) else "failure"
-        self.finish(runner_name=runner_name, status=status, trajectories=[], error=error)
+    async def __aenter__(self) -> _GuardedEpisodeTrace:
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        if exc is not None:
+            status = "cancelled" if isinstance(exc, asyncio.CancelledError) else "failure"
+            self.finish(runner_name=self._runner_name, status=status, trajectories=[], error=exc)
 
 
-def start_episode_trace(tracer: EpisodeTracer, *, session_id: str, **kwargs: Any) -> _GuardedEpisodeTrace:
+def start_episode_trace(
+    tracer: EpisodeTracer, *, session_id: str, runner_name: str, **kwargs: Any
+) -> _GuardedEpisodeTrace:
     """Open an episode trace; a failing tracer leaves the episode untraced."""
+    trace: EpisodeTrace | None = None
     try:
-        trace = tracer(session_id=session_id, **kwargs)
+        trace = tracer(session_id=session_id, runner_name=runner_name, **kwargs)
     except _TRACER_ERRORS:
         logger.exception("session %s: episode tracer failed to start; continuing untraced", session_id)
-        trace = _NullEpisodeTrace()
-    return _GuardedEpisodeTrace(trace, session_id)
-
-
-class _NullGenerationTrace:
-    def capacity_exhausted(self, **_: Any) -> None:
-        return None
-
-    def success(self, **_: Any) -> None:
-        return None
-
-    def failure(self, exc: BaseException) -> None:
-        return None
-
-    def report(self) -> None:
-        return None
+    return _GuardedEpisodeTrace(trace, session_id, runner_name)
 
 
 class _GuardedGenerationTrace:
-    """Never let a generation tracer fail or alter a generation."""
+    """Never let a generation tracer fail or alter a generation.
 
-    def __init__(self, trace: GenerationTrace) -> None:
+    ``trace`` is None when the tracer failed to start.
+    """
+
+    def __init__(self, trace: GenerationTrace | None) -> None:
         self._trace = trace
 
     def _call(self, method: str, *args: Any, **kwargs: Any) -> None:
+        if self._trace is None:
+            return
         try:
             getattr(self._trace, method)(*args, **kwargs)
         except _TRACER_ERRORS:
@@ -283,9 +284,9 @@ def start_generation_trace(
     tracer: GenerationTracer, identity: dict[str, Any], request: InternalGenerationRequest
 ) -> _GuardedGenerationTrace:
     """Open a generation trace; a failing tracer leaves the call untraced."""
+    trace: GenerationTrace | None = None
     try:
         trace = tracer(dict(identity), request)
     except _TRACER_ERRORS:
         logger.exception("generation tracer failed to start; continuing untraced")
-        trace = _NullGenerationTrace()
     return _GuardedGenerationTrace(trace)

@@ -951,47 +951,6 @@ class GatewayAgentFramework(AgentFramework):
     ) -> tuple[list[Trajectory], dict[str, object]]:
         """Run one AgentRunner episode inside a Framework-created Gateway session."""
         session_id = f"session-sample-{sample_index}-rollout-{session_index}-{uuid4().hex}"
-        session_trace = start_episode_trace(
-            self._episode_tracer,
-            sample=sample_index,
-            session=session_index,
-            uid=str(sample_fields.get("uid", "")),
-            global_steps=global_steps,
-            session_id=session_id,
-            runner_name=runner_name,
-        )
-        try:
-            return await self._run_traced_agent_episode(
-                session_id=session_id,
-                session_trace=session_trace,
-                sample_fields=sample_fields,
-                sample_index=sample_index,
-                session_index=session_index,
-                global_steps=global_steps,
-                runner_name=runner_name,
-                runner_config=runner_config,
-                sampling_params=sampling_params,
-            )
-        except BaseException as exc:
-            # Cancellation, and failures after the runner such as postprocessing or
-            # scoring, end the episode without reaching a finish call below.
-            session_trace.finish_if_open(runner_name=runner_name, error=exc)
-            raise
-
-    async def _run_traced_agent_episode(
-        self,
-        *,
-        session_id: str,
-        session_trace,
-        sample_fields: dict[str, object],
-        sample_index: int,
-        session_index: int,
-        global_steps: int | None,
-        runner_name: str,
-        runner_config: _RunnerConfig,
-        sampling_params: dict[str, object],
-    ) -> tuple[list[Trajectory], dict[str, object]]:
-        trace_identity = session_trace.identity
         if self._log_dir:
             log_root = Path(self._log_dir)
             run_dir = (log_root if global_steps is None else log_root / f"step_{int(global_steps)}") / session_id
@@ -1007,10 +966,21 @@ class GatewayAgentFramework(AgentFramework):
         raw_prompt = sample_fields["raw_prompt"]
         tools_kwargs = sample_fields.get("tools_kwargs")
         tools_kwargs = dict(tools_kwargs or {})
-        tools_kwargs["_trace_identity"] = trace_identity
         # Runners without a function never load one and pay no message copy.
         select_fn = self._select_functions.get(runner_name)
-        async with _log_scope(parent_log):
+        session_trace = start_episode_trace(
+            self._episode_tracer,
+            sample=sample_index,
+            session=session_index,
+            uid=str(sample_fields.get("uid", "")),
+            global_steps=global_steps,
+            session_id=session_id,
+            runner_name=runner_name,
+        )
+        trace_identity = session_trace.identity
+        tools_kwargs["_trace_identity"] = trace_identity
+        # Leaving session_trace on an exception finishes the episode as failure or cancelled.
+        async with _log_scope(parent_log), session_trace:
             session = await self._create_session(
                 session_id,
                 metadata={"_trace_identity": trace_identity, "_log_dir": str(run_dir) if run_dir is not None else None},
@@ -1095,15 +1065,9 @@ class GatewayAgentFramework(AgentFramework):
                 except Exception:
                     logger.exception("session %s: Gateway abort failed during parent cancellation", session_id)
                 raise
-            except Exception as exc:
+            except Exception:
                 logger.exception("session %s failed (runner=%s); aborting session", session_id, runner_name)
                 await self.gateway_manager.abort_session(session_id)
-                session_trace.finish(
-                    runner_name=runner_name,
-                    status="failure",
-                    trajectories=[],
-                    error=exc,
-                )
                 raise
 
             # Make the Runner's canonical result visible to postprocessors before
