@@ -147,6 +147,7 @@ The [Uni-Agent documentation](https://uni-agent.readthedocs.io/en/latest/) is or
 
 - **Reproducible RL Recipes**: end-to-end agent RL across SWE, multimodal, kernel, and long-context tasks on NVIDIA, AMD ROCm, and Ascend NPU ([Recipes](https://uni-agent.readthedocs.io/en/latest/recipes/index.html), [RL Training Benchmarks](https://uni-agent.readthedocs.io/en/latest/benchmark/rl-training.html)).
 - **Multi-Policy Black-Box MARL** ([`examples/multi_policy/`](./examples/multi_policy/)): trains three independent `Qwen3-4B` policies on an unmodified external Search-MAS workflow (**5.0% → 35.0%**, **3.6×** asynchronous speedup).
+- **Multimodal Perception Recipe** ([`examples/deepeyes/`](./examples/deepeyes/)): visual question answering via the pipeline of "active observation — tool calling — visual feedback — subsequent decision-making" (**50.0% → 79.2%**).
 - **Online Speculative Co-Training** ([verl-SpeCo](https://github.com/verl-project/verl-SpeCo)): co-trains and hot-updates the speculative drafter online during long-horizon RL rollouts (**2.3×** rollout speedup, **2.0×** end-to-end step speedup).
 - **Parallel Inference & Verification**: high-concurrency evaluation across SWE-Bench, Terminal-Bench, and [Harbor](https://github.com/laude-institute/harbor) tasks ([Inference and Verification](https://uni-agent.readthedocs.io/en/latest/benchmark/inference.html)).
 
