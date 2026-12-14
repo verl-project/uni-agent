@@ -67,7 +67,7 @@ def test_training_submission_disables_router_by_default(submit):
     assert result.returncode == 0, result.stderr
     assert args is not None
     assert not any("router_config_path" in arg or "kv-events-config" in arg for arg in args)
-    assert "+actor_rollout_ref.rollout.disable_log_status=false" not in args
+    assert "actor_rollout_ref.rollout.disable_log_stats=false" not in args
 
 
 @pytest.mark.cpu
@@ -84,7 +84,7 @@ def test_training_submission_passes_router_and_kv_event_settings(submit, tmp_pat
     assert result.returncode == 0, result.stderr
     assert args is not None
     assert f'++actor_rollout_ref.rollout.router_config_path="{router_config}"' in args
-    assert "+actor_rollout_ref.rollout.disable_log_status=false" in args
+    assert "actor_rollout_ref.rollout.disable_log_stats=false" in args
     assert "++actor_rollout_ref.rollout.custom.agent_framework.router.load_threshold=0.75" in args
     assert "++actor_rollout_ref.rollout.engine_kwargs.vllm.kv-events-config.enable_kv_cache_events=True" in args
     assert '++actor_rollout_ref.rollout.engine_kwargs.vllm.kv-events-config.publisher="zmq"' in args
