@@ -3,10 +3,9 @@ const {spawn} = require("node:child_process");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const {setTimeout: delay} = require("node:timers/promises");
-const chromium = require("@sparticuz/chromium");
-const playwright = require("playwright-core");
+const {tmpdir} = require("node:os");
 
-const profile = process.env.TMPDIR;
+const profile = tmpdir();
 const data = path.join(profile, "data");
 const tasks = path.join(data, "User/globalStorage/saoudrizwan.claude-dev/tasks");
 
@@ -85,12 +84,12 @@ async function submit(frame, prompt) {
     await frame.getByTestId("send-button").click();
 }
 
-async function waitForCompletion(frame) {
+async function waitForCompletion(frame, signal, taskRoot = tasks) {
     let taskId;
     let approved;
-    for (;;) {
+    while (!signal.aborted) {
         // Each run owns a fresh editor profile and submits exactly one task.
-        const entries = await fs.readdir(tasks).catch(error => {
+        const entries = await fs.readdir(taskRoot).catch(error => {
             if (error.code === "ENOENT") return [];
             throw error;
         });
@@ -100,18 +99,25 @@ async function waitForCompletion(frame) {
             if (entries[0] !== taskId) throw new Error("Active Cline task changed");
             let messages;
             try {
-                messages = JSON.parse(await fs.readFile(path.join(tasks, taskId, "ui_messages.json"), "utf8"));
+                messages = JSON.parse(await fs.readFile(path.join(taskRoot, taskId, "ui_messages.json"), "utf8"));
             } catch (error) {
                 if (error.code !== "ENOENT" && !(error instanceof SyntaxError)) throw error;
             }
             const last = messages?.at(-1);
             if (last?.type === "ask" && !last.partial) {
-                if (last.ask === "completion_result") return taskId;
+                if (last.ask === "completion_result") {
+                    // Cline 3.32.7 waits for the terminal stream to close unless it falls
+                    // back to sendText. That fallback only waits 3s, even for a long command.
+                    const unobserved = messages.some(m => m.say === "shell_integration_warning");
+                    return unobserved ? {task_id: taskId, end_reason: "command_exit_unknown"} : {task_id: taskId};
+                }
                 if (["api_req_failed", "followup", "mistake_limit_reached"].includes(last.ask)) {
                     throw new Error("Cline stopped at " + last.ask);
                 }
-                if (["tool", "command", "auto_approval_max_req_reached"].includes(last.ask) && approved !== last.ts) {
-                    const button = frame.getByRole("button", {name: /^(Approve|Save|Run Command|Proceed)$/});
+                const approvals = ["tool", "command", "browser_action_launch", "auto_approval_max_req_reached"];
+                if (approvals.includes(last.ask) && approved !== last.ts) {
+                    const name = last.ask === "browser_action_launch" ? /^Approve$/ : /^(Approve|Save|Run Command|Proceed)$/;
+                    const button = frame.getByRole("button", {name});
                     if (await button.isVisible() && await button.isEnabled()) {
                         await button.click();
                         approved = last.ts;
@@ -119,11 +125,14 @@ async function waitForCompletion(frame) {
                 }
             }
         }
-        await delay(250);
+        await delay(250, undefined, {signal});
     }
+    signal.throwIfAborted();
 }
 
-async function main() {
+async function main(signal) {
+    const chromium = require("@sparticuz/chromium");
+    const playwright = require("playwright-core");
     const prompt = await fs.readFile(process.argv[2], "utf8");
     const editor = await startEditor();
     let browser;
@@ -141,8 +150,8 @@ async function main() {
         const page = await context.newPage();
         const frame = await openCline(page, url);
         await submit(frame, prompt);
-        const taskId = await waitForCompletion(frame);
-        console.log(JSON.stringify({task_id: taskId}));
+        const result = await waitForCompletion(frame, signal);
+        console.log(JSON.stringify(result));
     } finally {
         try {
             if (browser) await browser.close();
@@ -152,10 +161,24 @@ async function main() {
     }
 }
 
-main().catch(error => {
-    // Locator errors can include input values, including the session API key.
-    const key = process.env.OPENAI_API_KEY;
-    const message = String(error.message);
-    console.error(key ? message.replaceAll(key, "[redacted]") : message);
-    process.exitCode = 1;
-});
+function runWithWatchdog(run) {
+    const controller = new AbortController();
+    // GNU timeout signals the whole process group. Stop file polling even when
+    // Playwright handles SIGTERM, and bound cleanup below run-gui's 5s grace.
+    process.once("SIGTERM", () => {
+        process.exitCode = 124;
+        controller.abort();
+        setTimeout(() => process.exit(124), 3000).unref();
+    });
+    run(controller.signal).catch(error => {
+        if (controller.signal.aborted) return;
+        // Locator errors can include input values, including the session API key.
+        const key = process.env.OPENAI_API_KEY;
+        const message = String(error.message);
+        console.error(key ? message.replaceAll(key, "[redacted]") : message);
+        process.exitCode = 1;
+    });
+}
+
+if (require.main === module) runWithWatchdog(main);
+module.exports = {waitForCompletion, runWithWatchdog};

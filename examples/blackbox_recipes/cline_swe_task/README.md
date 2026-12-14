@@ -47,19 +47,25 @@ CONCURRENCY=1 bash examples/quickstart/training/train_qwen3_moe.sh
 The adapter invokes the mounted driver with the user prompt in a temporary
 file. The driver opens a fresh editor profile and configures Cline's OpenAI
 Compatible provider with the session endpoint, API key and model. It submits
-the prompt in Act mode and approves repository edits and shell commands inside
-the task sandbox. The UniAgent Gateway records Cline's model calls.
+the prompt in Act mode and approves repository edits, shell commands and
+browser launches inside the task sandbox. The UniAgent Gateway records
+Cline's model calls.
 
 The driver waits for the current task's final `ask: completion_result` record.
 An intermediate result displayed by the plugin can still be followed by a
 command approval and execution. On completion the driver closes the editor
 and browser and returns the Cline task ID. A driver error propagates to the
-runner. A timeout reports an unfinished episode. The stock SWE-reBench task
-evaluates the workspace after an agent result, including an unfinished result.
+runner.
+
+A timeout reports an unfinished episode. If Cline logged a shell integration
+warning anywhere in the task, the driver cannot confirm command exit and
+reports an unfinished episode with `command_exit_unknown`. The stock
+SWE-reBench task evaluates the workspace in either case.
 
 ## Tests
 
-The fast test uses the Local backend with a stand-in driver. The opt-in Docker
+The Node.js tests cover driver behavior without launching an editor. The Python
+agent tests use the Local backend with a stand-in driver. The opt-in Docker
 test uses the real extension and verifier with two scripted Gateway responses.
 Supply processed SWE-reBench parquet containing `NOhs__dkey-18`; the fixture
 edits a source file in that repository and checks both the reward and recorded
@@ -67,6 +73,7 @@ model trajectory. Set `UNI_AGENT_GATEWAY_BIND_ADDRESS` to a host interface
 reachable from Docker when the default Ray node address is unsuitable.
 
 ```bash
+node --test tests/uni_agent/agents/cline_gui.test.cjs
 python -m pytest -q tests/uni_agent/agents/test_cline_agent.py
 CLINE_SMOKE_PARQUET=~/data/swe_agent/swe_rebench_filtered.parquet \
   python -m pytest -q tests/uni_agent/agents/test_cline_docker_smoke.py

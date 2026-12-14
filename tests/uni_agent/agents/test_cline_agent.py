@@ -1,10 +1,13 @@
 """Cline adapter contract across the real config resolver and LocalSandbox."""
 
+import json
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
-from uni_agent.sandbox import SandboxConfig, build_sandbox
+from uni_agent.agents.cline import ClineAgent, ClineConfig
+from uni_agent.sandbox import Sandbox, SandboxConfig, build_sandbox
 from uni_agent.tasks import TaskConfigResolver, get_task
 
 RECIPE = Path(__file__).resolve().parents[3] / "examples/blackbox_recipes/cline_swe_task/task_config_cline.yaml"
@@ -13,8 +16,14 @@ RECIPE = Path(__file__).resolve().parents[3] / "examples/blackbox_recipes/cline_
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("driver_exit", "finished"), [(0, True), (124, False), (1, None)])
-async def test_cline_recipe(tmp_path, driver_exit, finished):
+@pytest.mark.parametrize(
+    ("driver_exit", "reason"),
+    [(0, None), (0, "command_exit_unknown"), (124, "timeout"), (1, "error"), (137, "error")],
+)
+async def test_cline_recipe(tmp_path, driver_exit, reason):
+    outcome = {"task_id": "current-task"}
+    if not driver_exit and reason:
+        outcome["end_reason"] = reason
     driver = tmp_path / "run-gui"
     driver.write_text(
         "#!/bin/sh\nset -eu\n"
@@ -22,7 +31,7 @@ async def test_cline_recipe(tmp_path, driver_exit, finished):
         'test "$OPENAI_BASE_URL" = "http://gateway/sessions/one/v1"\n'
         'test "$OPENAI_MODEL" = "policy"\n'
         'printf "%s" "$1" >prompt-location\n'
-        'echo \'{"task_id":"current-task"}\'\n'
+        f"echo '{json.dumps(outcome)}'\n"
         f"exit {driver_exit}\n"
     )
     driver.chmod(0o755)
@@ -38,12 +47,41 @@ async def test_cline_recipe(tmp_path, driver_exit, finished):
         run = agent.run(
             sandbox=sandbox, messages=[{"role": "user", "content": "fix this repository"}], workdir=str(tmp_path)
         )
-        if finished is None:
-            with pytest.raises(RuntimeError, match="driver exited 1"):
+        if reason == "error":
+            with pytest.raises(RuntimeError, match=f"driver exited {driver_exit}:"):
                 await run
         else:
             result = await run
-            assert result.finished is finished
-            if finished:
+            assert result.finished is (reason is None)
+            assert result.info.get("end_reason") == reason
+            if not driver_exit:
                 assert result.info["cline_task_id"] == "current-task"
     assert not Path((tmp_path / "prompt-location").read_text()).exists()
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("overrides", "messages", "error"),
+    [
+        ({"base_url": None}, None, "model endpoint"),
+        ({"model_name": None}, None, "model endpoint"),
+        ({"api_key": ""}, None, "model endpoint"),
+        ({}, [], "single SWE task"),
+        ({}, [{"role": "user", "content": "fix"}] * 2, "single SWE task"),
+        ({}, [{"role": "assistant", "content": "fix"}], "single SWE task"),
+        ({}, [{"role": "user", "content": "  "}], "non-empty text"),
+        ({}, [{"role": "user", "content": ""}], "non-empty text"),
+        ({}, [{"role": "user", "content": []}], "non-empty text"),
+    ],
+)
+async def test_invalid_input_before_sandbox(overrides, messages, error):
+    model = {"base_url": "http://gateway/v1", "model_name": "policy", **overrides}
+    agent = ClineAgent(ClineConfig.model_validate({"model": model}))
+    sandbox = Mock(spec=Sandbox)
+    if messages is None:
+        messages = [{"role": "user", "content": "fix"}]
+    with pytest.raises(ValueError, match=error):
+        await agent.run(sandbox=sandbox, messages=messages)
+    assert not sandbox.mock_calls

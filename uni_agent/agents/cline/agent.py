@@ -51,7 +51,11 @@ class ClineAgent(Agent):
             return AgentResult(finished=False, info={"end_reason": "timeout"})
         if result.exit_code:
             raise RuntimeError(f"Cline driver exited {result.exit_code}: {result.stderr[-2000:]}")
-        task_id = json.loads(result.stdout)["task_id"]
+        outcome = json.loads(result.stdout)
+        task_id = outcome["task_id"]
         if not isinstance(task_id, str) or not task_id.strip():
             raise ValueError("Cline driver returned an empty task ID")
-        return AgentResult(finished=True, info={"cline_task_id": task_id})
+        info = {"cline_task_id": task_id}
+        if "end_reason" in outcome:
+            return AgentResult(finished=False, info={**info, "end_reason": outcome["end_reason"]})
+        return AgentResult(finished=True, info=info)
