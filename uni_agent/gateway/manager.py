@@ -61,11 +61,27 @@ class GatewayManager:
         self.gateway_count = len(self.gateways)
         self.active_sessions_per_gateway = [0 for _ in self.gateways]
         self._session_to_gateway_index: dict[str, int] = {}
+        self._gateway_offset: int = 0
+
+    def with_selection_offset(self, offset: int) -> GatewayManager:
+        """Return a per-worker view sharing the same gateway actors with a staggered selection offset."""
+        clone = object.__new__(type(self))
+        clone.gateways = self.gateways
+        clone.gateway_count = self.gateway_count
+        clone.active_sessions_per_gateway = [0 for _ in self.gateways]
+        clone._session_to_gateway_index = {}
+        clone._gateway_offset = offset % self.gateway_count if self.gateway_count > 0 else 0
+        return clone
 
     def _select_gateway_index(self) -> int:
         if not self.gateways:
             raise RuntimeError("No gateway actors configured")
-        return min(range(len(self.gateways)), key=lambda index: self.active_sessions_per_gateway[index])
+        n = len(self.gateways)
+        offset = getattr(self, "_gateway_offset", 0) % n
+        return min(
+            ((offset + i) % n for i in range(n)),
+            key=lambda index: self.active_sessions_per_gateway[index],
+        )
 
     def _get_gateway_index(self, session_id: str) -> int:
         gateway_index = self._session_to_gateway_index.get(session_id)
