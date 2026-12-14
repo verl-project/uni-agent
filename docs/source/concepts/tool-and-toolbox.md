@@ -2,7 +2,7 @@
 
 A Tool is one model-visible action. It defines an OpenAI-compatible function schema and executes that action through a `SandboxBackend`. A Toolbox binds multiple Tool instances to one sandbox and keeps stateful tools alive across agent turns.
 
-Tools run on the host side. Commands and file operations cross the Sandbox data plane; Tool code does not enter the task image.
+Tools run on the host and use the Sandbox data plane for commands and file operations. The file editor can also upload a standalone helper to run individual commands inside the Sandbox.
 
 !!! note "White-box agents only"
     Tool and Toolbox are part of the white-box Agent stack, where Uni-Agent owns the interaction loop and exposes explicit Tool schemas to the model. Black-box Agent Harnesses, such as Claude Code, own their own loop and built-in tools inside the Sandbox, so they do not use this module.
@@ -87,6 +87,33 @@ Tool state belongs to the Tool instance, not the Sandbox:
 - `submit` and `finish` are stateless control tools.
 
 All Tool instances in one Toolbox share the same Sandbox filesystem.
+
+## Run the file editor inside the Sandbox
+
+By default, `str_replace_editor` uses the provider's file APIs. On a high-latency
+backend that implements file transfers through `exec`, you can reduce round trips
+by enabling remote execution in the Agent's tool list.
+
+```yaml
+agent:
+  name: react
+  tools:
+    - name: str_replace_editor
+      enable_remote_execution: true
+    - name: stateful_shell
+    - name: submit
+```
+
+At startup the editor uploads one standalone Python script to a private directory
+under `/tmp` and removes it on close. The image needs Python 3.7+ with the standard
+library, a writable `/tmp`, and the usual shell utilities including `find` for
+directory views. Each command launches a fresh Python process. The model sees
+the same tool schema and undo history stays on the host.
+
+After setup, requests up to 48 KiB of encoded arguments (including the snapshot
+for undo) use one Sandbox `exec`. Larger requests use the host path. A failed
+or incomplete reply can follow a committed write, so the editor reports the
+failure without retrying the command. Check the file before repeating an edit.
 
 ## Error Semantics
 

@@ -12,11 +12,13 @@ from uni_agent.tools.edit_file import MAX_RESPONSE_LEN
 pytestmark = [pytest.mark.cpu, pytest.mark.level0, pytest.mark.asyncio]
 
 
-@pytest_asyncio.fixture
-async def editor():
+@pytest_asyncio.fixture(params=[False, True], ids=["host", "remote"])
+async def editor(request):
     async with (
         LocalSandbox() as sandbox,
-        Toolbox.from_specs([{"name": "str_replace_editor"}], sandbox=sandbox) as tools,
+        Toolbox.from_specs(
+            [{"name": "str_replace_editor", "enable_remote_execution": request.param}], sandbox=sandbox
+        ) as tools,
     ):
 
         async def call(path: Path, command: str, **arguments) -> str:
