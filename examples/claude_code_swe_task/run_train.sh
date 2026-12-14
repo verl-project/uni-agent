@@ -42,7 +42,7 @@ if [[ -n "${ROUTER_CONFIG}" ]]; then
         ROUTER_ARGS+=("++actor_rollout_ref.rollout.custom.agent_framework.router.load_threshold=${ROUTER_LOAD_THRESHOLD}")
     fi
     ROUTER_ARGS+=(
-        '+actor_rollout_ref.rollout.disable_log_status=false'
+        'actor_rollout_ref.rollout.disable_log_stats=false'
         '++actor_rollout_ref.rollout.engine_kwargs.vllm.kv-events-config.enable_kv_cache_events=True'
         '++actor_rollout_ref.rollout.engine_kwargs.vllm.kv-events-config.publisher="zmq"'
         '++actor_rollout_ref.rollout.engine_kwargs.vllm.kv-events-config.topic="kv-events"'
