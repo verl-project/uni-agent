@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import Field
 
+from uni_agent.logging import debug_inference
 from uni_agent.tools import Toolbox
 
 from ..base import Agent, AgentConfig, AgentResult, RequestSamplingConfig
@@ -160,7 +161,9 @@ class ReActAgent(Agent):
             fn = tool_call.get("function", {})
             name = fn.get("name", "")
             logger.info(f"🎬 ACTION ({name}):\n{fn.get('arguments')}")
-            tool_result = await toolbox.call(name, fn.get("arguments"), timeout=cfg.action_timeout)
+            with debug_inference.span("tool", turn=info["steps"], tool=name) as span:
+                tool_result = await toolbox.call(name, fn.get("arguments"), timeout=cfg.action_timeout)
+                span["status"] = tool_result.status
             observation = tool_result.to_observation()
             info["num_tool_calls"] += 1
             if tool_result.status == "timeout":  # a tool hit its own timeout (e.g. shell command_timeout)
