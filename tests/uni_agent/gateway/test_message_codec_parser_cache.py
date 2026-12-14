@@ -111,7 +111,7 @@ def _install_fake_vllm(monkeypatch, constructions, lookups=None):
 
 def _install_fake_verl(monkeypatch, lookups):
     tool_parser_module = types.ModuleType("verl.experimental.agent_loop.tool_parser")
-    schemas_module = types.ModuleType("verl.tools.schemas")
+    schemas_module = types.ModuleType("verl.experimental.agent_loop.tools.schemas")
 
     class Parser:
         async def extract_tool_calls(self, response_ids, tool_schemas):
@@ -133,7 +133,7 @@ def _install_fake_verl(monkeypatch, lookups):
     tool_parser_module.ToolParser = ToolParser
     schemas_module.OpenAIFunctionToolSchema = OpenAIFunctionToolSchema
     monkeypatch.setitem(sys.modules, "verl.experimental.agent_loop.tool_parser", tool_parser_module)
-    monkeypatch.setitem(sys.modules, "verl.tools.schemas", schemas_module)
+    monkeypatch.setitem(sys.modules, "verl.experimental.agent_loop.tools.schemas", schemas_module)
 
 
 @pytest.mark.cpu

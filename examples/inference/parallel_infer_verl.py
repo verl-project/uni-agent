@@ -47,11 +47,11 @@ import verl
 try:
     import transfer_queue as tq
 except ImportError:  # fall back to verl's shim (mock raises a clear error if TQ is missing)
-    from verl.utils.transferqueue_utils import tq
+    from verl.utils.misc.transferqueue_utils import tq
 
 from uni_agent.framework.entry import AgentFrameworkRolloutAdapter
 from uni_agent.tasks import TaskConfigResolver
-from verl.utils import tensordict_utils as tu
+from verl.utils.tensor import tensordict_utils as tu
 from verl.workers.rollout.llm_server import LLMServerManager
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")

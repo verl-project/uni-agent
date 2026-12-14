@@ -14,7 +14,7 @@ from examples.multi_policy.framework import MultiAgentGatewayFramework
 from uni_agent.gateway.session import Trajectory
 from uni_agent.tasks import TaskResult
 from verl.experimental.reward_loop.reward_manager.naive import NaiveRewardManager
-from verl.utils import tensordict_utils as tu
+from verl.utils.tensor import tensordict_utils as tu
 
 
 def _framework(*, workers=None, policy_processors=None):

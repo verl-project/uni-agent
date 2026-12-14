@@ -23,7 +23,7 @@ import vllm
 from vllm.v1.engine.core import EngineCore
 
 from uni_agent.vllm_plugins.native_hash import NATIVE_HASH_METADATA_ENV, cache_capacity_blocks
-from verl.workers.rollout.vllm_rollout.vllm_async_server import vLLMHttpServer, vLLMReplica
+from verl.workers.rollout.vllm.vllm_async_server import vLLMHttpServer, vLLMReplica
 
 
 class KVMetadataHttpServer(vLLMHttpServer):

@@ -11,7 +11,7 @@ from omegaconf import DictConfig, OmegaConf
 
 from examples.multi_policy.trainer.multi_policy_trainer import MultiPolicyTrainer
 from verl.trainer.constants_ppo import get_ppo_ray_runtime_env
-from verl.utils.device import auto_set_device
+from verl.utils.distributed.device import auto_set_device
 
 logger = logging.getLogger(__name__)
 logger.setLevel(os.getenv("VERL_LOGGING_LEVEL", "INFO"))

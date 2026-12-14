@@ -15,8 +15,8 @@ from examples.multi_policy.framework.multi_agent_gateway_manager import (
 )
 from uni_agent.gateway.config import GatewayActorConfig
 from uni_agent.rl_insight.adapter import init_rollout_trace_config
-from verl.utils.config import omega_conf_to_dataclass
-from verl.utils.transferqueue_utils import tq
+from verl.utils.misc.config import omega_conf_to_dataclass
+from verl.utils.misc.transferqueue_utils import tq
 from verl.workers.config import HFModelConfig, RolloutConfig
 
 if TYPE_CHECKING:
