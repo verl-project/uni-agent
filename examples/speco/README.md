@@ -1,6 +1,6 @@
 # Online DSpark Co-Training with Uni-Agent and SpeCo
 
-This recipe trains a language model to solve SWE-reBench tasks through
+This recipe trains Qwen3.8-27B to solve SWE-reBench tasks through
 Claude Code. It pairs Uni-Agent with [SpeCo](https://github.com/verl-project/verl-SpeCo),
 a veRL extension that trains a draft model alongside the policy.
 
