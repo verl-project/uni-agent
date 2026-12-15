@@ -124,8 +124,8 @@ set `MODEL_PATH` and `draft_source` to their directories and skip the two
   even when validation is disabled.
 
 ```bash
-export MODEL_PATH="$WORK_DIR/models/Qwen3.8-27B"
-draft_source="$WORK_DIR/models/Qwen3.8-27B-DSpark-v2"
+export MODEL_PATH="${MODEL_PATH:-$WORK_DIR/models/Qwen3.8-27B}"
+draft_source="${draft_source:-$WORK_DIR/models/Qwen3.8-27B-DSpark-v2}"
 export DRAFTER_PATH="${draft_source}-vllm"
 
 hf download Qwen/Qwen3.8-27B \
@@ -176,8 +176,8 @@ Choose a fresh `OUTPUT_DIR` for each run. Submit once from the Ray head
 using its dashboard address.
 
 ```bash
-export TASK_CONFIG="$WORK_DIR/task.yaml"
-export RUNTIME_ENV="$WORK_DIR/ray-runtime.yaml"
+export TASK_CONFIG="${TASK_CONFIG:-$WORK_DIR/task.yaml}"
+export RUNTIME_ENV="${RUNTIME_ENV:-$WORK_DIR/ray-runtime.yaml}"
 export OUTPUT_DIR="$WORK_DIR/runs/formal"
 export SANDBOX_NAME_PREFIX=cc-speco  # use your assigned sandbox prefix
 export RAY_API_SERVER_ADDRESS=http://127.0.0.1:8265
