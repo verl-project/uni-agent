@@ -47,6 +47,8 @@ class GatewayActorConfig:
         use_tree_trajectory_manager: Select TreeGatewaySession for shared-prefix
             trajectories when true. Defaults to false, using GatewaySession
             to manage linear chains directly.
+        generation_tracer: Optional ``uni_agent.tracing.GenerationTracer`` opened
+            for every model call. None keeps the rl-insight generation span.
     """
 
     tokenizer: Any
@@ -65,6 +67,7 @@ class GatewayActorConfig:
     enable_last_assistant_rollback: bool = True
     coalesce_reserved_exact_requests: bool = True
     use_tree_trajectory_manager: bool = False
+    generation_tracer: Callable | None = None
 
     def __post_init__(self) -> None:
         if type(self.use_tree_trajectory_manager) is not bool:

@@ -64,11 +64,15 @@ async def _build_framework_with_agent_runners(
     trajectory_postprocessor_fqn: str | None = None,
     trajectory_postprocessor_kwargs: object | None = None,
     reward_config: dict[str, object] | None = None,
+    tracing: dict[str, object] | None = None,
+    framework_cls: type[GatewayAgentFramework] = GatewayAgentFramework,
 ):
     agent_framework_cfg: dict[str, object] = {
         "agent_runners": agent_runners,
         "mask_unfinished_episode": mask_unfinished_episode,
     }
+    if tracing is not None:
+        agent_framework_cfg["tracing"] = tracing
     if log_dir is not None:
         agent_framework_cfg["log_dir"] = log_dir
     if trajectory_postprocessor_fqn is not None:
@@ -98,7 +102,7 @@ async def _build_framework_with_agent_runners(
     if reward_config is not None:
         config_dict["reward"] = reward_config
     config = OmegaConf.create(config_dict)
-    return GatewayAgentFramework.from_config(
+    return framework_cls.from_config(
         config=config,
         gateway_manager=gateway_manager,
         reward_loop_worker_handles=reward_loop_worker_handles,

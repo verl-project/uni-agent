@@ -78,6 +78,10 @@ async def _reverse_trajectories_async(trajectories, *, task_result, options):
     return _reverse_trajectories(trajectories, task_result=task_result, options=options)
 
 
+def _episode_tracer(**kwargs):
+    raise AssertionError("configuration tests never start an episode")
+
+
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.parametrize("function_name", ["_reverse_trajectories", "_reverse_trajectories_async"])
@@ -347,6 +351,7 @@ def test_shared_framework_parser_matches_parent_and_mas_factories(selection):
                             "mask_unfinished_episode": True,
                             "trajectory_postprocessor_fqn": f"{__name__}._reverse_trajectories",
                             "trajectory_postprocessor_kwargs": {"options": {"enabled": True}},
+                            "tracing": {"episode_tracer": f"{__name__}._episode_tracer"},
                         }
                     }
                 }
@@ -369,6 +374,7 @@ def test_shared_framework_parser_matches_parent_and_mas_factories(selection):
         assert framework._custom_reward_function_configured is True
         assert framework._trajectory_postprocessor is _reverse_trajectories
         assert framework._trajectory_postprocessor_kwargs == {"options": {"enabled": True}}
+        assert framework._episode_tracer is _episode_tracer
 
 
 @pytest.mark.cpu

@@ -28,7 +28,7 @@ from uni_agent.gateway.session.types import (
     Trajectory,
     UnsupportedMediaError,
 )
-from uni_agent.rl_insight.adapter import start_generation_span
+from uni_agent.tracing import GenerationTracer, rl_insight_generation_tracer, start_generation_trace
 
 _EMPTY_PREFIX_HASH = hashlib.sha256(b"uni-agent-prefix-v1\0empty").hexdigest()
 logger = logging.getLogger(__name__)
@@ -236,6 +236,7 @@ class GatewaySession:
         coalesce_reserved_exact_requests: bool = True,
         pass_through_message_history: bool = False,
         metadata: dict[str, Any] | None = None,
+        generation_tracer: GenerationTracer | None = None,
     ):
         """Create an active session bound to a handle and model codec."""
         if prompt_length is not None and prompt_length <= 0:
@@ -261,6 +262,7 @@ class GatewaySession:
         self._pass_through_message_history = pass_through_message_history
         self._metadata = dict(metadata or {})
         self._trace_identity = dict(self._metadata.get("_trace_identity") or {})
+        self._generation_tracer = generation_tracer or rl_insight_generation_tracer
         self.active_chains: list[ChainState] = []
         self.materialized_chains: list[MaterializedChain] = []
         self.reserved_chain_ids: set[int] = set()
@@ -302,7 +304,7 @@ class GatewaySession:
         owner_request: InflightRequest | None = None
         joined_request: InflightRequest | None = None
         encoded: EncodedData | None = None
-        generation_span = start_generation_span(self._trace_identity)
+        generation_span = start_generation_trace(self._generation_tracer, self._trace_identity, request)
         try:
             async with self.request_lock:
                 if self.phase != SessionPhase.ACTIVE:
@@ -374,6 +376,7 @@ class GatewaySession:
                     turn=turn or 0,
                     assistant_msg=outcome.assistant_msg,
                     finish_reason=outcome.finish_reason,
+                    coalesced=True,
                 )
                 return outcome
 

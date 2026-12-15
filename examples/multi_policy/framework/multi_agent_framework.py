@@ -23,6 +23,7 @@ from uni_agent.framework.framework import GatewayAgentFramework, TrajectoryPostp
 from uni_agent.framework.trajectory_selection import TrajectorySelectFunction
 from uni_agent.gateway.session import Trajectory
 from uni_agent.tasks import TaskResult
+from uni_agent.tracing import EpisodeTracer
 
 from .multi_agent_types import SessionGroupHandle
 
@@ -53,6 +54,7 @@ class MultiAgentGatewayFramework(GatewayAgentFramework):
         mask_unfinished_episode: bool = False,
         trajectory_postprocessor: TrajectoryPostprocessor | None = None,
         trajectory_postprocessor_kwargs: dict[str, object] | None = None,
+        episode_tracer: EpisodeTracer | None = None,
     ):
         """
         Args:
@@ -71,6 +73,7 @@ class MultiAgentGatewayFramework(GatewayAgentFramework):
             mask_unfinished_episode=mask_unfinished_episode,
             trajectory_postprocessor=trajectory_postprocessor,
             trajectory_postprocessor_kwargs=trajectory_postprocessor_kwargs,
+            episode_tracer=episode_tracer,
         )
         self._role_policy_mapping = dict(role_policy_mapping)
         self._policy_processors = dict(policy_processors)

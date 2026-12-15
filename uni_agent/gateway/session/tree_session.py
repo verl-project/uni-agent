@@ -36,7 +36,7 @@ from uni_agent.gateway.session.types import (
     Trajectory,
     UnsupportedMediaError,
 )
-from uni_agent.rl_insight.adapter import start_generation_span
+from uni_agent.tracing import GenerationTracer, start_generation_trace
 
 logger = logging.getLogger(__name__)
 _TRAJECTORY_CAPACITY_HINT = (
@@ -127,6 +127,7 @@ class TreeGatewaySession(GatewaySession):
         coalesce_reserved_exact_requests: bool = True,
         pass_through_message_history: bool = False,
         metadata: dict[str, Any] | None = None,
+        generation_tracer: GenerationTracer | None = None,
     ) -> None:
         super().__init__(
             handle=handle,
@@ -138,6 +139,7 @@ class TreeGatewaySession(GatewaySession):
             coalesce_reserved_exact_requests=coalesce_reserved_exact_requests,
             pass_through_message_history=pass_through_message_history,
             metadata=metadata,
+            generation_tracer=generation_tracer,
         )
         if type(coalesce_reserved_exact_requests) is not bool:
             raise ValueError("coalesce_reserved_exact_requests must be a bool")
@@ -162,7 +164,7 @@ class TreeGatewaySession(GatewaySession):
             "agent_context": agent_context,
             "sampling_params": dict(request["sampling_params"]),
         }
-        generation_span = start_generation_span(self._trace_identity)
+        generation_span = start_generation_trace(self._generation_tracer, self._trace_identity, request)
         owner_request: InflightRequest | None = None
         request_fingerprint: str | None = None
         mounted: _MountedGeneration | None = None
@@ -373,6 +375,7 @@ class TreeGatewaySession(GatewaySession):
                     turn=turn,
                     assistant_msg=assistant_msg,
                     finish_reason=finish_reason,
+                    coalesced=joined_request is not None,
                 )
             return GenerationOutcome(
                 assistant_msg=assistant_msg,

@@ -569,6 +569,9 @@ Important knobs include:
   callable that postprocesses finalized trajectories before reward scoring.
 - `trajectory_postprocessor_kwargs`: optional keyword arguments passed to the
   postprocessor.
+- `tracing.episode_tracer` and `tracing.generation_tracer`: optional import
+  paths that replace the rl-insight tracers; see
+  [Custom tracers](rl-insight-integration.md#custom-tracers).
 - `agent_runners`: Runner import paths and arguments. With multiple entries, each
   registry key must match the sample's `agent_name`.
 - `dispatch_mode`: inline async execution or Ray tasks.
