@@ -125,6 +125,8 @@ python examples/inference/parallel_infer_api.py \
 
 For an authenticated endpoint, also set `API_KEY` or pass `--api-key`. The script expands `--n` rollout attempts per sample, distributes them across Ray actors, and prints resolved, wrong-answer, and timeout/error counts.
 
+For the pass rate, `parallel_infer_api.py` uses the task's explicit `extra_info["resolved"]` flag when present. Otherwise, it counts a rollout as resolved when `TaskResult.accuracy` is `1.0`. Tasks that provide neither field retain the nonzero-reward fallback. The mean reward includes the original scores, including penalties and partial credit.
+
 Each rollout writes `<log_dir>/<log_id>/task.log`. Set `--log-dir` to a shared-storage path when Ray workers may run on different nodes.
 
 `parallel_infer_api.py` treats the dataset's top-level `prompt` as the authoritative source message list and binds it over any nested Task prompt. Without `prompt_template`, those messages are passed to the Agent unchanged. With `prompt_template`, the Task instead builds the Agent-facing messages from metadata.
