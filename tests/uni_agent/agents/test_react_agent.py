@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import json
+import logging
+
 import pytest
 
 import uni_agent.agents.react.agent as react_module
 from uni_agent.agents.base import AgentResult, ModelConfig
-from uni_agent.agents.react.agent import ReActAgent, ReActConfig
-from uni_agent.agents.react.model import OpenAICompatibleChatModel
-from uni_agent.tools import ToolResult
+from uni_agent.agents.react.agent import ReActAgent, ReActConfig, format_observation
+from uni_agent.agents.react.model import OpenAICompatibleChatModel, serialize_tool_content
+from uni_agent.tools import ImageContent, TextContent, ToolResult
 
 
 class _FakeToolbox:
@@ -296,3 +299,100 @@ async def test_per_turn_cap_truncation_ends_the_episode():
 
     assert model.sampling_params["max_tokens"] == 8
     assert reason == "token_limit"
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_react_preserves_text_observations_and_clipping():
+    assert await serialize_tool_content(format_observation(ToolResult())) == "Observation:\n"
+    result = ToolResult(content=[TextContent("ab"), TextContent("cd")])
+    assert await serialize_tool_content(format_observation(result, max_length=4)) == "Observation:\nabcd"
+    assert await serialize_tool_content(format_observation(result, max_length=3)) == (
+        "Observation:\nabc\n<response clipped>\n"
+        "<NOTE>The observation exceeded 3 characters, so 1 were elided. "
+        "Retry with something that yields less output (e.g. head/tail/grep, or redirect to "
+        "a file); do not use interactive pagers.</NOTE>"
+    )
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_react_clips_text_once_across_images_without_mutating_result():
+    first, last = ImageContent(b"first"), ImageContent(b"last")
+    result = ToolResult(content=[first, TextContent("ab"), last, TextContent("cde"), first, TextContent("fg")])
+    parts = format_observation(result, max_length=3)
+    assert parts[:4] == [TextContent("Observation:\n"), first, TextContent("ab"), last]
+    assert parts[4].text.startswith("c\n<response clipped>")
+    assert "4 were elided" in parts[4].text
+    assert parts[5:] == [first]
+    assert result.text == "abcdefg"
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_react_keeps_interleaved_images_on_their_calls(monkeypatch, caplog):
+    caplog.set_level(logging.INFO, logger=react_module.__name__)
+    agent = _agent()
+    model = OpenAICompatibleChatModel("http://gateway/v1")
+    calls = [
+        {"id": name, "type": "function", "function": {"name": name, "arguments": "{}"}} for name in ("compare", "read")
+    ]
+    requests = []
+
+    async def capture(body):
+        requests.append(json.loads(json.dumps(body)))
+        message = {"content": "", "tool_calls": calls} if len(requests) == 1 else {"content": "done"}
+        return {"choices": [{"message": message}]}
+
+    class Tools:
+        async def call(self, name, args, **kwargs):
+            if name == "read":
+                return ToolResult.from_text("ok")
+            return ToolResult(
+                content=[
+                    TextContent("before"),
+                    ImageContent(b"abc"),
+                    TextContent("after"),
+                    ImageContent(b"xyz", "image/jpeg"),
+                ],
+                info={"private": object()},
+            )
+
+    monkeypatch.setattr(model, "_post_chat_completion", capture)
+    transcript, info = [], _step_info()
+    assert await agent.step(agent.config, model, Tools(), transcript, info) == "completed"
+    assert await agent.step(agent.config, model, Tools(), transcript, info) == "finished"
+    assistant, compare, read = requests[1]["messages"]
+    assert assistant["tool_calls"] == calls
+    assert compare == {
+        "role": "tool",
+        "tool_call_id": "compare",
+        "name": "compare",
+        "content": [
+            {"type": "text", "text": "Observation:\nbefore"},
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,YWJj"}},
+            {"type": "text", "text": "after"},
+            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,eHl6"}},
+        ],
+    }
+    assert read == {"role": "tool", "tool_call_id": "read", "name": "read", "content": "Observation:\nok"}
+    assert "before<image>after<image>" in caplog.text
+    assert "base64" not in caplog.text
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_image_only_result_survives_timeout_budget_exit():
+    agent = _agent()
+    model = _StepModel(tool_calls=[{"id": key, "function": {"name": "capture"}} for key in ("a", "b")])
+    toolbox = _StepToolbox(ToolResult(content=[ImageContent(b"abc")], status="timeout"))
+    transcript, info = [], _step_info()
+    info["timeouts"] = agent.config.timeout_budget
+
+    assert await agent.step(agent.config, model, toolbox, transcript, info) == "timeout_limit"
+    assert [msg["tool_call_id"] for msg in transcript[1:]] == ["a", "b"]
+    assert transcript[1]["content"][1]["image_url"]["url"] == "data:image/png;base64,YWJj"
+    assert transcript[2]["content"] == "Skipped: timeout budget exhausted."

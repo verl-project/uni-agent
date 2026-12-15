@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
-import dataclasses
 import io
 import math
 from pathlib import Path
@@ -15,7 +14,7 @@ from urllib.parse import unquote, urlparse
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field
 
-from uni_agent.tools import Tool, ToolResult
+from uni_agent.tools import ImageContent, TextContent, Tool, ToolResult
 
 
 class ImageZoomInArgs(BaseModel):
@@ -41,12 +40,16 @@ class ImageZoomInConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-@dataclasses.dataclass
-class ImageZoomInResult(ToolResult):
-    """Tool result with image payloads retained for the recipe Agent adapter."""
+def png_bytes(image: Image.Image) -> bytes:
+    """Encode a DeepEyes image for a prompt or tool result."""
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
 
-    images: list[Image.Image] = dataclasses.field(default_factory=list)
-    info: dict[str, Any] = dataclasses.field(default_factory=dict)
+
+def _crop_png(image: Image.Image, bbox: tuple[int, int, int, int]) -> tuple[ImageContent, tuple[int, int]]:
+    crop = image.crop(bbox)
+    return ImageContent(png_bytes(crop)), crop.size
 
 
 class ImageZoomInTool(Tool):
@@ -72,19 +75,21 @@ class ImageZoomInTool(Tool):
                 max_aspect_ratio=cfg.max_aspect_ratio,
             )
         except ValueError as error:
-            return ImageZoomInResult(
+            return ToolResult(
                 text=f"Error: Could not zoom in: {error}",
                 status="error",
                 info={"success": False, "error": "invalid_bbox"},
             )
 
-        crop = await asyncio.to_thread(self._image.crop, bbox)
+        crop, crop_size = await asyncio.to_thread(_crop_png, self._image, bbox)
         label = args.get("label")
         label_text = f" with label {label}" if label else ""
-        return ImageZoomInResult(
-            text=f"Zoomed in on the image to the region {list(bbox)}{label_text}.",
-            images=[crop],
-            info={"success": True, "bbox": bbox, "crop_size": crop.size},
+        return ToolResult(
+            content=[
+                TextContent(f"Zoomed in on the image to the region {list(bbox)}{label_text}."),
+                crop,
+            ],
+            info={"success": True, "bbox": bbox, "crop_size": crop_size},
         )
 
 

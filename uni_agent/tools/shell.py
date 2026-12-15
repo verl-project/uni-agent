@@ -377,7 +377,7 @@ def _format_timeout(timeout: float, stdout: str, stderr: str) -> str:
 
     Mirrors the training-time message: say what happened, steer toward a faster /
     non-interactive command, and still surface partial output. The length cap is
-    applied centrally later by :meth:`ToolResult.to_observation`.
+    applied by the ReAct agent when it builds the observation.
     """
     parts = [
         f"The command was cancelled because it took more than {timeout:g} seconds. "

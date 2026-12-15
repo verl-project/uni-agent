@@ -85,6 +85,11 @@ The built-in ReAct Agent demonstrates the white-box pattern:
 4. Append Tool observations to the transcript.
 5. Stop on `submit`/`finish`, token limit, timeout budget, or max steps.
 
+The Agent decides how to present [Tool results](tool-and-toolbox.md#tool-results).
+ReAct adds one `Observation:` label and applies a shared 100,000-character limit across the text parts of each call. It keeps all images in order, including images after clipped text. DeepEyes passes the Tool content through unchanged.
+
+Both agents use the same chat client serializer. Text-only replies stay strings for chat templates that expect them. When a result includes images, the serializer emits ordered `text` and `image_url` parts on the original `tool` message with its `tool_call_id`. This requires an endpoint and chat template that accept images in tool messages, such as the [Gateway](gateway-and-trajectories.md) with a compatible multimodal model.
+
 ReAct configuration exposes the loop:
 
 ```yaml

@@ -4,8 +4,8 @@ The agent runs *outside* the task image. A :class:`Tool` pairs a schema (what th
 model sees) with an async :meth:`run` that drives the container through the
 :class:`~uni_agent.sandbox.SandboxBackend` data plane. A tool is built with its
 sandbox and owns whatever state it needs -- the editor keeps undo history and the
-shell holds a live channel opened lazily and closed in :meth:`close`. Every :meth:`run` returns a normalized :class:`ToolResult`
-(``text`` + ``status``); :class:`Toolbox` binds a set of tools to one sandbox.
+shell holds a live channel opened lazily and closed in :meth:`close`. A :class:`Toolbox`
+binds a set of tools to one sandbox. Each call returns a :class:`ToolResult`.
 """
 
 from __future__ import annotations
@@ -30,32 +30,64 @@ logger = logging.getLogger(__name__)
 ToolStatus = Literal["ok", "format_error", "error", "timeout"]
 
 
-@dataclasses.dataclass
+@dataclasses.dataclass(frozen=True)
+class TextContent:
+    """A text segment in a tool result."""
+
+    text: str
+
+
+@dataclasses.dataclass(frozen=True)
+class ImageContent:
+    """An encoded image (e.g. PNG file bytes) and its media type."""
+
+    data: bytes = dataclasses.field(repr=False)
+    mime_type: str = "image/png"
+
+
+ToolContent = TextContent | ImageContent
+
+
+@dataclasses.dataclass(init=False)
 class ToolResult:
-    """One tool call's normalized result: the ``text`` the model sees plus a
-    ``status`` for the loop's counters. ``status`` is set by whoever knows it --
-    :meth:`Toolbox.call` for bad calls / tool errors, the tool itself for a
-    ``"timeout"`` -- and defaults to ``"ok"``. :meth:`to_observation` renders the
-    next-turn content (``str(result)`` gives just the text).
+    """Ordered content for the agent, execution status and tool-specific metadata.
+
+    Only content enters the model conversation. The agent chooses how to present
+    it. Existing text-only tools can still pass text as the first argument.
     """
 
-    text: str | None = None
-    status: ToolStatus = "ok"
+    content: list[ToolContent]
+    status: ToolStatus
+    info: dict[str, Any]
+
+    def __init__(
+        self,
+        text: str | None = None,
+        status: ToolStatus = "ok",
+        *,
+        content: list[ToolContent] | None = None,
+        info: dict[str, Any] | None = None,
+    ) -> None:
+        if text is not None:
+            if content is not None:
+                raise ValueError("Pass either text or content to ToolResult")
+            content = [TextContent(text)]
+        self.content = content if content is not None else []
+        self.status = status
+        self.info = info if info is not None else {}
+
+    @classmethod
+    def from_text(cls, text: str, status: ToolStatus = "ok", *, info: dict[str, Any] | None = None) -> ToolResult:
+        return cls(content=[TextContent(text)], status=status, info=info)
+
+    @property
+    def text(self) -> str | None:
+        """Concatenate text segments for text-only callers, or None if absent."""
+        texts = [part.text for part in self.content if isinstance(part, TextContent)]
+        return "".join(texts) if texts else None
 
     def __str__(self) -> str:
-        return self.text if self.text is not None else ""
-
-    def to_observation(self, max_length: int = 100_000) -> str:
-        text = self.text or ""
-        if len(text) > max_length:
-            elided = len(text) - max_length
-            text = (
-                f"{text[:max_length]}\n<response clipped>\n"
-                f"<NOTE>The observation exceeded {max_length} characters, so {elided} were elided. "
-                "Retry with something that yields less output (e.g. head/tail/grep, or redirect to "
-                "a file); do not use interactive pagers.</NOTE>"
-            )
-        return f"Observation:\n{text}"
+        return self.text or ""
 
 
 class ToolError(Exception):
@@ -365,13 +397,13 @@ class Toolbox:
             validated_args = self._validate_arguments(tool, parsed_args)
             result = await tool.run(validated_args, timeout=timeout)
         except ToolCallFormatError as exc:
-            return ToolResult(text=str(exc), status="format_error")
+            return ToolResult.from_text(str(exc), status="format_error")
         except ToolError as exc:
-            return ToolResult(text=f"Error: {exc}", status="error")
+            return ToolResult.from_text(f"Error: {exc}", status="error")
         except Exception:
             logger.exception("tool %r raised an unexpected error", name)
             raise
-        return result if isinstance(result, ToolResult) else ToolResult(text=str(result))
+        return result if isinstance(result, ToolResult) else ToolResult.from_text(str(result))
 
     @staticmethod
     def _parse_arguments(name: str, raw_arguments: dict[str, Any] | str | None) -> dict[str, Any]:

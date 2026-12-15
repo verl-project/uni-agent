@@ -18,13 +18,37 @@ A Tool declares:
 - `run()`: async implementation returning `ToolResult`.
 - `start()` and `close()`: optional lifecycle hooks for stateful resources.
 
-`ToolResult` contains model-visible `text` and a status:
+## Tool results
 
-```text
-ok | format_error | error | timeout
+A `ToolResult` has three fields.
+
+- `content` is an ordered list of `TextContent` and `ImageContent` parts. Tools can interleave text and images or return either alone.
+- `status` is `ok`, `format_error`, `error`, or `timeout`. The Agent uses it to track failures and timeouts.
+- `info` is a dictionary for tool metadata, such as crop coordinates or success flags. Only `content` goes into the model conversation.
+
+```python
+from uni_agent.tools import ImageContent, TextContent, ToolResult
+
+def compare_images(before_png: bytes, after_png: bytes) -> ToolResult:
+    return ToolResult(
+        content=[
+            TextContent("Before"),
+            ImageContent(before_png),
+            TextContent("After"),
+            ImageContent(after_png),
+        ],
+        info={"image_count": 2},
+    )
 ```
 
-`ToolResult.to_observation()` converts the result into the next-turn observation and clips oversized output.
+Pass encoded file bytes to `ImageContent`. The default MIME type is `image/png`. For JPEG, use `ImageContent(jpeg_bytes, mime_type="image/jpeg")`. The [Agent](agent.md#white-box-agent) formats the observation and the chat client serializes it.
+
+For text-only results, `ToolResult.from_text("done")` and `ToolResult(text="done")` are equivalent. The read-only `result.text` concatenates the text parts in order and returns `None` when there are none. `str(result)` returns an empty string in that case.
+
+### Migrating custom agents
+
+- Replace `result.to_observation()` with your Agent's formatting of `result.content`. To keep ReAct's formatting, use `format_observation(result)` from `uni_agent.agents.react.agent`, then call `await serialize_tool_content(parts)` from `uni_agent.agents.react.model` when appending the message.
+- DeepEyes now returns `ToolResult` in place of `ImageZoomInResult`. Read crop metadata from `result.info` and image bytes from each `ImageContent.data` in `result.content`. To get a PIL image, use `Image.open(io.BytesIO(part.data))`.
 
 ## Build a Toolbox
 
@@ -125,7 +149,7 @@ class ReadTextTool(Tool):
         timeout: float | None = None,
     ) -> ToolResult:
         data = await self.sandbox.read_file(args["path"])
-        return ToolResult(text=data.decode("utf-8"))
+        return ToolResult.from_text(data.decode("utf-8"))
 ```
 
 Make sure the module is imported before `get_tool()` is called. Built-in tools are imported for registration from `uni_agent.tools.__init__`.
