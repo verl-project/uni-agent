@@ -427,3 +427,32 @@ def test_template_id_uses_the_installed_sdk_alias_lookup(monkeypatch, status_cod
 
     assert asyncio.run(module._template_id("uni-agent-x", {})) == expected
     assert calls and calls[0][0] == "uni-agent-x"
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_template_requests_with_another_proxy_use_another_sdk_transport(monkeypatch):
+    pytest.importorskip("e2b")
+    from e2b.api.client.api.templates import get_templates_aliases_alias
+
+    import uni_agent.sandbox.e2b as module
+
+    transports = {}
+
+    async def asyncio_detailed(*, alias, client):
+        transport = client.get_async_httpx_client()._transport
+        # Newer SDKs wrap the cached transport in a per-client retry layer.
+        transports.setdefault(alias, []).append(getattr(transport, "transport", transport))
+        return SimpleNamespace(status_code=404, parsed=None)
+
+    monkeypatch.setenv("E2B_API_KEY", "e2b_" + "0" * 40)
+    monkeypatch.setattr(get_templates_aliases_alias, "asyncio_detailed", asyncio_detailed)
+
+    async def main():
+        for proxy in ("http://proxy-a:3128", "http://proxy-b:3128", "http://proxy-a:3128"):
+            await module._template_id(proxy, {"proxy": proxy})
+
+    asyncio.run(main())
+    first_a, second_a = transports["http://proxy-a:3128"]
+    assert first_a is second_a
+    assert transports["http://proxy-b:3128"][0] is not first_a
