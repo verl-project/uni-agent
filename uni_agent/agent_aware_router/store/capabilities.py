@@ -310,7 +310,7 @@ class RequestState:
         self._per_request.set(request_id, _PROMPT_LEN_KEY, length)
 
     def get_prefix_cache(self, request_id: str) -> dict[str, Any] | None:
-        """Return the live append-only hash memo, preserving existing recency semantics."""
+        """Return the live prefix checkpoint, preserving existing recency semantics."""
         return self._per_request.get(request_id, _PREFIX_HASH_KEY)
 
     def set_prefix_cache(self, request_id: str, value: dict[str, Any]) -> None:
