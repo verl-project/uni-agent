@@ -391,9 +391,9 @@ class VefaasSandbox(Sandbox):
                 Command(command=list(argv), shell=False, cwd=workdir, env=env or None, timeout=timeout)
             )
         except CommandTimeoutError as e:
-            return ExecResult(exit_code=-1, stdout="", stderr=str(e))
+            return ExecResult(exit_code=-1, stdout="", stderr=str(e), transport_error=True)
         except SwerexException as e:
-            return ExecResult(exit_code=1, stdout="", stderr=str(e))
+            return ExecResult(exit_code=1, stdout="", stderr=str(e), transport_error=True)
         return ExecResult(
             exit_code=int(resp.exit_code or 0),
             stdout=_to_str(resp.stdout),
