@@ -47,7 +47,8 @@ class ClineAgent(Agent):
             )
         finally:
             await sandbox.exec(["rm", "-f", path], timeout=30)
-        if result.exit_code == 124:
+        # Sandbox.exec reports -1 for its outer deadline, GNU timeout returns 124.
+        if result.exit_code in (-1, 124):
             return AgentResult(finished=False, info={"end_reason": "timeout"})
         if result.exit_code:
             raise RuntimeError(f"Cline driver exited {result.exit_code}: {result.stderr[-2000:]}")

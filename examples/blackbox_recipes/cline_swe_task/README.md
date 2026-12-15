@@ -64,16 +64,16 @@ SWE-reBench task evaluates the workspace in either case.
 
 ## Tests
 
-The Node.js tests cover driver behavior without launching an editor. The Python
-agent tests use the Local backend with a stand-in driver. The opt-in Docker
-test uses the real extension and verifier with two scripted Gateway responses.
+The CPU tests require Node.js 22 and run the GUI driver tests through pytest
+without launching an editor. Agent tests use the Local backend with a stand-in
+driver. The opt-in Docker test uses the real extension and verifier with two
+scripted Gateway responses.
 Supply processed SWE-reBench parquet containing `NOhs__dkey-18`; the fixture
 edits a source file in that repository and checks both the reward and recorded
 model trajectory. Set `UNI_AGENT_GATEWAY_BIND_ADDRESS` to a host interface
 reachable from Docker when the default Ray node address is unsuitable.
 
 ```bash
-node --test tests/uni_agent/agents/cline_gui.test.cjs
 python -m pytest -q tests/uni_agent/agents/test_cline_agent.py
 CLINE_SMOKE_PARQUET=~/data/swe_agent/swe_rebench_filtered.parquet \
   python -m pytest -q tests/uni_agent/agents/test_cline_docker_smoke.py

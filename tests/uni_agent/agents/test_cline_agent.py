@@ -1,13 +1,14 @@
 """Cline adapter contract across the real config resolver and LocalSandbox."""
 
 import json
+import subprocess
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 
 from uni_agent.agents.cline import ClineAgent, ClineConfig
-from uni_agent.sandbox import Sandbox, SandboxConfig, build_sandbox
+from uni_agent.sandbox import ExecResult, Sandbox, SandboxConfig, build_sandbox
 from uni_agent.tasks import TaskConfigResolver, get_task
 
 RECIPE = Path(__file__).resolve().parents[3] / "examples/blackbox_recipes/cline_swe_task/task_config_cline.yaml"
@@ -85,3 +86,30 @@ async def test_invalid_input_before_sandbox(overrides, messages, error):
     with pytest.raises(ValueError, match=error):
         await agent.run(sandbox=sandbox, messages=messages)
     assert not sandbox.mock_calls
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_cline_gui_driver():
+    suite = Path(__file__).with_name("cline_gui.test.cjs")
+    subprocess.run(["node", "--test", str(suite)], check=True, timeout=30)
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_cline_outer_sandbox_timeout():
+    model = {"base_url": "http://gateway/v1", "model_name": "policy"}
+    agent = ClineAgent(ClineConfig.model_validate({"model": model}))
+    async with build_sandbox(SandboxConfig(provider="local")) as sandbox:
+        # Let Sandbox.exec convert the backend exception into its timeout result.
+        with (
+            patch.object(sandbox, "write_file") as write,
+            patch.object(
+                sandbox, "_exec", side_effect=[TimeoutError(), ExecResult(exit_code=0, stdout="", stderr="")]
+            ) as execute,
+        ):
+            result = await agent.run(sandbox=sandbox, messages=[{"role": "user", "content": "fix"}])
+        assert result.finished is False
+        assert result.info == {"end_reason": "timeout"}
+        assert execute.await_args.args[0] == ["rm", "-f", write.await_args.args[0]]
