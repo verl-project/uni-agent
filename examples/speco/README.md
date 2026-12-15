@@ -70,8 +70,8 @@ response tokens. Acceptance length includes the target token per verification ro
 ## 1. Set up the pinned sources
 
 On the Ray head, start in the extracted ZIP directory or the Uni-Agent
-repository root containing `examples/speco/run_train.sh`. Run all commands
-in the same Bash session. Replace `/path/to/shared/speco` with a writable
+repository root containing `examples/speco/run_train.sh`. Run all commands in the same Bash
+session so the launcher can use the staged checkout paths. Replace `/path/to/shared/speco` with a writable
 directory mounted at the same absolute path on both nodes. The commands
 below put the source checkouts, model weights, datasets and run outputs there.
 
