@@ -106,10 +106,13 @@ RL-Insight is the default implementation of two pluggable tracers defined in
 name:
 
 ```yaml
-actor_rollout_ref.rollout.custom.agent_framework:
-  tracing:
-    episode_tracer: my_package.tracing.start_episode
-    generation_tracer: my_package.tracing.start_generation
+actor_rollout_ref:
+  rollout:
+    custom:
+      agent_framework:
+        tracing:
+          episode_tracer: my_package.tracing.start_episode
+          generation_tracer: my_package.tracing.start_generation
 ```
 
 - **Episode tracer.** The framework calls it before creating the Gateway
