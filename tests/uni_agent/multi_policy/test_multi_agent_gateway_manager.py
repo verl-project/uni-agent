@@ -410,3 +410,9 @@ async def test_cancelled_creation_does_not_mask_original_error_when_abort_fails(
     # Cleanup failed before dropping state; keep it so shutdown can retry.
     assert set(manager._group_sessions) == {"cancelled-group"}
     assert manager.active_sessions_per_gateway == [1, 0]
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_multi_agent_manager_does_not_claim_live_session_state():
+    assert MultiAgentGatewayManager.supports_session_state is False

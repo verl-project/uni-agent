@@ -115,6 +115,9 @@ class _TreeActiveChainView:
 class TreeGatewaySession(GatewaySession):
     """Own, synchronize, and optionally persist a shared-prefix trajectory tree."""
 
+    #: Tree sessions do not publish linear activity/idle state yet.
+    supports_agent_activity: bool = False
+
     def __init__(
         self,
         handle: SessionHandle,

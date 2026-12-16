@@ -225,6 +225,14 @@ class _GatewayActor:
                 session_id=session_id, payload=payload, agent_context=agent_context_from_headers(request.headers)
             )
 
+        @self._app.post("/sessions/{session_id}/activity")
+        async def _session_activity(session_id: str, request: Request):
+            try:
+                payload = await request.json()
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail="Invalid JSON body") from exc
+            return await self._handle_session_activity(session_id=session_id, payload=payload)
+
     def _require_started(self) -> None:
         """Raise if the HTTP server has not been started."""
         if self._server_base_url is None:
@@ -359,6 +367,28 @@ class _GatewayActor:
             return anthropic_stream_response(outcome, model=model)
         return JSONResponse(anthropic_build_response(outcome, model=model))
 
+    async def _handle_session_activity(
+        self,
+        session_id: str,
+        payload: Any,
+    ) -> JSONResponse:
+        """Accept runner lifecycle facts used by the framework's idle watchdog."""
+        session = self._sessions.get(session_id)
+        if session is None:
+            raise HTTPException(status_code=404, detail=f"Unknown session_id: {session_id}")
+        if not isinstance(payload, dict) or type(payload.get("agent_finished")) is not bool:
+            raise HTTPException(status_code=400, detail="activity payload requires boolean agent_finished")
+        if getattr(session, "supports_agent_activity", True) is False:
+            raise HTTPException(status_code=400, detail="activity reporting is not supported by this session type")
+        set_agent_finished = getattr(session, "set_agent_finished", None)
+        if set_agent_finished is None:
+            raise HTTPException(status_code=400, detail="activity reporting is not supported by this session type")
+        try:
+            await set_agent_finished(payload["agent_finished"])
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return JSONResponse({"session_id": session_id, "agent_finished": payload["agent_finished"]})
+
     async def start(self) -> None:
         """Start the FastAPI server backing this gateway actor."""
         if self._server_task is not None:
@@ -401,9 +431,13 @@ class _GatewayActor:
             raise ValueError(f"Unknown policy: {policy_name}")
 
         config = self._policy_configs[policy_name]
+        activity_url = (
+            None if config.use_tree_trajectory_manager else f"{self._server_base_url}/sessions/{session_id}/activity"
+        )
         handle = SessionHandle(
             session_id=session_id,
             base_url=f"{self._server_base_url}/sessions/{session_id}/v1",
+            activity_url=activity_url,
         )
         session_cls = TreeGatewaySession if config.use_tree_trajectory_manager else GatewaySession
         self._sessions[session_id] = session_cls(

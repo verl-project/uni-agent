@@ -43,6 +43,10 @@ class MultiAgentGatewayManager(GatewayManager):
     identifies the MAS group in this subclass.
     """
 
+    #: Group IDs are not routed through ``GatewayManager._session_to_gateway_index``;
+    #: per-role activity state is not aggregated yet, so idle detection must not poll it.
+    supports_session_state: bool = False
+
     def __init__(
         self,
         llm_client: Mapping[str, LLMServerClient],

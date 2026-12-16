@@ -9,9 +9,10 @@ import logging
 import math
 import os
 import random
+import time
 from collections.abc import Awaitable, Callable
 from copy import deepcopy
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import cache, partial
 from pathlib import Path
 from uuid import uuid4
@@ -58,6 +59,8 @@ class _RunnerConfig:
     trajectory_selection: str = "all"
     custom_select_function: _CustomSelectFunction | None = None
     session_timeout_seconds: float | None = None
+    agent_request_idle_timeout_seconds: float | None = None
+    trajectory_timeout_by_dataset: dict[str, float | None] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.runner_fqn:
@@ -72,8 +75,23 @@ class _RunnerConfig:
             self.custom_select_function.path and self.custom_select_function.name
         ):
             raise ValueError("custom_select_function requires non-empty 'path' and 'name'")
-        if self.session_timeout_seconds is not None and self.session_timeout_seconds <= 0:
+        if self.session_timeout_seconds is not None and (
+            not math.isfinite(self.session_timeout_seconds) or self.session_timeout_seconds <= 0
+        ):
             raise ValueError(f"session_timeout_seconds must be positive, got {self.session_timeout_seconds}")
+        if self.agent_request_idle_timeout_seconds is not None and (
+            not math.isfinite(self.agent_request_idle_timeout_seconds) or self.agent_request_idle_timeout_seconds <= 0
+        ):
+            raise ValueError(
+                f"agent_request_idle_timeout_seconds must be positive, got {self.agent_request_idle_timeout_seconds}"
+            )
+        for dataset_type, timeout in self.trajectory_timeout_by_dataset.items():
+            if not isinstance(dataset_type, str) or not dataset_type:
+                raise ValueError(f"trajectory_timeout_by_dataset keys must be non-empty strings, got {dataset_type!r}")
+            if timeout is not None and (not math.isfinite(timeout) or timeout <= 0):
+                raise ValueError(
+                    f"trajectory_timeout_by_dataset[{dataset_type!r}] must be positive or null, got {timeout}"
+                )
 
     @classmethod
     def from_config(cls, runner_name: object, runner_cfg) -> _RunnerConfig:
@@ -94,6 +112,15 @@ class _RunnerConfig:
         trajectory_selection, custom_select_function = _parse_trajectory_selection(runner_name, runner_cfg)
         raw_timeout = runner_cfg.get("session_timeout_seconds")
         session_timeout_seconds = None if raw_timeout is None else float(raw_timeout)
+        raw_idle_timeout = runner_cfg.get("agent_request_idle_timeout_seconds")
+        agent_request_idle_timeout_seconds = None if raw_idle_timeout is None else float(raw_idle_timeout)
+        raw_dataset_timeouts = runner_cfg.get("trajectory_timeout_by_dataset") or {}
+        trajectory_timeout_by_dataset: dict[str, float | None] = {}
+        for dataset_type, timeout in dict(raw_dataset_timeouts).items():
+            parsed_timeout = None if timeout is None else float(timeout)
+            # Only explicit 0 (or null) disables the override; negative/NaN values
+            # reach __post_init__ and are rejected instead of silently disabling it.
+            trajectory_timeout_by_dataset[str(dataset_type)] = None if parsed_timeout == 0 else parsed_timeout
         try:
             return cls(
                 runner_fqn="" if runner_fqn is None else str(runner_fqn),
@@ -103,6 +130,8 @@ class _RunnerConfig:
                 trajectory_selection=trajectory_selection,
                 custom_select_function=custom_select_function,
                 session_timeout_seconds=session_timeout_seconds,
+                agent_request_idle_timeout_seconds=agent_request_idle_timeout_seconds,
+                trajectory_timeout_by_dataset=trajectory_timeout_by_dataset,
             )
         except ValueError as exc:
             raise ValueError(f"agent_runners.{runner_name}: {exc}") from exc
@@ -152,6 +181,37 @@ def _short_failure_reason(error: BaseException) -> str:
     if not message:
         message = error.__class__.__name__
     return f"{error.__class__.__name__}:{message}"[:512]
+
+
+def _session_timeout_for_sample(
+    runner_config: _RunnerConfig,
+    sample_fields: dict[str, object],
+) -> float | None:
+    """Select the runner wall timeout, allowing mixed validation datasets."""
+    if not runner_config.trajectory_timeout_by_dataset:
+        return runner_config.session_timeout_seconds
+
+    extra_info = sample_fields.get("extra_info")
+    dataset_type = extra_info.get("dataset_type") if isinstance(extra_info, dict) else None
+    if dataset_type is None:
+        tools_kwargs = sample_fields.get("tools_kwargs")
+        if isinstance(tools_kwargs, dict):
+            dataset_type = tools_kwargs.get("dataset_type")
+    return runner_config.trajectory_timeout_by_dataset.get(
+        str(dataset_type),
+        runner_config.session_timeout_seconds,
+    )
+
+
+class AgentRequestTimeout(asyncio.TimeoutError):
+    """The external agent stopped sending requests after a model tool call."""
+
+    def __init__(self, *, idle_seconds: float, pending_tool_call_ids: list[str]):
+        self.idle_seconds = idle_seconds
+        self.pending_tool_call_ids = list(pending_tool_call_ids)
+        super().__init__(
+            f"agent sent no follow-up request for {idle_seconds:.1f}s after tool calls {self.pending_tool_call_ids}"
+        )
 
 
 @cache
@@ -391,6 +451,8 @@ class GatewayAgentFramework(AgentFramework):
     #: ray.cancel (letting its sandbox context manager tear down) before the
     #: framework escalates to a force-kill.
     _RUNNER_CANCEL_GRACE_SECONDS = 30.0
+    #: How often the request-idle watchdog samples a live session's activity state.
+    _RUNNER_ACTIVITY_POLL_SECONDS = 5.0
 
     def __init__(
         self,
@@ -1018,9 +1080,12 @@ class GatewayAgentFramework(AgentFramework):
                     # unwinds and its sandbox context manager tears down cleanly;
                     # force-kill only if it ignores the cancel.
                     try:
-                        task_result = await asyncio.wait_for(
+                        session_timeout = _session_timeout_for_sample(runner_config, sample_fields)
+                        task_result = await self._wait_for_runner_task(
                             object_ref,
-                            timeout=runner_config.session_timeout_seconds,
+                            session_id=session_id,
+                            session_timeout_seconds=session_timeout,
+                            request_idle_timeout_seconds=runner_config.agent_request_idle_timeout_seconds,
                         )
                     except (asyncio.TimeoutError, asyncio.CancelledError):
                         await self._cancel_runner_task(object_ref, session_id)
@@ -1067,7 +1132,7 @@ class GatewayAgentFramework(AgentFramework):
                 raise
             except Exception:
                 logger.exception("session %s failed (runner=%s); aborting session", session_id, runner_name)
-                await self.gateway_manager.abort_session(session_id)
+                await self._abort_session_best_effort(session_id)
                 raise
 
             # Make the Runner's canonical result visible to postprocessors before
@@ -1144,6 +1209,92 @@ class GatewayAgentFramework(AgentFramework):
                 finalized_trajectory_count=finalized_trajectory_count,
             )
             return result_trajectories, sample_fields
+
+    async def _abort_session_best_effort(self, session_id: str) -> None:
+        """Abort a failed session without replacing the original exception."""
+        try:
+            await asyncio.shield(self.gateway_manager.abort_session(session_id))
+        except Exception:
+            logger.exception("session %s: Gateway abort failed after failure", session_id)
+
+    async def _wait_for_runner_task(
+        self,
+        object_ref,
+        *,
+        session_id: str,
+        session_timeout_seconds: float | None,
+        request_idle_timeout_seconds: float | None,
+    ) -> object:
+        """Wait for a Ray runner with separate wall and external-request idle budgets."""
+        if session_timeout_seconds is None and request_idle_timeout_seconds is None:
+            return await object_ref
+
+        runner_wait_task = asyncio.ensure_future(asyncio.shield(object_ref))
+        started_at = time.monotonic()
+        try:
+            while not runner_wait_task.done():
+                remaining_wall = (
+                    session_timeout_seconds - (time.monotonic() - started_at)
+                    if session_timeout_seconds is not None
+                    else None
+                )
+                if remaining_wall is not None and remaining_wall <= 0:
+                    raise asyncio.TimeoutError(f"session exceeded wall timeout of {session_timeout_seconds:.1f}s")
+
+                wait_seconds = self._RUNNER_ACTIVITY_POLL_SECONDS
+                if remaining_wall is not None:
+                    wait_seconds = min(wait_seconds, remaining_wall)
+                if request_idle_timeout_seconds is not None:
+                    wait_seconds = min(wait_seconds, request_idle_timeout_seconds)
+                done, _ = await asyncio.wait({runner_wait_task}, timeout=wait_seconds)
+                if done:
+                    break
+
+                if request_idle_timeout_seconds is None:
+                    continue
+                get_session_state = getattr(self.gateway_manager, "get_session_state", None)
+                if get_session_state is None or getattr(self.gateway_manager, "supports_session_state", True) is False:
+                    # Managers without live-session routing (for example
+                    # multi-policy or test doubles) still keep the wall timeout.
+                    continue
+                try:
+                    state_timeout = self._RUNNER_ACTIVITY_POLL_SECONDS
+                    if remaining_wall is not None:
+                        state_timeout = max(0.0, min(state_timeout, remaining_wall))
+                    state = await asyncio.wait_for(get_session_state(session_id), timeout=state_timeout)
+                except asyncio.TimeoutError:
+                    # Bound a wedged state RPC so the wall deadline still fires.
+                    continue
+                except Exception:
+                    logger.warning("session %s: failed to inspect request-idle state", session_id, exc_info=True)
+                    continue
+                if session_timeout_seconds is not None:
+                    remaining_wall = session_timeout_seconds - (time.monotonic() - started_at)
+                    if remaining_wall <= 0:
+                        raise asyncio.TimeoutError(f"session exceeded wall timeout of {session_timeout_seconds:.1f}s")
+                if "in_flight_requests" not in state:
+                    # Tree/non-linear sessions do not publish activity state;
+                    # stop polling and let the wall timeout bound the wait.
+                    request_idle_timeout_seconds = None
+                    continue
+                if runner_wait_task.done() or int(state.get("in_flight_requests", 0)) > 0:
+                    continue
+                if state.get("agent_finished"):
+                    continue
+                idle_seconds = state.get("awaiting_external_followup_seconds")
+                if not state.get("awaiting_external_followup") or idle_seconds is None:
+                    continue
+                idle_seconds = float(idle_seconds)
+                if idle_seconds >= request_idle_timeout_seconds:
+                    raise AgentRequestTimeout(
+                        idle_seconds=idle_seconds,
+                        pending_tool_call_ids=[str(value) for value in state.get("pending_tool_call_ids", [])],
+                    )
+
+            return await runner_wait_task
+        finally:
+            if not runner_wait_task.done():
+                runner_wait_task.cancel()
 
     async def _cancel_runner_task(self, object_ref, session_id: str) -> None:
         """Cancel a dispatched runner Ray task after its session timed out.
