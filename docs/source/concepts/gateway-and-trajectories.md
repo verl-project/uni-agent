@@ -50,6 +50,74 @@ POST /sessions/{session_id}/v1/messages
 
 Sessions are held in Gateway memory until they are finalized or aborted.
 
+## Gateway Network Address
+
+If external agents reach a Gateway through a different address than its Ray
+node IP, set `UNI_AGENT_GATEWAY_BIND_ADDRESS` to that node's reachable, bare
+IPv4 or IPv6 address before `ray start`. Set each node's value separately.
+
+```bash
+export UNI_AGENT_GATEWAY_BIND_ADDRESS="2001:db8:1::10"
+```
+
+The Gateway uses this address for HTTP listening and session URLs. If the
+variable is unset or empty, it uses the Ray node IP.
+
+## Agent Identity
+
+Gateway can preserve the identity of agents sharing one rollout session. Claude
+Code requests are recognized by `x-claude-code-session-id`,
+`x-claude-code-agent-id`, and `x-claude-code-parent-agent-id`. Header availability
+depends on the Claude Code version; enabling subagents alone does not guarantee
+these headers. No launcher change or hook is required when the client sends them.
+
+The Chat Completions, Responses, and Anthropic Messages routes lower these
+headers into an optional `AgentContext`:
+
+```python
+{
+    "provider": "claude_code",
+    "session_id": "claude-session",  # Harness session, not the Gateway rollout ID.
+    "agent_id": "child-a",          # None for a main-agent request.
+    "parent_agent_id": "parent-a",  # None when no explicit parent was supplied.
+}
+```
+
+An absent parent stays unknown: Gateway does not infer a direct parent from the
+root session. Identity values are opaque, limited to 512 characters, and must
+not contain control characters. Child identity requires a nonempty harness
+session ID; a parent requires a distinct child ID. Invalid headers return HTTP
+400. Other headers, including credentials and backend routing headers, are not
+copied into the context. A JSON body field named `agent_context` is not used.
+
+Gateway scopes chain matching, rollback candidates, and exact in-flight request
+coalescing to the complete context. Identical requests from different agents
+therefore generate independently. Requests with matching identity retain the
+existing chain and coalescing rules; one agent can still produce multiple
+chains. Clients should supply consistent identity on every turn. Requests with
+no identity keep the existing behavior and do not attach to identified chains.
+Finalized trajectories carry the context in `trajectory.extra_fields["agent_context"]`.
+
+A backend explicitly opts into receiving the context:
+
+```python
+class MyBackend:
+    supports_agent_context = True
+
+    async def generate(self, request_id, *, agent_context=None, **generation_kwargs):
+        # request_id is still the outer Gateway session ID.
+        # Combine it with agent_context for backend-specific routing if needed.
+        ...
+```
+
+Only backends with `supports_agent_context is True` receive the additional
+keyword, and only on requests that have context. Existing backends need no
+signature change. The backend receives its own copy; context does not enter
+model messages, tokenization, or sampling parameters. Python callers may also
+set `InternalGenerationRequest.agent_context` directly for other harnesses.
+Backend session naming and resource release remain the backend integration's
+responsibility; this interface does not add agent lifecycle hooks.
+
 ## Responses Capability Boundaries
 
 Responses streaming uses the same completed-outcome flow as Chat Completions:
@@ -105,24 +173,91 @@ A finalized trajectory contains:
 - `prompt_ids`: encoded initial prompt.
 - `response_ids`: generated tokens plus inter-turn continuation tokens.
 - `response_mask`: `1` for model-generated tokens and `0` for Tool results or other continuation context.
-- Optional rollout log probabilities.
+- Optional rollout log probabilities and sampler top-k heads (`response_topk_ids`, `response_topk_log_probs`, and optional `response_support_complete`) when `actor_rollout_ref.rollout.topk_log_probs > 0` is configured for score centering.
 - Session and materialization metadata. The Agent Framework attaches reward
   annotations only after the managed Runner returns.
 
-Before writing to TransferQueue, the Agent Framework derives the full training record, including `input_ids`, attention masks, position IDs, loss masks, and sparse `rm_scores`.
+Before writing to TransferQueue, the Agent Framework derives the full training record, including `input_ids`, attention masks, position IDs, loss masks, sparse `rm_scores`, and full-sequence `rollout_topk_ids` / `rollout_topk_log_probs` (plus `rollout_support_complete` when provided by the rollout backend).
 
-An optional trajectory postprocessor can filter, reorder, or replace the
-finalized trajectories before reward scoring and artifact logging. The order is:
+The Gateway uses a `MessageCodec` to:
+
+- Apply the model chat template.
+- Incrementally encode Tool observations between turns.
+- Decode model tokens into text and Tool calls.
+- Handle OpenAI and Anthropic wire formats.
+- Extract multimodal inputs when a processor is configured.
+
+The configured Tool parser must match the model's chat template.
+
+Both hooks sit around the same pipeline. The order is:
 
 ```text
 Gateway finalization
-    -> Runner trajectory_selection (all or longest)
+    -> Runner trajectory_selection (all, longest, or a custom function)
     -> trajectory postprocessor
     -> reward scoring
     -> trajectory logs and TransferQueue
 ```
 
-Configure a postprocessor at the Framework level:
+### Trajectory selection
+
+A session can split into several trajectories (compaction, subagent switches,
+title generation, branch rollback). `agent_runners.<name>.trajectory_selection`
+decides which are kept. The form of the value is the mode:
+
+```yaml
+agent_runners:
+  <name>:
+    trajectory_selection: all        # default | longest
+    # or: call a user-owned function and keep what it returns
+    trajectory_selection:
+      custom_select_function:
+        path: /abs/path/to/my_select.py   # or pkg://my_pkg.trajectory_select
+        name: select_trajectories
+```
+
+`longest` keeps the trajectory with the most model-generated tokens, breaking
+ties by response length, turn count, then input order.
+
+Custom functions are loaded at start-up through the same `{path, name}` pattern
+as `reward.custom_reward_function`, so a bad reference fails immediately rather
+than on the first session. Each runner owns its function, so a framework with
+several `agent_runners` can mix selectors. Sync and async are both supported.
+
+```python
+def select_trajectories(session_id: str, trajectories: list[Trajectory]) -> list[Trajectory]:
+    return trajectories
+```
+
+It is called once per session, after finalization and before the postprocessor.
+The list arrives in the gateway's **close order**, most recently active last, and
+reward scoring dispatches whichever entry you return last -- so in close order
+that is the chain holding the task result. Each entry carries `chain_id` (creation
+order, from 1) plus the usual structural signals, and in custom mode
+`extra_fields["message_history"]` -- a shallow copy of the chain's chat text,
+shared with the session, so treat it as read-only.
+
+The returned list is kept verbatim and in order. An empty return means "drop
+this session": it takes the existing `status="empty"` path and counts as a
+failure. A raised exception falls back to keeping everything. `message_history`
+is released right after the call -- before reward scoring, artifact logging and
+the TQ write -- so the text never reaches training data.
+
+Whatever the policy discards is written next to the session artifacts as
+`dropped_trajectory.json` / `dropped_trajectory.npz`, in the same format as the
+kept files, gated only by the existing `log_dir`. Nothing is written when
+nothing was dropped.
+
+`all` / `longest` never load a function and never copy message text, so
+unconfigured runs keep their historical zero-copy behaviour.
+
+Sample selectors for title generation, compaction replays and subagent shells live
+in [`examples/quickstart/trajectory_selectors/`](https://github.com/verl-project/uni-agent/tree/main/examples/quickstart/trajectory_selectors/README.md).
+
+### Postprocessing
+
+An optional postprocessor can filter, reorder, or replace the
+finalized trajectories. Configure a postprocessor at the Framework level:
 
 ```yaml
 actor_rollout_ref:
@@ -181,21 +316,21 @@ The hook is disabled when `trajectory_postprocessor_fqn` is omitted or `null`.
 In that case no extension is imported or called, and finalized trajectories
 continue through the original scoring, logging, and TransferQueue path.
 
-The Gateway uses a `MessageCodec` to:
-
-- Apply the model chat template.
-- Incrementally encode Tool observations between turns.
-- Decode model tokens into text and Tool calls.
-- Handle OpenAI and Anthropic wire formats.
-- Extract multimodal inputs when a processor is configured.
-
-The configured Tool parser must match the model's chat template.
-
 ## Multiple Turns and Chains
 
-One session may contain multiple model turns. Tool observations are encoded as continuation tokens and marked with `response_mask=0`, while model completions are marked with `response_mask=1`.
+External harnesses communicate via stateless text and multimodal message APIs, sending full conversation histories on every turn. Re-tokenizing decoded histories can shift prior BPE token boundaries and break KV-cache prefixes, whereas treating each API call as a standalone sample fragments long trajectories.
 
-Concurrent requests may create multiple chains within one session. Chains sharing a message prefix reuse the same encoded context where possible, then materialize as separate trajectories during finalization.
+To solve this, the Gateway keeps a **token-native incremental buffer** per session: each turn encodes only the newly added observation delta (`response_mask=0`), concatenates it onto the exact prior token buffer, and dispatches token IDs directly to the rollout engine so generated actions (`response_mask=1`), rollout log probabilities, parameter versions, and MoE routing metadata stay bit-aligned.
+
+Online, the Gateway matches incoming requests against active chains via rolling message hashes and handles real-world harness behaviors through three primitives:
+
+- **Trajectory Append**: Extends the active chain in place when incoming messages match the prior prefix and tool schema.
+- **Trajectory Split**: Starts a new chain (encoding the revised context as its masked prompt) when context compaction, summarization, or subagent branching diverges from existing tips, ensuring every generated action token is trained once.
+- **Trajectory Rollback**: Rolls back the token buffer, loss masks, and per-token metadata to the pre-turn snapshot when the client rewrites only the latest assistant message, avoiding redundant trajectory splits.
+
+![Dynamic token-level trajectory reconstruction in the Uni-Agent Gateway](../assets/gateway-trajectory-reconstruction.png){ width="960" }
+
+Concurrent requests may create multiple chains within one session. Chains sharing a message prefix and agent context reuse the same encoded context where possible, then materialize as separate trajectories during finalization.
 
 When a transport retry resends an identical request while the original request
 is still in flight, `coalesce_reserved_exact_requests` makes the retry await the
@@ -204,7 +339,7 @@ to all waiters, so the backend generation and trajectory commit happen once.
 If the owner fails or is cancelled, the same failure is delivered to its
 waiters and the coordination state is cleared so a later retry can try again.
 The fingerprint is computed from the provider-normalized `messages`, `tools`,
-and `sampling_params` fields; differences in any of these fields are treated as
+`sampling_params`, and optional `agent_context` fields; differences in any of these fields are treated as
 different requests. JSON object key order and wire-format whitespace do not
 affect matching. Coalescing is scoped to one Gateway session and includes first
 turns and requests that start a new chain. A retry that arrives after the owner
@@ -248,6 +383,55 @@ replacement suffix. This preserves token, mask, and rollout-log-probability
 alignment without materializing a redundant trajectory. The behavior is enabled
 by default and can be disabled with
 `actor_rollout_ref.rollout.custom.agent_framework.enable_last_assistant_rollback=false`.
+
+## Multiple Turns and Trees
+
+`GatewaySession` directly manages Chain trajectories by default. The Gateway
+Actor selects `TreeGatewaySession` when `use_tree_trajectory_manager` is `true`
+(default: `false`). `TreeGatewaySession`, defined in
+`uni_agent/gateway/session/tree_session.py`, directly manages shared message
+prefixes as a tree instead of maintaining separate chain buffers:
+
+```yaml
+actor_rollout_ref:
+  rollout:
+    custom:
+      agent_framework:
+        use_tree_trajectory_manager: true
+```
+
+Each `MessageNode` holds one generation and the unmatched request context needed
+to reach it, including token deltas, optional log probabilities, and multimodal
+inputs. Requests reuse matching message prefixes and Tool schemas, then extend
+the current path or fork from a shared ancestor. Pending nodes become completed
+when generation commits; failed or cancelled generations remove their pending
+branch and restore any temporarily replaced node.
+
+Exact in-flight request coalescing also applies in Tree mode. Last-Assistant
+rewrites replace an eligible unbranched leaf when rollback is enabled; otherwise
+they create a branch so existing descendants remain intact.
+
+Capacity exhaustion closes the selected chain, applying any last-Assistant
+rollback before materialization, as in Chain mode. Closed chains cannot be
+continued or rewritten in place. Their history remains available as a shared
+prefix for new chains.
+
+At finalization, each committed chain tip is expanded into the same `Trajectory`
+record type used by Chain mode, ordered by its latest commit or capacity
+materialization. Each chain trains only its own generated tokens. Shared history
+from another chain becomes part of the initial prompt; subsequent continuation
+context receives mask `0`. Training
+ownership is fixed by chain ID and does not change when trajectories are filtered
+or reordered.
+The Framework then applies its existing trajectory selection, postprocessing,
+reward scoring, and TransferQueue flow.
+
+When `log_dir` is configured, finalization attempts to write `trajectory_tree.pkl`
+in the session log directory before releasing the in-memory tree. Abort attempts to
+write `trajectory_tree_abort.pkl`. These are end-of-session diagnostic snapshots,
+not per-turn checkpoints; without `log_dir`, no tree pickle is written.
+Snapshots store child links in a flat `node_children` table, without parent
+references, so serialization depth does not grow with conversation length.
 
 ## Reward Flow
 
@@ -385,6 +569,9 @@ Important knobs include:
   callable that postprocesses finalized trajectories before reward scoring.
 - `trajectory_postprocessor_kwargs`: optional keyword arguments passed to the
   postprocessor.
+- `tracing.episode_tracer` and `tracing.generation_tracer`: optional import
+  paths that replace the rl-insight tracers; see
+  [Custom tracers](rl-insight-integration.md#custom-tracers).
 - `agent_runners`: Runner import paths and arguments. With multiple entries, each
   registry key must match the sample's `agent_name`.
 - `dispatch_mode`: inline async execution or Ray tasks.

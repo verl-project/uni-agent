@@ -8,11 +8,11 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import Field
 
-from uni_agent.tools import Toolbox
+from uni_agent.tools import ImageContent, TextContent, Toolbox, ToolContent, ToolResult
 
 from ..base import Agent, AgentConfig, AgentResult, RequestSamplingConfig
 from ..registry import register_agent
-from .model import OpenAICompatibleChatModel
+from .model import OpenAICompatibleChatModel, serialize_tool_content
 
 if TYPE_CHECKING:
     from uni_agent.sandbox import Sandbox
@@ -21,6 +21,38 @@ logger = logging.getLogger(__name__)
 
 #: Tool names that end the episode when the policy calls them.
 _FINISH_TOOLS = {"submit", "finish"}
+
+
+def format_observation(result: ToolResult, max_length: int = 100_000) -> list[ToolContent]:
+    """Apply ReAct's label and one text budget across all parts of a call."""
+    if max_length < 0:
+        raise ValueError("max_length must be nonnegative")
+    remaining = max_length
+    parts: list[ToolContent] = []
+    for part in result.content:
+        if isinstance(part, ImageContent):
+            parts.append(part)
+            continue
+        if remaining < 0:  # already emitted the clipping notice
+            continue
+        text = part.text
+        if len(text) > remaining:
+            elided = sum(len(p.text) for p in result.content if isinstance(p, TextContent)) - max_length
+            text = (
+                f"{text[:remaining]}\n<response clipped>\n"
+                f"<NOTE>The observation exceeded {max_length} characters, so {elided} were elided. "
+                "Retry with something that yields less output (e.g. head/tail/grep, or redirect to "
+                "a file); do not use interactive pagers.</NOTE>"
+            )
+        parts.append(TextContent(text))
+        remaining -= len(part.text)
+
+    label = "Observation:\n"
+    if parts and isinstance(parts[0], TextContent):
+        parts[0] = TextContent(label + parts[0].text)
+    else:
+        parts.insert(0, TextContent(label))
+    return parts
 
 
 class ReActConfig(AgentConfig):
@@ -161,10 +193,8 @@ class ReActAgent(Agent):
             name = fn.get("name", "")
             logger.info(f"🎬 ACTION ({name}):\n{fn.get('arguments')}")
             tool_result = await toolbox.call(name, fn.get("arguments"), timeout=cfg.action_timeout)
-            observation = tool_result.to_observation()
-            shown = observation  # what we log: the text, never base64 image data
-            if not isinstance(observation, str):
-                shown = f"{observation[0]['text']}\n<{len(tool_result.images)} image(s)>"
+            observation = format_observation(tool_result)
+            shown = "".join(part.text if isinstance(part, TextContent) else "<image>" for part in observation)
             info["num_tool_calls"] += 1
             if tool_result.status == "timeout":  # a tool hit its own timeout (e.g. shell command_timeout)
                 info["timeouts"] += 1
@@ -180,7 +210,7 @@ class ReActAgent(Agent):
                     "role": "tool",
                     "tool_call_id": tool_call.get("id"),
                     "name": name,
-                    "content": observation,
+                    "content": await serialize_tool_content(observation),
                 }
             )
 

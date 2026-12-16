@@ -4,7 +4,7 @@ Each tool is one model-visible action (screenshot, click, type, key, scroll) run
 through ``sandbox.exec`` with ``DISPLAY`` set: ``xdotool`` for input and ImageMagick
 ``import`` for the screenshot. The sandbox image needs a running X server plus those
 two binaries (see ``examples/gui/Dockerfile``). Screenshots come back as
-``ToolResult.images`` so the agent loop can show them to a vision model.
+``ImageContent`` parts so the agent loop can show them to a vision model.
 
 The screenshot is never rescaled. Coordinates are screen pixels by default; models that
 ground on a normalized grid (Qwen-VL family: 0-1000 over the image) use
@@ -15,13 +15,12 @@ from __future__ import annotations
 
 import abc
 import asyncio
-import base64
 from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field
 
 from ..sandbox.base import ExecResult
-from .base import Tool, ToolError, ToolResult, register_tool
+from .base import ImageContent, TextContent, Tool, ToolError, ToolResult, register_tool
 
 _SCREENSHOT_PATH = "/tmp/uni_agent_gui_screenshot.png"
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -87,7 +86,7 @@ class _GuiTool(Tool):
         try:
             return await self._run(args, timeout=timeout)
         except _CommandTimeout as exc:
-            return ToolResult(text=f"Timed out: {exc}", status="timeout")
+            return ToolResult.from_text(f"Timed out: {exc}", status="timeout")
 
     @abc.abstractmethod
     async def _run(self, args: dict[str, Any], *, timeout: float | None = None) -> ToolResult: ...
@@ -101,18 +100,18 @@ class _GuiTool(Tool):
             raise ToolError(f"`{argv[0]}` failed (exit {result.exit_code}): {detail}")
         return result
 
-    async def _screenshot(self, *, timeout: float | None = None) -> str:
+    async def _screenshot(self, *, timeout: float | None = None) -> ImageContent:
         await self._x(["import", "-window", "root", _SCREENSHOT_PATH], timeout=timeout)
         data = await self.sandbox.read_file(_SCREENSHOT_PATH)
         if not data.startswith(_PNG_MAGIC):
             raise ToolError("screenshot is not a PNG (is the display up?)")
-        return "data:image/png;base64," + base64.b64encode(data).decode()
+        return ImageContent(data)
 
     async def _done(self, text: str, *, timeout: float | None = None) -> ToolResult:
         if not self._cfg.screenshot_after_action:
-            return ToolResult(text=text)
+            return ToolResult.from_text(text)
         await asyncio.sleep(self._cfg.settle_seconds)
-        return ToolResult(text=text, images=(await self._screenshot(timeout=timeout),))
+        return ToolResult(content=[TextContent(text), await self._screenshot(timeout=timeout)])
 
 
 class _NoArguments(BaseModel):
@@ -126,7 +125,9 @@ class ScreenshotTool(_GuiTool):
     args_model = _NoArguments
 
     async def _run(self, args: dict[str, Any], *, timeout: float | None = None) -> ToolResult:
-        return ToolResult(text="Screenshot of the current screen.", images=(await self._screenshot(timeout=timeout),))
+        return ToolResult(
+            content=[TextContent("Screenshot of the current screen."), await self._screenshot(timeout=timeout)]
+        )
 
 
 class ClickArguments(BaseModel):

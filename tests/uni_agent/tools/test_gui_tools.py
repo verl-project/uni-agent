@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import base64
-
 import pytest
 
 from uni_agent.sandbox.base import ExecResult
-from uni_agent.tools import Toolbox
+from uni_agent.tools import ImageContent, TextContent, Toolbox
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"fake-image-bytes"
 
@@ -50,13 +48,15 @@ def test_gui_tools_are_registered_under_model_facing_names():
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.asyncio
-async def test_screenshot_returns_png_data_url_and_uses_configured_display():
+@pytest.mark.parametrize("screenshot_after_action", [True, False])
+async def test_screenshot_returns_png_bytes_and_uses_configured_display(screenshot_after_action):
     sandbox = _FakeSandbox()
 
-    result = await _toolbox(sandbox, display=":7").call("screenshot", {})
+    toolbox = _toolbox(sandbox, display=":7", screenshot_after_action=screenshot_after_action)
+    result = await toolbox.call("screenshot", {})
 
     assert result.status == "ok"
-    assert result.images == ("data:image/png;base64," + base64.b64encode(PNG).decode(),)
+    assert result.content == [TextContent("Screenshot of the current screen."), ImageContent(PNG)]
     argv, env = sandbox.execs[0]
     assert argv[0] == "import" and argv[1:3] == ["-window", "root"]
     assert env == {"DISPLAY": ":7"}
@@ -95,7 +95,9 @@ async def test_actions_build_expected_argv_and_attach_a_screenshot(tool, args, e
     assert result.status == "ok"
     assert sandbox.execs[0][0] == expected_argv
     assert sandbox.execs[1][0][0] == "import"  # the follow-up screenshot
-    assert len(result.images) == 1
+    assert len(result.content) == 2
+    assert isinstance(result.content[0], TextContent)
+    assert result.content[1] == ImageContent(PNG)
 
 
 @pytest.mark.cpu
@@ -106,7 +108,7 @@ async def test_screenshot_after_action_can_be_disabled():
 
     result = await _toolbox(sandbox, screenshot_after_action=False).call("click", {"x": 1, "y": 1})
 
-    assert result.images == ()
+    assert result.content == [TextContent("Clicked left at (1, 1).")]
     assert len(sandbox.execs) == 1
 
 
@@ -144,7 +146,7 @@ async def test_failed_command_is_a_tool_error_with_stderr():
 
     assert result.status == "error"
     assert "Can't open display" in result.text
-    assert result.images == ()
+    assert len(result.content) == 1 and isinstance(result.content[0], TextContent)
 
 
 @pytest.mark.cpu
@@ -218,4 +220,4 @@ async def test_command_timeout_is_a_timeout_result_not_an_error(tool):
 
     assert result.status == "timeout"
     assert "did not finish within 5" in result.text
-    assert result.images == ()
+    assert len(result.content) == 1 and isinstance(result.content[0], TextContent)

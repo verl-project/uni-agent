@@ -10,12 +10,41 @@ kept alive), so callers should :meth:`aclose` the model (or use it as an async c
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 from typing import Any
 
 import aiohttp
 
+from uni_agent.tools import ImageContent, TextContent, ToolContent
+
 logger = logging.getLogger(__name__)
+
+
+def _encode_tool_parts(content: list[ToolContent]) -> list[dict[str, Any]]:
+    parts: list[dict[str, Any]] = []
+    for part in content:
+        if isinstance(part, TextContent):
+            parts.append({"type": "text", "text": part.text})
+        elif isinstance(part, ImageContent):
+            data = base64.b64encode(part.data).decode("ascii")
+            url = f"data:{part.mime_type};base64,{data}"
+            parts.append({"type": "image_url", "image_url": {"url": url}})
+        else:
+            raise TypeError(f"Unsupported tool content: {type(part).__name__}")
+    return parts
+
+
+async def serialize_tool_content(content: list[ToolContent]) -> str | list[dict[str, Any]]:
+    """Build JSON-ready tool message content once, when adding it to the transcript.
+
+    Text-only chat templates can drop list content. For multimodal endpoints such
+    as the Gateway, preserve part order and encode images off the event loop.
+    """
+    texts = [part.text for part in content if isinstance(part, TextContent)]
+    if len(texts) == len(content):
+        return "".join(texts)
+    return await asyncio.to_thread(_encode_tool_parts, content)
 
 
 class _TransientHTTPError(Exception):

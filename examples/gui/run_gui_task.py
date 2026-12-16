@@ -1,6 +1,6 @@
-"""Run the example `gui` task against any OpenAI-compatible vision-language endpoint.
+"""Run the example `gui` task against a vision-language endpoint that accepts images in tool messages.
 
-Serve a model first, for example (the setup the PR validated on one A10G):
+For example, start a vLLM server with the following command.
 
     vllm serve Qwen/Qwen3-VL-4B-Instruct --served-model-name policy --port 8000 \
         --max-model-len 16384 --enable-auto-tool-choice --tool-call-parser hermes \

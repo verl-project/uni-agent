@@ -4,6 +4,23 @@ A Sandbox is the execution boundary of an agent episode. It owns the runtime lif
 
 Tools depend on the narrow `SandboxBackend` protocol. Tasks and Agents receive the full `Sandbox` object, but the Task remains responsible for starting and stopping it.
 
+## Built-in Providers
+
+Providers are registered lazily in `uni_agent.sandbox.registry`. See [Launch a Sandbox](../quickstart/launch-sandbox.md) for setup guides per provider.
+
+| Provider (`provider`) | Runtime Environment | `image_mounts` | Reverse Tunnel |
+| --- | --- | :---: | :---: |
+| `local` | Direct host process (not isolated; non-sandboxed tasks only) | No | No |
+| `docker` | Local or remote Docker daemon container | Yes | No |
+| `vefaas` | Volcengine FaaS serverless sandbox | No | No |
+| `modal` | Modal serverless cloud container | Yes | No |
+| `e2b` | E2B hosted or self-hosted cloud sandbox | No | No |
+| `agentkit` | AgentKit cloud sandbox | No | No |
+| `openyuanrong` | OpenYuanRong / AKernel cluster sandbox | Yes | Yes |
+| `agent_dx` | OpenJiuwen Agent DX cluster sandbox | Yes | Yes |
+| `gke_agent_sandbox` | Kubernetes / GKE `agent-sandbox` CRD pods | No | No |
+| `boxd` | boxd microVM (optional nested Docker container) | Yes (with `image`) | No |
+
 ## Configuration
 
 `SandboxConfig` selects the provider and carries common lifecycle settings:
@@ -66,7 +83,7 @@ sandbox:
     claude: /opt/agent-runtime/bin/claude
 ```
 
-Docker, Modal, and OpenYuanRong support `image_mounts`. `image_map` rewrites only the task `image`, so mounted image references must already be complete and pullable. `executable_paths` exposes selected mounted commands after startup; Local and veFaaS reject it.
+Docker, Modal, OpenJiuwen agent-dx, OpenYuanRong and boxd support `image_mounts`. `image_map` rewrites only the task `image`, so mounted image references must already be complete and pullable. `executable_paths` exposes selected mounted commands after startup; Local and veFaaS reject it, and boxd accepts it only with an `image`.
 
 ## Lifecycle
 
@@ -101,20 +118,162 @@ await sandbox.download(remote_path, local_path)
 await sandbox.expose_port(port)
 ```
 
-The base class provides portable command, file, and directory-transfer implementations. Providers may override file methods when they have a native data plane. For example, Local uses the host filesystem directly, Docker uses `docker cp`, and Modal uses its filesystem API for absolute paths.
+The base class provides portable command, file, and directory-transfer implementations. Providers may override file methods when they have a native data plane. For example, Local uses the host filesystem directly, Docker uses `docker cp` for file upload/download and stdin for `write_file`, and Modal uses its filesystem API for absolute paths.
+
+Docker `write_file` sends raw bytes through `docker exec -i`, avoiding host command-argument size limits. The task image needs `bash`, `mkdir`, `dirname`, and `cat`. Writes overwrite in place (including through symlinks), preserve existing file permissions, and are not atomic. If a write is cancelled, its Docker client is killed and reaped; the task owner must still call `stop()` to guarantee container-side cleanup. A cancelled or failed write may leave a partial file.
+
+To run the focused real-Docker regressions on Linux with 4 KiB pages:
+
+```bash
+docker pull ubuntu:24.04
+UNI_AGENT_DOCKER_WRITE_IMAGE=ubuntu:24.04 PYTHONPATH=. python -m pytest -q \
+  tests/uni_agent/sandbox/test_docker_write_integration.py
+```
+
+These checks require the normal test dependencies, including `pytest`, `pydantic`, and `jsonschema`; they run containers with networking disabled and remove them on teardown.
 
 ## Error Policy
 
 All providers share the public `Sandbox.exec()` error policy:
 
-- A timeout becomes `ExecResult(exit_code=-1, timed_out=True)`; check `timed_out`, since a command can legitimately exit with a negative code.
+- A timeout becomes `ExecResult(exit_code=-1)`.
 - A normal command/provider error while the sandbox is alive becomes `exit_code=127`.
 - An infrastructure error after the sandbox has died is re-raised.
+- A provider's `_is_fatal_exec_error()` hook can preserve infrastructure errors even while the runtime is alive. Agent DX uses this for unknown command outcomes, lost results, and truncated output.
 
 This policy prevents one bad agent command from crashing an otherwise healthy episode while still surfacing backend failures.
 
 !!! warning "Do not override `exec()`"
     Custom providers implement `_exec()`. The public `exec()` wrapper owns the cross-provider error policy and is enforced by tests.
+
+## Gateway Reverse Tunnel
+
+Some sandbox providers support a Gateway reverse tunnel and declare this with `supports_reverse_tunnel = True`. With `sandbox_kwargs.proxy_port`, the task runner supplies the Gateway Session's upstream and rewrites the model URL to the in-sandbox HTTP proxy, preserving the Session path. Providers without this capability reject the configuration. A provider class can be inspected without installing its SDK or creating a remote environment.
+
+Each supporting provider owns its upstream format through the `Sandbox.tunnel_upstream(base_url)` classmethod. The default requires an explicit `host:port`; a provider can override it to preserve its required URL scheme, supply default ports, or handle IPv6 addresses. The task runner delegates this formatting to the selected provider.
+
+## GKE Agent Sandbox (`gke_agent_sandbox`)
+
+`gke_agent_sandbox` runs each sandbox as a pod on Google Kubernetes Engine, or on any Kubernetes cluster with the [`kubernetes-sigs/agent-sandbox`](https://github.com/kubernetes-sigs/agent-sandbox) controller and CRDs installed. Commands run through the Kubernetes `pods/exec` API, so the image needs `sh` and `timeout`.
+
+```yaml
+sandbox:
+  provider: gke_agent_sandbox
+  image: python:3.12
+  runtime_timeout: 7200
+  sandbox_kwargs:
+    namespace: default
+    node_selector:
+      cloud.google.com/gke-nodepool: sandbox-cpu-pool
+```
+
+This provider needs Python 3.11 or 3.12, because both client packages below require Python 3.11 or newer.
+
+Install the client dependencies (since `agent-sandbox-rl` is not on PyPI yet, install both client packages from `kubernetes-sigs/agent-sandbox`):
+
+```bash
+pip install -e '.[gke]'  # from a uni-agent checkout
+pip install 'git+https://github.com/kubernetes-sigs/agent-sandbox.git@9afee7039342f18fa9ad402929cabf8b66eebaa7#subdirectory=clients/python/agentic-sandbox-client'
+pip install 'git+https://github.com/kubernetes-sigs/agent-sandbox.git@9afee7039342f18fa9ad402929cabf8b66eebaa7#subdirectory=examples/agent-sandbox-rl'
+```
+
+The process needs Kubernetes credentials (in-cluster service account or kubeconfig) that may create `SandboxTemplate`, `SandboxWarmPool` and `SandboxClaim` objects and use `pods/exec` in the namespace.
+
+Options under `sandbox_kwargs`:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `namespace` | `SANDBOX_NAMESPACE`, then the process's own namespace, then `default` | Namespace the sandbox pods run in. |
+| `run_id` | `SANDBOX_RUN_ID`, else a random ID per process | Sandboxes with the same run ID share warm pools across processes. |
+| `node_selector` | `NODE_SELECTOR_KEY` / `NODE_SELECTOR_VAL` | Node labels the pods require. A matching `NoSchedule` toleration is added for each label, so a node pool tainted with its own label is usable. |
+| `network_policy_management` | `Managed` | `Managed`: the controller creates a NetworkPolicy per image. `Unmanaged`: it creates none. |
+| `network_policy` | deny all ingress and egress | The NetworkPolicy rules for `Managed` mode. |
+
+The three environment fallbacks exist because those values change per run, which a Task Config file cannot express.
+
+**Network isolation.** Sandboxes have no network access by default; only the pod's loopback and `pods/exec` work. To allow traffic, pass `network_policy` rules. `Unmanaged` mode is for clusters where one namespace-wide policy is preferable to one per image (large GKE Dataplane V2 clusters): the provider then refuses to start unless a NetworkPolicy in the namespace restricts egress for the sandbox pods (label `app=agent-sandbox-rl`).
+
+**Lifetime.** A sandbox is stopped when `runtime_timeout` elapses, and the controller is asked to delete its claim at the same deadline in case the process has died.
+
+**Shell.** The `stateful_shell` tool uses a built-in shell session that needs only `bash`, because an isolated sandbox cannot download tmux.
+
+### Warm pools
+
+A sandbox starts without any preparation: the first one for an image creates the pod on demand and waits for the image pull. To avoid that wait, keep sandboxes started ahead of time:
+
+```python
+from uni_agent.sandbox.gke import GKEAgentSandbox
+
+# image -> number of ready sandboxes to keep; returns image -> ready
+ready = GKEAgentSandbox.prewarm({"python:3.12": 16}, run_id="my-run", timeout=900)
+...
+GKEAgentSandbox.unwarm(["python:3.12"], run_id="my-run")
+```
+
+Both calls take the same `sandbox_kwargs` as the sandboxes that will use the pools, and both block. Sandboxes in other processes use the pools when they share the `run_id`.
+
+### Cleanup
+
+When a process exits it releases its sandboxes and deletes the pools it created. With a shared `run_id`, sandboxes and pools of the run's other processes are left behind, for example by a Ray worker that died. Once every sandbox of the run has stopped (for example when training ends), delete everything the run created from one process:
+
+```python
+counts = GKEAgentSandbox.cleanup_run(run_id="my-run")  # per-kind counts from the reaper
+```
+
+It deletes the run's claims, warm pools, Sandboxes and templates and force-deletes its pods, including pods left in Error or Terminating, and leaves other runs in the namespace alone. It requires a run ID (`run_id` or `SANDBOX_RUN_ID`). Force-deleting pods needs `deletecollection` on `pods`; when the ServiceAccount does not have it, that step is skipped with a warning and the counts report `skipped (no permission to delete pods)`. Deleting the claims and pools still removes their pods.
+
+A run that is killed (its pods evicted when a reservation ends, preempted, or deleted) gets no chance to call it. For that case, name the run's head pod in `owner_pod` (or `SANDBOX_OWNER_POD`): it becomes the Kubernetes owner of the run's warm pools, templates and claims, so once that pod is gone the cluster deletes them and their sandbox pods. The pod must be in the sandbox namespace; the provider reads it back before using it and logs a warning and sets no owner when it cannot. Claims get the owner (and their shutdown time) in their create request; pools and templates get it with a patch. The ServiceAccount needs `get` on `pods` and `patch` on warm pools and templates.
+
+To remove what a killed run left without an owner pod, use the reaper from `agent-sandbox-rl`, with `--in-cluster` when running inside the cluster:
+
+```bash
+python -m agent_sandbox_rl.reaper --namespace <namespace> --run-id <run_id>
+```
+
+## boxd (`boxd`)
+
+`boxd` runs each sandbox on its own [boxd](https://boxd.sh?ref=uni-agent) machine: a microVM with a full Ubuntu system and a Docker daemon. With `image`, the task image runs as a container on the machine; commands run with `docker exec` and files move with `docker cp`. Without `image`, commands run on the machine itself as its default user, who has passwordless `sudo`.
+
+```yaml
+sandbox:
+  provider: boxd
+  image: python:3.12
+  runtime_timeout: 3600
+  sandbox_kwargs:
+    region: nyc
+    vcpu: 2
+    memory: 8G
+```
+
+Install the client and set an API key (create one with `boxd auth keys create <name> --org <org>`):
+
+```bash
+pip install -e '.[boxd]'  # from a uni-agent checkout, or: pip install "boxd>=0.3.2"
+export BOXD_API_KEY="<boxd-api-key>"
+```
+
+Options under `sandbox_kwargs`:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `api_key` | `BOXD_API_KEY` | boxd API key. |
+| `org` | the key's org | Org the machines are created in. |
+| `region` | the account default | Region of the machines, `fra` or `nyc`. |
+| `vcpu`, `memory` | the org default | Machine size, for example `2` and `"8G"`. |
+| `from_snapshot` | none | Start each machine from a snapshot, for example one with the image already pulled. The machine keeps the snapshot's size, so leave out `vcpu` and `memory`. |
+| `name_prefix` | `uni-agent` | Machine names are `<name_prefix>-<random>`. |
+| `labels` | none | Extra labels on each machine; `app=uni-agent` is always set. |
+| `auto_suspend_timeout` | `0` (off) | Seconds without network traffic before the machine goes to standby. Off by default, because a long command with no network traffic would otherwise put the machine to sleep. |
+| `ready_timeout` | `180` | Seconds to wait for a new machine to become ready. |
+| `pull_policy` | `missing` | `always`, `missing` or `never`, as in the Docker provider. |
+| `pull_timeout` | `600` | Seconds allowed for each image pull. |
+| `run_args` | none | Extra `docker run` arguments for the task container. |
+
+**Images.** The provider pulls `image` with the machine's Docker daemon and starts it with `sleep` as the entrypoint, like the Docker provider. Task images need `sleep`, and `timeout` for commands run with a timeout. The daemon uses the containerd image store, so `image_mounts` work. `image_mounts` and `executable_paths` need an `image`.
+
+**Isolation.** Each machine is created isolated: it does not join the org's private network and holds no boxd credentials. It has outbound internet access, so the demo's `pip install numpy` step works.
+
+**Lifetime.** `stop()` deletes the machine. Each machine is also created with a delete-after timer of `runtime_timeout`, so boxd removes it even when a crashed process never calls `stop()`.
 
 ## Custom Backend
 

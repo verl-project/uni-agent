@@ -13,6 +13,23 @@ start logging
     -> stop sandbox
 ```
 
+## Built-in Tasks
+
+Tasks are registered lazily in `uni_agent.tasks.registry`:
+
+| Registered Name | Domain / Benchmark | Verification Signal |
+| --- | --- | --- |
+| `swe_bench` | SWE-bench / SWE-bench Verified | In-sandbox unit tests (`resolved`) |
+| `swe_bench_multilingual` | SWE-bench Multilingual | In-sandbox multilingual test suites |
+| `swe_bench_pro` | SWE-bench Pro | In-sandbox test verification |
+| `swe_rebench` | SWE-reBench (incl. `swe-rebench-filtered-1150`) | In-sandbox repository test verification |
+| `r2e_gym` | R2E-Gym software engineering tasks | In-sandbox held-out test verification |
+| `terminal_bench` | Terminal-Bench CLI tasks | In-sandbox verifier scripts |
+| `harbor` | Any [Harbor](../quickstart/harbor-integration.md)-formatted dataset | Native Harbor task verifier |
+| `deepeyes` | Multimodal active visual perception | OpenAI-compatible semantic LLM judge |
+| `hotpotqa` | Ultra-long-context QA (8K–1M tokens) | Answer token-LCS / exact match |
+| `npu_triton_kernel` | Dr. Kernel Ascend Triton operator synthesis | Composite AST, compile, correctness & speedup |
+
 ## Task Configuration
 
 Every Task configuration inherits from `TaskConfig`:

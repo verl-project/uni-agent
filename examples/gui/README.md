@@ -26,8 +26,9 @@ Task sample (`gui` task, ReAct agent, docker sandbox with the image above):
 }
 ```
 
-The agent needs a vision-language model behind its endpoint. Screenshots reach it as a
-user message with `image_url` parts after each turn's tool results.
+Use a vision-language endpoint and chat template that accept images in `tool` messages.
+ReAct sends each screenshot as an `image_url` part on the original tool reply,
+with the `tool_call_id` of the action that produced it.
 
 ## Tips
 
@@ -38,10 +39,9 @@ user message with `image_url` parts after each turn's tool results.
 
 ## Run it against a model
 
-`run_gui_task.py` runs the sample task above against any OpenAI-compatible vision-language endpoint
-and exits `0` when the button was clicked. The setup validated for this change was one A10G serving
-`Qwen/Qwen3-VL-4B-Instruct` with vLLM (command in the script's docstring), the example image in a
-sandbox, and `coordinate_space: relative_1000`.
+`run_gui_task.py` runs the sample task above and exits `0` when the button was clicked.
+The script's docstring shows how to serve `Qwen/Qwen3-VL-4B-Instruct` with vLLM.
+The example uses `coordinate_space: relative_1000`.
 
 ```bash
 python examples/gui/run_gui_task.py --provider docker --image uni-agent-gui
@@ -53,4 +53,3 @@ python examples/gui/run_gui_task.py --provider docker --image uni-agent-gui
 (needs a GPU and `vllm==0.23.0`; the docstring lists the rest) and audits the captured trajectory:
 aligned response arrays, one 768-token block per screenshot, image pad tokens masked out, and every
 screenshot listed in `multi_modal_data`.
-

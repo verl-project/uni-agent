@@ -4,8 +4,8 @@ The agent runs *outside* the task image. A :class:`Tool` pairs a schema (what th
 model sees) with an async :meth:`run` that drives the container through the
 :class:`~uni_agent.sandbox.SandboxBackend` data plane. A tool is built with its
 sandbox and owns whatever state it needs -- the editor keeps undo history and the
-shell holds a live channel opened lazily and closed in :meth:`close`. Every :meth:`run` returns a normalized :class:`ToolResult`
-(``text`` + ``status``); :class:`Toolbox` binds a set of tools to one sandbox.
+shell holds a live channel opened lazily and closed in :meth:`close`. A :class:`Toolbox`
+binds a set of tools to one sandbox. Each call returns a :class:`ToolResult`.
 """
 
 from __future__ import annotations
@@ -15,7 +15,8 @@ import asyncio
 import dataclasses
 import json
 import logging
-from collections.abc import AsyncIterator
+import re
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
@@ -30,44 +31,71 @@ logger = logging.getLogger(__name__)
 ToolStatus = Literal["ok", "format_error", "error", "timeout"]
 
 
-@dataclasses.dataclass
+@dataclasses.dataclass(frozen=True)
+class TextContent:
+    """A text segment in a tool result."""
+
+    text: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.text, str):
+            raise TypeError(f"TextContent.text must be str, got {type(self.text).__name__}")
+
+
+@dataclasses.dataclass(frozen=True)
+class ImageContent:
+    """An encoded image (e.g. PNG file bytes) and its media type."""
+
+    data: bytes = dataclasses.field(repr=False)
+    mime_type: str = "image/png"
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.data, bytes):
+            raise TypeError(f"ImageContent.data must be bytes, got {type(self.data).__name__}")
+        if not self.data:
+            raise ValueError("ImageContent.data must be non-empty")
+        if not isinstance(self.mime_type, str):
+            raise TypeError(f"ImageContent.mime_type must be str, got {type(self.mime_type).__name__}")
+        if not re.fullmatch(r"image/[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]*", self.mime_type):
+            raise ValueError("ImageContent.mime_type must be an image media type such as 'image/png'")
+
+
+ToolContent = TextContent | ImageContent
+
+
+@dataclasses.dataclass(kw_only=True)
 class ToolResult:
-    """One tool call's normalized result: the ``text`` the model sees plus a
-    ``status`` for the loop's counters. ``status`` is set by whoever knows it --
-    :meth:`Toolbox.call` for bad calls / tool errors, the tool itself for a
-    ``"timeout"`` -- and defaults to ``"ok"``. ``images`` holds
-    ``data:image/...;base64,...`` URLs (e.g. a GUI screenshot). :meth:`to_observation`
-    renders both into the next-turn tool message content (``str(result)`` gives
-    just the text).
+    """Ordered content for the agent, execution status and tool-specific metadata.
+
+    Only content enters the model conversation. The agent chooses how to present
+    it. Use :meth:`from_text` for a text-only result.
     """
 
-    text: str | None = None
+    content: list[ToolContent] = dataclasses.field(default_factory=list)
     status: ToolStatus = "ok"
-    images: tuple[str, ...] = ()
+    info: dict[str, Any] = dataclasses.field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if isinstance(self.content, str | bytes | bytearray) or not isinstance(self.content, Sequence):
+            raise TypeError("ToolResult.content must be a sequence of TextContent or ImageContent parts")
+        self.content = list(self.content)
+        for index, part in enumerate(self.content):
+            if not isinstance(part, ToolContent):
+                raise TypeError(f"Unsupported tool content at index {index}: {type(part).__name__}")
+        self.info = dict(self.info)
+
+    @classmethod
+    def from_text(cls, text: str, status: ToolStatus = "ok", *, info: dict[str, Any] | None = None) -> ToolResult:
+        return cls(content=[TextContent(text)], status=status, info=info if info is not None else {})
+
+    @property
+    def text(self) -> str | None:
+        """Concatenate text segments for text-only callers, or None if absent."""
+        texts = [part.text for part in self.content if isinstance(part, TextContent)]
+        return "".join(texts) if texts else None
 
     def __str__(self) -> str:
-        return self.text if self.text is not None else ""
-
-    def to_observation(self, max_length: int = 100_000) -> str | list[dict[str, Any]]:
-        """Next-turn tool message content: the labelled text, clipped to
-        ``max_length``, followed by one ``image_url`` part per image. Text-only
-        results stay a plain string so existing chat templates see no change."""
-        text = self.text or ""
-        if len(text) > max_length:
-            elided = len(text) - max_length
-            text = (
-                f"{text[:max_length]}\n<response clipped>\n"
-                f"<NOTE>The observation exceeded {max_length} characters, so {elided} were elided. "
-                "Retry with something that yields less output (e.g. head/tail/grep, or redirect to "
-                "a file); do not use interactive pagers.</NOTE>"
-            )
-        observation = f"Observation:\n{text}"
-        if not self.images:
-            return observation
-        return [
-            {"type": "text", "text": observation},
-            *({"type": "image_url", "image_url": {"url": url}} for url in self.images),
-        ]
+        return self.text or ""
 
 
 class ToolError(Exception):
@@ -377,13 +405,13 @@ class Toolbox:
             validated_args = self._validate_arguments(tool, parsed_args)
             result = await tool.run(validated_args, timeout=timeout)
         except ToolCallFormatError as exc:
-            return ToolResult(text=str(exc), status="format_error")
+            return ToolResult.from_text(str(exc), status="format_error")
         except ToolError as exc:
-            return ToolResult(text=f"Error: {exc}", status="error")
+            return ToolResult.from_text(f"Error: {exc}", status="error")
         except Exception:
             logger.exception("tool %r raised an unexpected error", name)
             raise
-        return result if isinstance(result, ToolResult) else ToolResult(text=str(result))
+        return result if isinstance(result, ToolResult) else ToolResult.from_text(str(result))
 
     @staticmethod
     def _parse_arguments(name: str, raw_arguments: dict[str, Any] | str | None) -> dict[str, Any]:
