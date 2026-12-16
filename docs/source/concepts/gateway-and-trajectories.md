@@ -46,7 +46,18 @@ The model-facing endpoints are:
 POST /sessions/{session_id}/v1/chat/completions
 POST /sessions/{session_id}/v1/responses
 POST /sessions/{session_id}/v1/messages
+POST /sessions/{session_id}/activity
 ```
+
+The `activity` endpoint accepts `{"agent_finished": true|false}` and is exposed
+as `SessionHandle.activity_url` for linear sessions. It lets a runner or
+external harness tell the request-idle watchdog that the agent has finished and
+evaluation is now in progress, so grading is not misclassified as an agent that
+stopped calling the model. The standard `run_task` runner does not post this
+marker automatically; deployments that need the grading exemption should POST
+it from the runner when the agent phase ends. Tree sessions do not expose
+activity reporting. Activity reporting is optional; the default wall timeout
+still bounds every session.
 
 Sessions are held in Gateway memory until they are finalized or aborted.
 

@@ -116,6 +116,8 @@ class ChainState:
     num_coalesced_requests: int = 0
     rollback_count: int = 0
     rollback_dropped_trainable_tokens_total: int = 0
+    pending_tool_call_ids: tuple[str, ...] = ()
+    awaiting_external_followup_since: float | None = None
 
 
 @dataclass
@@ -224,6 +226,9 @@ class GatewaySession:
     HTTP routing and provider response serialization.
     """
 
+    #: Whether the session implements the activity reporting contract.
+    supports_agent_activity: bool = True
+
     def __init__(
         self,
         handle: SessionHandle,
@@ -272,6 +277,8 @@ class GatewaySession:
         self._rollback_count = 0
         self._rollback_dropped_trainable_tokens_total = 0
         self._coalesced_request_count = 0
+        self._in_flight_requests = 0
+        self._agent_finished = False
         self.phase = SessionPhase.ACTIVE
         self.created_at = time.time()
         self.updated_at = self.created_at
@@ -304,6 +311,7 @@ class GatewaySession:
         owner_request: InflightRequest | None = None
         joined_request: InflightRequest | None = None
         encoded: EncodedData | None = None
+        request_started = False
         generation_span = start_generation_trace(self._generation_tracer, self._trace_identity, request)
         try:
             async with self.request_lock:
@@ -312,6 +320,8 @@ class GatewaySession:
                         status_code=409,
                         detail=f"Session {self.handle.session_id} is {self.phase.value.lower()}",
                     )
+                self._in_flight_requests += 1
+                request_started = True
                 # Prepare can touch codec and multimodal extractor state, so only
                 # backend generation runs outside the session lock.
                 if request_fingerprint is not None:
@@ -549,6 +559,8 @@ class GatewaySession:
             generation_span.report()
             if reserved_chain_id is not None:
                 await asyncio.shield(self._release_chain_reservation(reserved_chain_id))
+            if request_started:
+                await asyncio.shield(self._finish_in_flight_request())
 
     async def finalize(self) -> list[Trajectory]:
         """Close the session and return its materialized token trajectories."""
@@ -593,6 +605,17 @@ class GatewaySession:
 
     def snapshot_state(self) -> dict[str, Any]:
         """Return a JSON-serializable snapshot for actor state inspection."""
+        awaiting_chains = [
+            chain
+            for chain in self.active_chains
+            if chain.pending_tool_call_ids and chain.awaiting_external_followup_since is not None
+        ]
+        awaiting_since = min(
+            (chain.awaiting_external_followup_since for chain in awaiting_chains),
+            default=None,
+        )
+        now = time.time()
+        idle_start = max(awaiting_since, self.updated_at) if awaiting_since is not None else None
         return {
             "session_id": self.handle.session_id,
             "phase": self.phase.value,
@@ -603,10 +626,34 @@ class GatewaySession:
             "num_active_chains": len(self.active_chains),
             "active_chain_ids": [chain.chain_id for chain in self.active_chains],
             "active_chain_tip_hashes": {chain.chain_id: chain.message_tip_hash for chain in self.active_chains},
+            "in_flight_requests": self._in_flight_requests,
+            "awaiting_external_followup": bool(awaiting_chains),
+            "awaiting_since": awaiting_since,
+            "awaiting_external_followup_seconds": (max(0.0, now - idle_start) if idle_start is not None else None),
+            "session_idle_seconds": max(0.0, now - self.updated_at),
+            "agent_finished": self._agent_finished,
+            "pending_tool_call_ids": sorted(
+                {tool_call_id for chain in awaiting_chains for tool_call_id in chain.pending_tool_call_ids}
+            ),
+            "pending_tool_calls_by_chain": {
+                str(chain.chain_id): list(chain.pending_tool_call_ids) for chain in awaiting_chains
+            },
             "rollback_count": self._rollback_count,
             "rollback_dropped_trainable_tokens_total": self._rollback_dropped_trainable_tokens_total,
             "num_coalesced_requests": self._coalesced_request_count,
         }
+
+    async def set_agent_finished(self, agent_finished: bool) -> None:
+        """Record that the external agent finished and is now being evaluated.
+
+        The request-idle watchdog uses this flag to avoid treating a long
+        grading phase with no follow-up model request as a stalled agent.
+        """
+        async with self.request_lock:
+            if self.phase != SessionPhase.ACTIVE:
+                raise RuntimeError(f"Session {self.handle.session_id} is {self.phase.value.lower()}")
+            self._agent_finished = bool(agent_finished)
+            self._touch()
 
     async def _prepare_generation_inputs(
         self,
@@ -1017,6 +1064,8 @@ class GatewaySession:
         assert len(message_prefix_hashes) == len(message_history)
         if encoded.last_assistant_start is None:
             raise RuntimeError("last assistant start is missing")
+        new_pending_tool_call_ids = self._assistant_tool_call_ids(assistant_msg)
+        awaiting_since = time.time() if new_pending_tool_call_ids else None
         if encoded.chain_id is None:
             order_seq = self._next_order_seq()
             chain_id = self._allocate_chain_id()
@@ -1032,6 +1081,8 @@ class GatewaySession:
                     last_assistant_start=encoded.last_assistant_start,
                     updated_seq=order_seq,
                     agent_context=encoded.agent_context,
+                    pending_tool_call_ids=new_pending_tool_call_ids,
+                    awaiting_external_followup_since=awaiting_since,
                 )
             )
             return chain_id
@@ -1049,8 +1100,18 @@ class GatewaySession:
             video_data=self._copy_media_list(encoded.video_data),
             last_assistant_start=encoded.last_assistant_start,
             updated_seq=order_seq,
+            pending_tool_call_ids=new_pending_tool_call_ids,
+            awaiting_external_followup_since=awaiting_since,
         )
         return previous_chain.chain_id
+
+    def _assistant_tool_call_ids(self, assistant_msg: dict[str, Any]) -> tuple[str, ...]:
+        tool_calls = assistant_msg.get("tool_calls")
+        if not isinstance(tool_calls, list):
+            return ()
+        return tuple(
+            str(tool_call["id"]) for tool_call in tool_calls if isinstance(tool_call, dict) and tool_call.get("id")
+        )
 
     def _close_length_exhausted_chain(self, encoded: EncodedData) -> None:
         if encoded.chain_id is None:
@@ -1099,6 +1160,13 @@ class GatewaySession:
     async def _release_chain_reservation(self, chain_id: int) -> None:
         async with self.request_lock:
             self.reserved_chain_ids.discard(chain_id)
+
+    async def _finish_in_flight_request(self) -> None:
+        async with self.request_lock:
+            self._in_flight_requests -= 1
+            if self._in_flight_requests < 0:
+                raise RuntimeError("in-flight request count became negative")
+            self._touch()
 
     def _next_order_seq(self) -> int:
         self._order_seq += 1

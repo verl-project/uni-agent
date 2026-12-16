@@ -53,10 +53,13 @@ class SessionHandle:
         session_id: Stable session identifier assigned by the caller.
         base_url: Per-session provider-compatible ``/v1`` API root, or ``None``
             when the handle only needs to identify the session.
+        activity_url: Optional session-scoped activity endpoint for reporting
+            runner lifecycle facts such as ``agent_finished``.
     """
 
     session_id: str
     base_url: str | None = None
+    activity_url: str | None = None
 
 
 @dataclass
