@@ -111,8 +111,8 @@ python3 -m verl_speco.integration.uni_agent_rollout_bridge \
 
 Use the [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/en/guides/cli)
 and the Python `datasets` package. If you already have the pinned checkpoints,
-set `MODEL_PATH` and `draft_source` to their directories and skip the two
-`hf download` commands.
+set `MODEL_PATH` and `draft_source` to absolute paths available on both nodes
+and skip the two `hf download` commands.
 
 - `MODEL_PATH` holds the Qwen policy that GRPO updates.
 - `draft_source` holds the original RadixArk DSpark v2 checkpoint. The Python

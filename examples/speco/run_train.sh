@@ -88,6 +88,16 @@ hydra_string() {
         case $char in
             '\') suffix+='\' ;;
             '"') escaped+="$suffix$suffix\\\""; suffix= ;;
+            '$')
+                if [[ ${value:i+1:1} == '{' ]]; then
+                    # OmegaConf needs 2n+1 backslashes before a literal interpolation.
+                    escaped+="$suffix$suffix\\"
+                else
+                    escaped+="$suffix"
+                fi
+                escaped+='$'
+                suffix=
+                ;;
             *) escaped+="$suffix$char"; suffix= ;;
         esac
     done
