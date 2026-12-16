@@ -24,6 +24,33 @@ TRAINER_MODE=separate_async bash examples/mini_swe_agent/run_train.sh "$ps_flag"
 
 The Qwen GPU quickstarts default to the locked uv environment. On a preconfigured ROCm cluster, set `TRAIN_PYTHON` to the same absolute Python path on every node to bypass uv for the Ray driver and workers. Install the pinned verl, Uni-Agent, backend and task dependencies there first. When using uv, `UV_TASK_EXTRA` selects the task extra. Existing example data, device and parallelism defaults still belong to each recipe. Check them before submitting.
 
+## Qwen3.8-27B on 32 GPUs
+
+The [27B launch script](../quickstart/training/train_qwen3p8_27b.sh) reuses the Dense recipe. The [model config](https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/config.json) specifies the Qwen3.5 architecture. Its [chat template](https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/chat_template.jinja) uses XML tool calls compatible with the existing `qwen3_coder` parser.
+
+Set `DATA_DIR` and `RUNTIME_DIR` as for the Dense quickstart. The default checkpoint is `$DATA_DIR/models/Qwen3.8-27B`. Override `MODEL_PATH`, `TRAIN_FILE`, `TEST_FILE`, `TASK_CONFIG` and `RUNTIME_ENV` for your cluster. On MI355X, point `TRAIN_PYTHON` at the preinstalled ROCm environment on every node. Without it the shared script uses the locked CUDA environment.
+
+```bash
+export TRAIN_PYTHON=/path/to/rocm/env/bin/python
+export TRAINER_MODE=colocate_async
+export TOTAL_TRAINING_STEPS=3
+recipe=examples/quickstart/training/train_qwen3p8_27b.sh
+
+EXP_NAME=q38_prefix_smoke bash "$recipe" \
+  ++actor_rollout_ref.rollout.custom.agent_framework.prefix_sampling=true
+```
+
+After that job finishes, run the matched baseline with a different output directory.
+
+```bash
+EXP_NAME=q38_baseline_smoke bash "$recipe" \
+  ++actor_rollout_ref.rollout.custom.agent_framework.fixed_rollout_budget=true
+```
+
+- Select `TRAINER_MODE` **before submission** so the script allocates the right pools. Both `sync` and `colocate_async` share 4 × 8 GPUs. In `separate_async`, `NNODES=2` and `ROLLOUT_NNODES=2` reserve 16 GPUs for each pool.
+- Initial settings use Megatron TP 2, PP 1, CP 1, rollout TP 8, padded microbatches of one, 8,192 prompt tokens and 24,576 response tokens. MTP and sequence parallelism default to off. These are configuration-tested starting values. Check actual memory use, tool parsing and generation on your ROCm stack.
+- The 27B recipe defaults to `NUM_WARMUP_BATCHES=0` to avoid a prefetch surplus. This reduces overlap. Raising it leaves the existing async end-of-run behavior unchanged. Compare submitted and completed sessions separately.
+
 ## Experiment controls
 
 - Omit the flag or set it to `false` for the regular recipe. For a matched baseline, **replace** the flag with `++actor_rollout_ref.rollout.custom.agent_framework.fixed_rollout_budget=true`. This uses identical filtering and budget accounting with no replay.
@@ -42,7 +69,7 @@ Use a constant `rollout.n >= 3`. With eight samples the sampler picks a success 
 
 ```bash
 git submodule update --init verl
-python -m pytest -q tests/uni_agent/test_prefix_config_on_cpu.py tests/uni_agent/test_prefix_sampling.py
+python -m pytest -q tests/uni_agent/test_prefix_config_on_cpu.py tests/uni_agent/test_prefix_sampling.py tests/uni_agent/test_uv_training_examples.py
 ```
 
 The config tests compose the pinned verl YAML. Rollout tests use simulated generation and storage. Run a short distributed job with the chosen harness before scaling up.

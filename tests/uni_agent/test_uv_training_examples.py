@@ -38,6 +38,8 @@ def test_training_submission_preserves_locked_remote_environment(tmp_path, recip
         ROLLOUT_NAME=backend,
         UV_SANDBOX_EXTRA=sandbox,
     )
+    env.pop("TRAIN_PYTHON", None)
+    env.pop("UV_TASK_EXTRA", None)
     subprocess.run(
         ["bash", str(ROOT / "examples/quickstart/training" / recipe), "trainer.total_epochs=1"],
         cwd=ROOT,
@@ -58,7 +60,7 @@ def test_training_submission_preserves_locked_remote_environment(tmp_path, recip
     assert prefix[prefix.index("--python") + 1] == "3.12"
     extras = [prefix[i + 1] for i, item in enumerate(prefix[:-1]) if item == "--extra"]
     assert set(extras) == {backend, "megatron", "swebench", sandbox}
-    assert remote[3 + len(prefix) : 6 + len(prefix)] == ["python", "-m", "verl.trainer.main_ppo"]
+    assert remote[3 + len(prefix) : 6 + len(prefix)] == ["python", "-m", "uni_agent.train"]
     configured = next(
         arg.split("=", 1)[1] for arg in args if arg.startswith("ray_kwargs.ray_init.runtime_env.py_executable=")
     )
@@ -73,3 +75,62 @@ def test_training_runtime_uses_project_dependencies():
     assert config["working_dir"] == "."
     assert not {"pip", "conda", "uv", "py_executable"}.intersection(config)
     assert "/.venv/" in config["excludes"]
+
+
+@pytest.mark.parametrize("mode", ["sync", "colocate_async", "separate_async"])
+def test_qwen38_27b_prefix_recipe(tmp_path, mode):
+    from hydra import compose, initialize_config_dir
+
+    from uni_agent.train import configure_prefix_sampling
+
+    # Only collect arguments. No GPU backend, Ray cluster or real checkpoint required.
+    ray = tmp_path / "ray"
+    ray.write_bytes(b"#!/usr/bin/env bash\nprintf '%s\\0' \"$@\"\n")
+    ray.chmod(0o755)
+    env = {
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "DATA_DIR": "/data",
+        "RUNTIME_DIR": "/out",
+        "TRAINER_MODE": mode,
+        "TRAIN_PYTHON": "/opt/rocm/bin/python",
+    }
+    result = subprocess.run(
+        [
+            "bash",
+            "examples/quickstart/training/train_qwen3p8_27b.sh",
+            "++actor_rollout_ref.rollout.custom.agent_framework.prefix_sampling=true",
+            "trainer.total_training_steps=3",
+        ],
+        env=env,
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+    )
+    args = result.stdout.decode().rstrip("\0").split("\0")
+    entry = args.index("uni_agent.train")
+    assert args[entry - 2 : entry] == [env["TRAIN_PYTHON"], "-m"]
+    with initialize_config_dir(version_base=None, config_dir=str(ROOT / "verl/verl/trainer/config")):
+        cfg = compose(config_name=args[entry + 1].split("=")[1], overrides=args[entry + 2 :])
+    configure_prefix_sampling(cfg)
+    ar = cfg.actor_rollout_ref
+    assert cfg.trainer.v1.trainer_mode == mode
+    assert cfg.trainer.total_training_steps == 3
+    assert cfg.trainer.v1.sampler.custom_sampler.name == ("BudgetSyncBuffer" if mode == "sync" else "BudgetAsyncBuffer")
+    assert cfg.ray_kwargs.ray_init.runtime_env.py_executable == env["TRAIN_PYTHON"]
+    assert ar.model.path == "/data/models/Qwen3.8-27B"
+    assert ar.rollout.multi_turn.format == "qwen3_coder"
+    assert ar.rollout.max_model_len == 32768
+    assert ar.rollout.tensor_model_parallel_size == 8
+    assert not ar.model.mtp.enable and not ar.rollout.get("mtp", {}).get("enable", False)
+    assert not ar.actor.use_dynamic_bsz and ar.actor.ppo_micro_batch_size_per_gpu == 1
+    for worker in (ar.actor, ar.ref):
+        assert worker.megatron.tensor_model_parallel_size == 2
+        assert not worker.megatron.use_remove_padding
+        assert not worker.megatron.sequence_parallel
+        assert worker.megatron.override_transformer_config.attention_backend == "auto"
+    assert cfg.trainer.n_gpus_per_node == 8
+    assert cfg.trainer.nnodes == (2 if mode == "separate_async" else 4)
+    if mode != "sync":
+        assert cfg.trainer.v1[mode].num_warmup_batches == 0
+    if mode == "separate_async":
+        assert (ar.rollout.nnodes, ar.rollout.n_gpus_per_node) == (2, 8)
