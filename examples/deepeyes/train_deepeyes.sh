@@ -179,4 +179,4 @@ TRAIN_ARGS=(
     trainer.default_local_dir="${CHECKPOINT_DIR}"
 )
 
-exec "${PYTHON_BIN}" -m verl.trainer.main_ppo "${TRAIN_ARGS[@]}" "$@"
+exec "${PYTHON_BIN}" -m uni_agent.train "${TRAIN_ARGS[@]}" "$@"

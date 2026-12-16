@@ -1,4 +1,4 @@
-"""Budgeted prefix sampling for sandboxed SWE rollouts."""
+"""Budgeted prefix sampling for single-chain rollouts."""
 
 from __future__ import annotations
 
@@ -8,16 +8,6 @@ from dataclasses import dataclass
 from typing import Any
 
 logger = logging.getLogger(__name__)
-
-
-def is_swe_task(fields: dict) -> bool:
-    """Only replay identified SWE tasks with their own sandbox."""
-    extra = fields.get("extra_info")
-    tools = fields.get("tools_kwargs") or (extra.get("tools_kwargs") if isinstance(extra, dict) else None)
-    task = tools.get("task") if isinstance(tools, dict) else None
-    if not isinstance(task, dict) or task.get("name") not in ("swe_bench", "swe_rebench"):
-        return False
-    return bool((task.get("metadata") or {}).get("instance_id") and (task.get("sandbox") or {}).get("image"))
 
 
 @dataclass(frozen=True)
@@ -47,8 +37,13 @@ class Controller:
 class PrefixSampler:
     """Spend one reserved prompt slot per group, with FIFO priority for replay."""
 
-    def __init__(self):
-        self.controllers = {k: Controller() for k in (1, 2, 6, 7)}
+    def __init__(self, n: int = 8):
+        if n < 3:
+            raise ValueError("Prefix sampling requires rollout.n >= 3 for skewed binary rewards")
+        self.n = n
+        # Preserve the original 1, 2, 6, 7 buckets at n=8.
+        width = max(1, n // 4)
+        self.controllers = {k: Controller() for k in range(1, n) if min(k, n - k) <= width}
         self.replays: deque[tuple[dict, Plan]] = deque()
         self.deferred: deque[dict] = deque()
 
@@ -74,8 +69,8 @@ class PrefixSampler:
         return jobs
 
     @staticmethod
-    def pass_count(outcomes) -> int | None:
-        if len(outcomes) != 8 or any(isinstance(o, BaseException) or len(o[0]) != 1 for o in outcomes):
+    def pass_count(outcomes, n=8) -> int | None:
+        if len(outcomes) != n or any(isinstance(o, BaseException) or len(o[0]) != 1 for o in outcomes):
             return
         group = [o[0][0] for o in outcomes]
         if any(
@@ -91,7 +86,7 @@ class PrefixSampler:
     def observe_child(self, plan: Plan, k: int):
         # Include valid all-fail/all-pass children in the EMA before filtering for training.
         controller = self.controllers[plan.bucket]
-        controller.observe(k / 8, plan.bucket < 4)
+        controller.observe(k / self.n, 2 * plan.bucket < self.n)
         logger.info(
             "prefix_sampling replay bucket=%d turns=%d k=%d ratio=%.2f cached_tokens_per_session=%d",
             plan.bucket,
@@ -105,7 +100,7 @@ class PrefixSampler:
         if k not in self.controllers:
             return None
         for (traj,), _, trace in outcomes:
-            if traj.reward_score != int(k < 4) or not trace:
+            if traj.reward_score != int(2 * k < self.n) or not trace:
                 continue
             count = min(int(len(trace) * self.controllers[k].ratio), len(trace) - 1)
             if count < 1:

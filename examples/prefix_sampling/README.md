@@ -1,55 +1,48 @@
-# Prefix sampling for SWE rollouts
+# Prefix sampling for Uni-Agent
 
-This experimental recipe uses the [Rollout-PRC](https://arxiv.org/abs/2605.05112) SWE budget of 64 prompt groups × 8 sessions **before filtering**. It runs the same Uni-Agent task runner with different harness YAMLs. The policy is the model served by the training cluster.
+Choose an existing Uni-Agent **V1 PPO** training script and append one Hydra override. Keep the recipe's model, data, task YAML, sandbox and cluster settings. From the repository root, for example,
 
-## Quick start
+```bash
+bash examples/quickstart/training/train_qwen3p5_dense.sh \
+  ++actor_rollout_ref.rollout.custom.agent_framework.prefix_sampling=true
+```
 
-From the Uni-Agent checkout, initialize the pinned verl submodule and use a Linux ROCm image with compatible PyTorch, Ray, vLLM, Megatron, TransferQueue and Uni-Agent dependencies on every node. Run the CPU tests in an environment with the training dependencies installed.
+The same flag works with `train_qwen3_moe.sh` and the Uni-Agent harness recipes. Use the recipe's normal mode selection. Examples below are separate jobs.
+
+```bash
+ps_flag=++actor_rollout_ref.rollout.custom.agent_framework.prefix_sampling=true
+
+# Use the model recipe's colocated async default.
+bash examples/quickstart/training/train_qwen3_moe.sh "$ps_flag"
+
+# Select sync via Hydra.
+bash examples/quickstart/training/train_qwen3p5_dense.sh trainer.v1.trainer_mode=sync "$ps_flag"
+
+# Use a recipe that already provisions separate trainer and rollout pools.
+TRAINER_MODE=separate_async bash examples/mini_swe_agent/run_train.sh "$ps_flag"
+```
+
+The Qwen GPU quickstarts default to the locked uv environment. On a preconfigured ROCm cluster, set `TRAIN_PYTHON` to the same absolute Python path on every node to bypass uv for the Ray driver and workers. Install the pinned verl, Uni-Agent, backend and task dependencies there first. When using uv, `UV_TASK_EXTRA` selects the task extra. Existing example data, device and parallelism defaults still belong to each recipe. Check them before submitting.
+
+## Experiment controls
+
+- Omit the flag or set it to `false` for the regular recipe. For a matched baseline, **replace** the flag with `++actor_rollout_ref.rollout.custom.agent_framework.fixed_rollout_budget=true`. This uses identical filtering and budget accounting with no replay.
+- `uni_agent.train` configures the framework and sampler before entering verl PPO. Sync uses `BudgetSyncBuffer`. Both async modes use `BudgetAsyncBuffer` with the wait strategy. Keep `train_batch_size = parameter_sync_step × ppo_mini_batch_size` in separate async. Multi-policy training has a different entry point.
+- Each submission spends `number of prompt groups × rollout.n` sessions before filtering. A replay takes the next available group slot and displaces a fresh task. Replays never produce another replay. Validation follows the original framework. No replacement sampling occurs for filtered groups. A partial write or an update with zero usable rows stops training.
+- By default each submission is one wave. For earlier replay within a large submission, optionally set `++actor_rollout_ref.rollout.custom.agent_framework.rollout_dispatch_size=32`. Async workers can have several submissions in flight. Include warmup submissions and report unfinished work separately.
+- Inspect `prefix_sampling submission_step=`, `start`, `replay` and `discard` logs. Check that fresh plus replay groups match the requested group count and that the baseline has zero replay groups. Compare actual decode tokens, tool time and optimizer updates separately.
+
+## Task requirements
+
+Use a single linear gateway session per rollout, with repeatable initial state, at least two model turns for a reusable trace, and binary rewards. There is no task-name, image or instance-ID check. Each replay re-executes tools in a fresh episode. Messages and tool schemas must match through the first fresh model request. Only the continuation contributes to loss. Changed observations, timestamps, parallel calls and unstable tool IDs can invalidate a replay. Matching messages cannot verify hidden sandbox state.
+
+Use a constant `rollout.n >= 3`. With eight samples the sampler picks a success from groups with 1–2 successes or a failure from groups with 6–7 successes. For other group sizes it uses the minority outcome when its count is between 1 and `max(1, floor(n / 4))`. Recipes defaulting to two samples, such as DeepEyes, need a larger group (e.g. `ROLLOUT_N=4`) and compatible rewards. The queues and per-bucket controllers live in worker memory. Monitor deferred tasks and memory usage. They are lost on restart.
+
+## CPU checks
 
 ```bash
 git submodule update --init verl
-python -m pytest -q tests/uni_agent/test_prefix_sampling.py
-
-run=examples/prefix_sampling/run_mi355x.sh
-TRAINER_MODE=colocate_async bash "$run" mini --dry-run
-TRAINER_MODE=separate_async bash "$run" claude --dry-run
-bash "$run" react --dry-run
+python -m pytest -q tests/uni_agent/test_prefix_config_on_cpu.py tests/uni_agent/test_prefix_sampling.py
 ```
 
-Use `mini` (OpenYuanrong), `claude` (Modal), `react` (veFaaS), or a task YAML available to Ray workers. `TASK_CONFIG` overrides the positional choice. Provide sandbox credentials through a private Ray runtime environment outside the uploaded working directory. Use disposable sandboxes because each replay executes the saved actions again.
-
-For a first pair of runs, point the paths below at shared storage. Use the same model, dataset, seed, topology, warmup and task YAML for both jobs. The default Ray job submission returns immediately. Wait for the first job to finish before launching the second on the same GPUs.
-
-```bash
-export MODEL_PATH=/shared/models/Qwen3.5-9B
-export TRAIN_DATA=/shared/data/swe_rebench_filtered.parquet
-export VAL_DATA=/shared/data/swe_bench_verified.parquet
-export RUNTIME_ENV=/private/ray-runtime.yaml
-export TRAINER_MODE=colocate_async NUM_WARMUP_BATCHES=0 TOTAL_TRAINING_STEPS=3
-export MAX_CONCURRENT_SESSIONS=64
-PREFIX_SAMPLING=false EXPERIMENT_NAME=control bash "$run" mini trainer.resume_mode=disable data.seed=42
-# After the control finishes
-PREFIX_SAMPLING=true EXPERIMENT_NAME=prefix bash "$run" mini trainer.resume_mode=disable data.seed=42
-```
-
-Adjust `TOOL_PARSER` to the model and `MAX_CONCURRENT_SESSIONS` to the sandbox quota. Additional Hydra arguments override recipe defaults. Use environment variables for the mode, sampler, batch size and other settings pinned at the end of the launcher. `--dry-run` prints the command without checking cluster readiness.
-
-## Scheduling and accounting
-
-| TRAINER_MODE | Default 8-GPU nodes | Warmup batches |
-| --- | --- | --- |
-| sync (default) | 4 shared | 0 |
-| colocate_async | 4 shared | 1 |
-| separate_async | 2 trainer + 2 rollout | 1 |
-
-- Every full submission reserves `TRAIN_BATCH_SIZE` slots. Replay gets FIFO priority, followed by displaced tasks and new tasks. Each slot uses its current UID. A replay never spawns another replay. Validation always uses the original framework.
-- Default dispatch sends an entire batch. New prefixes take the next available slots. With `PS_DISPATCH_SIZE=32`, the second wave can consume prefixes from the first. Async jobs can have multiple submissions in flight.
-- For T full steps with W whole warmup batches, plan for `(T + W) × TRAIN_BATCH_SIZE × 8` requested training sessions. Report unfinished work, actual decode tokens, tool time, optimizer updates and evaluation separately. `NUM_WARMUP_BATCHES=0` removes initial prefetch and can reduce overlap.
-- In separate_async, `TRAIN_BATCH_SIZE = PARAMETER_SYNC_STEP × PPO_MINI_BATCH_SIZE` (default 64 = 4 × 16). Each local update needs at least one valid group. Filtered groups consume their slots. The sampler waits for stale groups and never refills. A partial write or a completely empty update stops the run.
-- Compare framework INFO logs for `prefix_sampling submission_step=`, `start`, `replay` and `discard`. Check that fresh + replay groups equal the budget, baseline replay is zero, and at least one experimental replay has 1–7 successes. Check the trainer logs for actual updates. Async submissions and updates need not line up.
-
-## Scope and limitations
-
-Use binary, single-chain `swe_rebench` or `swe_bench` tasks with `metadata.instance_id` and `sandbox.image`. The sampler captures a successful trace for 1–2 successes or a failed trace for 6–7, adjusting the prefix fraction per bucket. The gateway checks the messages and tools through the first fresh request. It re-encodes prior actions as prompt context so only the continuation contributes to loss.
-
-Dynamic tool IDs, timestamps, concurrent agents and changed observations can invalidate replay. Matching messages cannot verify hidden filesystem state. The framework keeps controllers and queues in worker memory without checkpoint recovery. Monitor `deferred_tasks` and worker memory during long runs because the loader continues supplying full batches. No KV cache or sandbox snapshots are reused. CPU tests exercise mocked generation and storage. Real distributed ROCm training still needs validation.
+The config tests compose the pinned verl YAML. Rollout tests use simulated generation and storage. Run a short distributed job with the chosen harness before scaling up.

@@ -1,4 +1,4 @@
-"""Opt-in Uni-Agent framework for fixed-budget, single-chain SWE replay."""
+"""Opt-in Uni-Agent framework for fixed-budget, single-chain replay."""
 
 from __future__ import annotations
 
@@ -7,10 +7,8 @@ import logging
 from contextvars import ContextVar
 from dataclasses import dataclass
 
-from omegaconf import OmegaConf
-
 from uni_agent.framework import framework as fw
-from uni_agent.prefix_sampling import Plan, PrefixSampler, is_swe_task
+from uni_agent.prefix_sampling import Plan, PrefixSampler
 
 logger = logging.getLogger(__name__)
 
@@ -50,37 +48,17 @@ class _Gateway:
 
 
 class PrefixFramework(fw.GatewayAgentFramework):
-    """Select with custom.agent_framework.framework_class_fqn. Validation uses upstream code."""
+    """Selected by uni_agent.train. Validation uses upstream code."""
 
     @classmethod
     def _parse_framework_config(cls, config):
         kwargs = super()._parse_framework_config(config)
 
-        def get(key):
-            return OmegaConf.select(config, key)
-
-        af = get("actor_rollout_ref.rollout.custom.agent_framework")
-        mode = get("trainer.v1.trainer_mode")
-        if mode not in ("sync", "colocate_async", "separate_async"):
-            raise ValueError(f"Unsupported trainer mode {mode!r}")
-        if af.get("use_tree_trajectory_manager", False):
-            raise ValueError("Prefix replay requires linear GatewaySession trajectories")
-        if get("algorithm.filter_groups.enable") or get("trainer.v1.sampler.sync_refill_failed_groups"):
-            raise ValueError("Disable group filtering/refill in the trainer. PrefixFramework filters before TQ.")
-        if mode == "separate_async":
-            updates = get("trainer.v1.separate_async.parameter_sync_step")
-            if get("data.train_batch_size") != updates * get("actor_rollout_ref.actor.ppo_mini_batch_size"):
-                raise ValueError("separate_async requires train_batch_size = parameter_sync_step * ppo_mini_batch_size")
-        sampler_name = "BudgetSyncBuffer" if mode == "sync" else "BudgetAsyncBuffer"
-        if (
-            get("trainer.v1.sampler.custom_sampler.path") != "pkg://uni_agent.prefix_buffer"
-            or get("trainer.v1.sampler.custom_sampler.name") != sampler_name
-        ):
-            raise ValueError(f"Configure uni_agent.prefix_buffer.{sampler_name} for {mode}")
+        af = config.actor_rollout_ref.rollout.custom.agent_framework
         kwargs.update(
-            prefix_sampling=af.get("prefix_sampling", True),
+            prefix_sampling=af.get("prefix_sampling", False),
             rollout_dispatch_size=af.get("rollout_dispatch_size", 0),
-            trainer_mode=mode,
+            trainer_mode=config.trainer.v1.trainer_mode,
         )
         return kwargs
 
@@ -88,11 +66,12 @@ class PrefixFramework(fw.GatewayAgentFramework):
         self, gateway_manager, *, prefix_sampling=True, rollout_dispatch_size=0, trainer_mode="sync", **kwargs
     ):
         super().__init__(_Gateway(gateway_manager), **kwargs)
-        if type(prefix_sampling) is not bool or int(self._rollout_config.get("n", 0)) != 8:
-            raise ValueError("Expected boolean prefix_sampling and rollout.n=8")
+        self._n = int(self._rollout_config["n"])
+        if type(prefix_sampling) is not bool:
+            raise ValueError("Expected boolean prefix_sampling")
         if type(rollout_dispatch_size) is not int or rollout_dispatch_size < 0:
             raise ValueError("rollout_dispatch_size must be a nonnegative integer")
-        self._prefix_sampler = PrefixSampler() if prefix_sampling else None
+        self._prefix_sampler = PrefixSampler(self._n) if prefix_sampling else None
         self._dispatch_size = rollout_dispatch_size
         self._trainer_mode = trainer_mode
 
@@ -100,7 +79,7 @@ class PrefixFramework(fw.GatewayAgentFramework):
         if fw.tu.get(prompts, "validate", False):
             return await super().generate_sequences(prompts)
         step = fw.tu.get(prompts, "global_steps")
-        stats = await self._run_batch_rollouts(prompts, global_steps=step, partition_id="train", num_sessions=8)
+        stats = await self._run_batch_rollouts(prompts, global_steps=step, partition_id="train", num_sessions=self._n)
         # An async update can combine terminal groups from multiple submissions.
         # Only its trainer-side sampler knows which rows were actually selected.
         if self._trainer_mode == "sync" and not stats["num_success_outputs"]:
@@ -116,11 +95,11 @@ class PrefixFramework(fw.GatewayAgentFramework):
             not samples
             or global_steps is None
             or len({str(row["uid"]) for row in samples}) != len(samples)
-            or any(row.pop("__rollout_n__", num_sessions) != 8 for row in samples)
+            or any(row.pop("__rollout_n__", num_sessions) != self._n for row in samples)
         ):
             for row in samples:
                 await fw.tq.async_kv_put(key=str(row["uid"]), partition_id="train", tag={"status": "failure"})
-            raise ValueError("Expected a training step and eight sessions per distinct UID")
+            raise ValueError("Expected a training step and rollout.n sessions per distinct UID")
 
         sampler = self._prefix_sampler
         width = self._dispatch_size or len(samples)
@@ -146,24 +125,24 @@ class PrefixFramework(fw.GatewayAgentFramework):
             global_steps,
             len(samples) - replays,
             replays,
-            len(samples) * 8,
+            len(samples) * self._n,
             len(samples) - valid,
-            valid * 8,
+            valid * self._n,
             len(sampler.replays) if sampler else 0,
             len(sampler.deferred) if sampler else 0,
         )
         return {
             "num_fresh_groups": len(samples) - replays,
             "num_rerollout_groups": replays,
-            "requested_sessions": len(samples) * 8,
+            "requested_sessions": len(samples) * self._n,
             "num_filtered_groups": len(samples) - valid,
-            "num_success_sessions": len(samples) * 8 - errors,
+            "num_success_sessions": len(samples) * self._n - errors,
             "num_failed_sessions": errors,
-            "num_success_outputs": valid * 8,
+            "num_success_outputs": valid * self._n,
         }
 
     async def _episode(self, fields, plan, index, session, step, params):
-        capture = _Capture(plan) if self._prefix_sampler and is_swe_task(fields) else None
+        capture = _Capture(plan) if self._prefix_sampler else None
         token = _capture.set(capture)
         try:
             trajectories, output = await self._run_agent_episode_with_concurrency_limit(
@@ -183,15 +162,15 @@ class PrefixFramework(fw.GatewayAgentFramework):
             await fw.tq.async_kv_put(key=uid, partition_id="train", tag={"status": "running"})
             params = self._build_session_sampling_params(partition_id="train", sample_fields=fields)
             outcomes = await asyncio.gather(
-                *(self._episode(fields, plan, index, j, step, params) for j in range(8)), return_exceptions=True
+                *(self._episode(fields, plan, index, j, step, params) for j in range(self._n)), return_exceptions=True
             )
             for result in outcomes:
                 if isinstance(result, BaseException) and not isinstance(result, Exception):
                     raise result
-            k = PrefixSampler.pass_count(outcomes)
+            k = PrefixSampler.pass_count(outcomes, self._n)
             sampler = self._prefix_sampler
 
-            accepted = k not in (None, 0, 8)
+            accepted = k not in (None, 0, self._n)
             errors = [result for result in outcomes if isinstance(result, Exception)]
             if accepted:
                 for j, (trajectories, output, _) in enumerate(outcomes):

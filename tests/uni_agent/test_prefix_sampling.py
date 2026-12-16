@@ -15,7 +15,7 @@ from uni_agent.gateway.session import GatewaySession, SessionHandle
 from uni_agent.gateway.session.prefix import PrefixSession
 from uni_agent.prefix_buffer import BudgetAsyncBuffer, BudgetSyncBuffer
 from uni_agent.prefix_framework import PrefixFramework
-from uni_agent.prefix_sampling import Controller, Plan, PrefixSampler, is_swe_task
+from uni_agent.prefix_sampling import Controller, Plan, PrefixSampler
 
 
 class FakeCodec:
@@ -123,10 +123,9 @@ class Harness:
 class TestPrefixSampling(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.h = Harness()
-        self.task = {"name": "swe_rebench", "sandbox": {"image": "test"}, "metadata": {"instance_id": "A"}}
         self.fields = {
             "uid": "1",
-            "tools_kwargs": {"task": self.task},
+            "tools_kwargs": {"task": {"name": "terminal"}},
             "raw_prompt": [{"role": "user", "content": "fix"}],
         }
         config = fw._RunnerConfig("test", {}, "inline_async", 0)
@@ -275,9 +274,9 @@ class TestPrefixSampling(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([p for _, p in jobs], [plan] * 12 + [None] * 52)
         self.assertEqual([item["task_number"] for item in sampler.deferred], list(range(64, 76)))
 
-    async def test_swe_budget_64x8(self):
+    async def test_budget_64x8(self):
         self.agent._dispatch_size = 32
-        await self.batch("swe", size=64)
+        await self.batch("parent", size=64)
         self.assertEqual(len(self.h.sessions), 512)
         self.assertEqual(self.stats["num_rerollout_groups"], 32)
         self.assertEqual(self.stats["num_fresh_groups"], 32)
@@ -444,10 +443,24 @@ class TestPrefixSampling(unittest.IsolatedAsyncioTestCase):
                 c.observe(0, hard)
             self.assertEqual(c.ratio, expected)
 
-    def test_unidentified_task(self):
-        self.assertFalse(is_swe_task({}))
-        self.task["metadata"].clear()
-        self.assertFalse(is_swe_task(self.fields))
+    async def test_no_task_metadata(self):
+        self.fields["tools_kwargs"] = {}
+        await self.check_prefix()
+
+    async def test_four_sessions_per_prompt(self):
+        self.agent._n = 4
+        self.agent._prefix_sampler = PrefixSampler(4)
+        self.agent._dispatch_size = 1
+        self.h.child_k = 2
+        with patch.object(fw, "tq", NS(async_kv_put=AsyncMock())):
+            stats = await self.agent._run_batch_rollouts(
+                [self.fields, dict(self.fields, uid="2")], global_steps=1, partition_id="train", num_sessions=4
+            )
+        self.assertEqual(stats["num_rerollout_groups"], 1)
+        self.assertEqual(stats["requested_sessions"], 8)
+        self.assertEqual(stats["num_success_outputs"], 8)
+        self.assertEqual(self.h.generations, 12)
+        self.assertEqual(set(self.agent._prefix_sampler.controllers), {1, 3})
 
     async def test_replay_mismatch_cannot_be_bypassed_by_retry(self):
         request = {"messages": self.fields["raw_prompt"], "tools": None, "sampling_params": {}}

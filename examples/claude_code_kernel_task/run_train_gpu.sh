@@ -89,7 +89,7 @@ if [[ -n "${RUNTIME_ENV}" ]]; then
 fi
 
 MAIN_CMD=(
-  python3 -m verl.trainer.main_ppo
+  python3 -m uni_agent.train
   --config-name=ppo_megatron_trainer
   trainer.use_v1=True
   trainer.v1.trainer_mode=sync

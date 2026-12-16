@@ -24,14 +24,17 @@ MASK_UNFINISHED_EPISODE=${MASK_UNFINISHED_EPISODE:-False}  # opt-in: zero the lo
 rollout_mode=${ROLLOUT_MODE:-"async"}
 rollout_name=${ROLLOUT_NAME:-"vllm"}
 
-# Lock the remote training driver and Ray workers; submission only needs the Ray CLI.
-# The default task uses veFaaS; select modal/e2b when using a different task config.
-UV_RUN=(uv run --locked --all-packages --python 3.12
-    --extra "${rollout_name}" --extra megatron --extra swebench
-    --extra "${UV_SANDBOX_EXTRA:-vefaas}")
+# TRAIN_PYTHON selects a preinstalled environment on every node (e.g. ROCm).
+if [[ -n "${TRAIN_PYTHON:-}" ]]; then
+    PYTHON_CMD=("${TRAIN_PYTHON}")
+else
+    PYTHON_CMD=(uv run --locked --all-packages --python 3.12
+        --extra "${rollout_name}" --extra megatron --extra "${UV_TASK_EXTRA:-swebench}"
+        --extra "${UV_SANDBOX_EXTRA:-vefaas}" python)
+fi
 # The pinned verl disables Ray's automatic UV hook, so forward the worker
 # interpreter explicitly through verl's ray.init runtime-env configuration.
-printf -v RAY_PY_EXECUTABLE '%q ' "${UV_RUN[@]}" python
+printf -v RAY_PY_EXECUTABLE '%q ' "${PYTHON_CMD[@]}"
 RAY_PY_EXECUTABLE=${RAY_PY_EXECUTABLE% }
 
 # Algorithm parameters
@@ -138,7 +141,7 @@ fi
 
 ray job submit --no-wait --working-dir . --runtime-env "${RUNTIME_ENV}" \
     -- env RAY_OVERRIDE_JOB_RUNTIME_ENV=1 \
-    "${UV_RUN[@]}" python -m verl.trainer.main_ppo \
+    "${PYTHON_CMD[@]}" -m uni_agent.train \
     --config-name=ppo_megatron_trainer \
     "ray_kwargs.ray_init.runtime_env.py_executable='${RAY_PY_EXECUTABLE}'" \
     trainer.use_v1=True \
@@ -187,7 +190,6 @@ ray job submit --no-wait --working-dir . --runtime-env "${RUNTIME_ENV}" \
     +actor_rollout_ref.actor.optim.override_optimizer_config.use_precision_aware_optimizer=True \
     +actor_rollout_ref.actor.optim.override_optimizer_config.optimizer_cpu_offload=True \
     actor_rollout_ref.actor.megatron.use_mbridge=$USE_MBRIDGE \
-    actor_rollout_ref.actor.megatron.vanilla_mbridge=$USE_MBRIDGE \
     actor_rollout_ref.actor.megatron.use_dist_checkpointing=$USE_DIST_CKPT \
     actor_rollout_ref.actor.megatron.param_offload=${offload} \
     actor_rollout_ref.actor.megatron.optimizer_offload=${offload} \
