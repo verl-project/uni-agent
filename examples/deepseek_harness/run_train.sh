@@ -263,6 +263,7 @@ MAIN_CMD=(
     trainer.v1.separate_async.num_warmup_batches=${NUM_WARMUP_BATCHES}
     trainer.v1.separate_async.parameter_sync_step=${PARAMETER_SYNC_STEP}
     transfer_queue.enable=True
+    ++transfer_queue.metrics.enabled=True
     actor_rollout_ref.nccl_timeout=9600
     actor_rollout_ref.model.path="${MODEL_PATH}"
     actor_rollout_ref.model.use_remove_padding=False
