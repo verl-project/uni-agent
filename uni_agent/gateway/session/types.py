@@ -74,6 +74,9 @@ class Trajectory:
             output and ``0`` marks interstitial context tokens.
         response_logprobs: Optional log probabilities aligned with
             ``response_ids``; continuation context tokens use ``0.0``.
+        generation_spans: Half-open ``[start, end)`` offsets into
+            ``response_ids`` for each model generation, excluding continuation
+            context tokens. Zero-width entries are rollback tombstones.
         finished: Tri-state episode completion fact attached by the
             Agent Framework after the managed runner returns.
         reward_score: Optional scalar reward assigned by the Agent Framework
@@ -103,6 +106,7 @@ class Trajectory:
     response_ids: list[int]
     response_mask: list[int]
     response_logprobs: list[float] | None = None
+    generation_spans: list[tuple[int, int]] = field(default_factory=list)
     finished: bool | None = None
     reward_score: float | None = None
     reward_metrics: dict[str, Any] = field(default_factory=dict)

@@ -31,6 +31,7 @@ Long-horizon agent execution inevitably encounters external infrastructure fault
 - **Per-dataset wall timeouts**: `agent_runners.<name>.trajectory_timeout_by_dataset` maps `dataset_type` (read from `extra_info` or `tools_kwargs`) to a wall timeout override, allowing a mixed validation batch to give longer tasks a larger budget.
 - **Two-stage cancellation**: When an episode times out or is cancelled, the Framework first cancels the runner gracefully so the `Task` can stop and tear down its `Sandbox`, and force-cancels unresponsive tasks after cleanup bounds expire so concurrency slots are reclaimed.
 - **Sibling isolation**: A crashed or timed-out episode aborts only its own Gateway session without discarding sibling rollouts in the same GRPO prompt group.
+- **Repetition guard**: `actor_rollout_ref.rollout.custom.agent_framework.repetition_detect` (disabled by default) scans each model generation span for a repeated n-gram (`ngram_size=300`, `window_size=8300`, `min_content_length=16384`, `min_repeat=15`). Detected spans are projected into a `repetition_mask` field and `repetition_*` TransferQueue tags; with `zero_reward: true`, any hit in a session forces every trajectory's reward to 0 while preserving the original value under `extra_fields.repetition_original_reward`. With the guard disabled, no repetition field or tag is written.
 
 ## Trajectory Finalization & Packaging
 
