@@ -406,6 +406,10 @@ class _GatewayActor:
             base_url=f"{self._server_base_url}/sessions/{session_id}/v1",
         )
         session_cls = TreeGatewaySession if config.use_tree_trajectory_manager else GatewaySession
+        if metadata and "prefix_sampling" in metadata:
+            from uni_agent.gateway.session.prefix import PrefixSession
+
+            session_cls = PrefixSession
         self._sessions[session_id] = session_cls(
             handle=handle,
             codec=self._policy_codecs[policy_name],
