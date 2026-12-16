@@ -116,10 +116,14 @@ def build_agent_framework(
     policy_processors = {
         policy_name: gateway_config.processor for policy_name, gateway_config in policy_gateway_configs.items()
     }
+    policy_tokenizers = {
+        policy_name: gateway_config.tokenizer for policy_name, gateway_config in policy_gateway_configs.items()
+    }
     return MultiAgentGatewayFramework.from_config(
         config=config,
         gateway_manager=gateway_manager,
         policy_processors=policy_processors,
+        policy_tokenizers=policy_tokenizers,
         policy_rollout_configs=policy_rollout_configs,
         reward_loop_worker_handles=reward_loop_worker_handles,
     )

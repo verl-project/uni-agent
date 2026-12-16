@@ -47,9 +47,11 @@ class MultiAgentGatewayFramework(GatewayAgentFramework):
         role_policy_mapping: Mapping[str, str],
         policy_processors: Mapping[str, Any],
         policy_rollout_configs: Mapping[str, DictConfig] | None = None,
+        policy_tokenizers: Mapping[str, Any] | None = None,
         reward_loop_worker_handles=None,
         custom_reward_function_configured: bool = False,
         rollout_config=None,
+        tokenizer=None,
         log_dir: str | None = None,
         mask_unfinished_episode: bool = False,
         trajectory_postprocessor: TrajectoryPostprocessor | None = None,
@@ -69,6 +71,7 @@ class MultiAgentGatewayFramework(GatewayAgentFramework):
             reward_loop_worker_handles=reward_loop_worker_handles,
             custom_reward_function_configured=custom_reward_function_configured,
             rollout_config=rollout_config,
+            tokenizer=tokenizer,
             log_dir=log_dir,
             mask_unfinished_episode=mask_unfinished_episode,
             trajectory_postprocessor=trajectory_postprocessor,
@@ -78,6 +81,7 @@ class MultiAgentGatewayFramework(GatewayAgentFramework):
         self._role_policy_mapping = dict(role_policy_mapping)
         self._policy_processors = dict(policy_processors)
         self._policy_rollout_configs = policy_rollout_configs or {}
+        self._policy_tokenizers = dict(policy_tokenizers or {})
         self._select_functions = {
             runner_name: self._wrap_select_fn_per_role(select_fn)
             for runner_name, select_fn in self._select_functions.items()
@@ -90,8 +94,10 @@ class MultiAgentGatewayFramework(GatewayAgentFramework):
         config,
         gateway_manager,
         processor=None,
+        tokenizer=None,
         policy_rollout_configs: Mapping[str, DictConfig] | None = None,
         policy_processors: Mapping[str, Any] | None = None,
+        policy_tokenizers: Mapping[str, Any] | None = None,
         reward_loop_worker_handles=None,
     ) -> MultiAgentGatewayFramework:
         """Build a multi-agent framework from config and per-policy mappings.
@@ -125,6 +131,8 @@ class MultiAgentGatewayFramework(GatewayAgentFramework):
             policy_rollout_configs=policy_rollout_configs,
             reward_loop_worker_handles=reward_loop_worker_handles,
             policy_processors=policy_processors,
+            policy_tokenizers=policy_tokenizers,
+            tokenizer=tokenizer,
             **framework_kwargs,
         )
 
@@ -174,6 +182,7 @@ class MultiAgentGatewayFramework(GatewayAgentFramework):
                 config=rollout_config,
                 partition_id=partition_id,
                 sample_fields=sample_fields,
+                tokenizer=self._policy_tokenizers.get(policy_name, self._tokenizer),
             )
         return policy_sampling_params
 
