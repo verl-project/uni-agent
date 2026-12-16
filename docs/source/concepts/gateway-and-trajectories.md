@@ -168,6 +168,17 @@ the full OpenAI API.
 
 ## Token-Level Trajectories
 
+Reasoning models that emit `<think>...</think>` are split at decode time when
+the template leaves the tags to the model or owns only the opening tag in its
+generation prompt. The text before the closing tag becomes
+`assistant_msg.reasoning_content`; the remainder becomes the visible
+`content`, so it does not leak into the client-visible reply or the next
+assistant history turn. Templates without think tags pass through unchanged.
+Adapters that expose reasoning (OpenAI `reasoning_content` and Anthropic
+`thinking` blocks) serialize this field; Anthropic clients can replay
+`thinking` blocks in history and the adapter maps them back to
+`reasoning_content`.
+
 A finalized trajectory contains:
 
 - `prompt_ids`: encoded initial prompt.

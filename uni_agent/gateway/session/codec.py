@@ -105,6 +105,39 @@ def initialize_generation_prompt(processing_class, **apply_chat_template_kwargs)
     return with_generation_prompt[len(without_generation_prompt) :]
 
 
+def _split_generation_thinking(text: str, *, prompt_opens_thinking: bool) -> tuple[str | None, str]:
+    """Normalize model text when a chat template owns the think opening tag.
+
+    Some reasoning templates (for example Qwen3.5) append ``<think>`` to the
+    generation prompt, so the completion starts with reasoning and normally
+    contains only ``</think>``. Other templates leave both tags to the model.
+    Keep this helper model-agnostic and fail open on malformed output so no
+    generated text is silently discarded.
+    """
+    if not isinstance(text, str) or not text:
+        return None, text or ""
+
+    if prompt_opens_thinking:
+        opening = "<think>"
+        if text.startswith(opening):
+            text = text[len(opening) :]
+        close = text.find("</think>")
+        if close < 0:
+            return None, text
+        reasoning = text[:close].rstrip("\n")
+        content = text[close + len("</think>") :].lstrip("\n")
+        return reasoning or None, content
+
+    if text.startswith("<think>"):
+        close = text.find("</think>", len("<think>"))
+        if close < 0:
+            return None, text
+        reasoning = text[len("<think>") : close].strip("\n")
+        content = text[close + len("</think>") :].lstrip("\n")
+        return reasoning or None, content
+    return None, text
+
+
 def _normalize_messages_for_continuous_tokens(
     messages: list[dict[str, Any]], *, force_system_anchor: bool = False
 ) -> list[dict[str, Any]]:
@@ -209,6 +242,13 @@ class MessageCodec:
                 processing_class,
                 **self._apply_chat_template_kwargs,
             )
+        generation_prompt_text = tokenizer.decode(
+            self._generation_prompt,
+            skip_special_tokens=False,
+        )
+        self._generation_prompt_opens_thinking = (
+            "<think>" in generation_prompt_text and "</think>" not in generation_prompt_text
+        )
         self._tool_parser_name = tool_parser_name
         self._rollout_backend = rollout_backend
         self._enable_tool_parser_cache = enable_tool_parser_cache
@@ -564,15 +604,46 @@ class MessageCodec:
                     }
                     for fc in function_calls
                 ]
+                reasoning, visible_content = _split_generation_thinking(
+                    self._strip_trailing_stop_token(content or ""),
+                    prompt_opens_thinking=self._generation_prompt_opens_thinking,
+                )
                 message = {
                     "role": "assistant",
-                    "content": content or "",
+                    "content": visible_content,
                     "tool_calls": tool_calls,
                 }
+                if reasoning:
+                    message["reasoning_content"] = reasoning
                 return message, "tool_calls"
         response_text = self._tokenizer.decode(response_ids, skip_special_tokens=True)
+        reasoning, visible_content = _split_generation_thinking(
+            response_text,
+            prompt_opens_thinking=self._generation_prompt_opens_thinking,
+        )
         finish_reason = _FINISH_REASON_MAP.get(stop_reason, stop_reason) if stop_reason else "stop"
-        return {"role": "assistant", "content": response_text}, finish_reason
+        message: dict[str, Any] = {"role": "assistant", "content": visible_content}
+        if reasoning:
+            message["reasoning_content"] = reasoning
+        return message, finish_reason
+
+    def _strip_trailing_stop_token(self, content: str) -> str:
+        """Drop the EOS / stop token text that closes a tool-call generation.
+
+        The tool-call branch decodes with ``skip_special_tokens=False`` so
+        template-owned think tags survive for ``_split_generation_thinking``,
+        but that also keeps the generation's closing EOS text next to the
+        ``<tool_call>`` blocks. Left in place it reaches clients as visible
+        content and is re-tokenized into a second EOS when replayed in history.
+        The no-tool branch already decodes with ``skip_special_tokens=True``.
+        """
+        eos = getattr(self._tokenizer, "eos_token", None)
+        if not isinstance(eos, str) or not eos.strip():
+            return content
+        stripped = content.rstrip()
+        while stripped.endswith(eos):
+            stripped = stripped[: -len(eos)].rstrip()
+        return stripped if stripped != content.rstrip() else content
 
     def canonicalize_message_for_prefix_comparison(self, message: dict[str, Any]) -> dict[str, Any]:
         """Canonicalize one message before session prefix comparison."""
