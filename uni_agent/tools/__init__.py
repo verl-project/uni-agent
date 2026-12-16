@@ -21,8 +21,11 @@ episode when the policy calls one -- see ``_FINISH_TOOLS``).
 from __future__ import annotations
 
 from .base import (
+    ImageContent,
+    TextContent,
     Tool,
     ToolCallFormatError,
+    ToolContent,
     ToolError,
     ToolResult,
     ToolStatus,
@@ -33,7 +36,10 @@ from .base import (
 from . import edit_file, finish, shell, submit  # noqa: F401
 
 __all__ = [
+    "ImageContent",
+    "TextContent",
     "Tool",
+    "ToolContent",
     "ToolError",
     "ToolCallFormatError",
     "ToolResult",
