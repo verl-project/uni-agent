@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from ..base import Task, TaskConfig, TaskResult
 from ..registry import register_task
@@ -30,6 +30,14 @@ class GuiTaskConfig(TaskConfig):
     )
     setup_timeout: float = Field(default=60.0, gt=0, description="Setup command timeout (s).")
     verify_timeout: float = Field(default=60.0, gt=0, description="Verify command timeout (s).")
+
+    @field_validator("verify_command")
+    @classmethod
+    def _verify_command_not_blank(cls, value: str) -> str:
+        """A blank shell command exits 0, which would grant full reward without checking anything."""
+        if not value.strip():
+            raise ValueError("verify_command must not be blank")
+        return value
 
     @model_validator(mode="after")
     def _share_display_with_gui_tools(self) -> GuiTaskConfig:

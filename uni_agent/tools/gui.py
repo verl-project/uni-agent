@@ -15,9 +15,10 @@ from __future__ import annotations
 
 import abc
 import asyncio
+import re
 from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ..sandbox.base import ExecResult
 from .base import ImageContent, TextContent, Tool, ToolError, ToolResult, register_tool
@@ -174,12 +175,27 @@ class TypeTool(_GuiTool):
         return await self._done(f"Typed {len(text)} characters.", timeout=timeout)
 
 
+_KEY_RE = re.compile(r"[A-Za-z0-9_]+(?:\+[A-Za-z0-9_]+)*")
+
+
 class KeyArguments(BaseModel):
     keys: str = Field(
         min_length=1,
         description="One key or chord in xdotool syntax, e.g. 'Return', 'ctrl+c', 'alt+Tab'. "
         "Separate several presses with spaces.",
     )
+
+    @field_validator("keys")
+    @classmethod
+    def _only_keystrokes(cls, value: str) -> str:
+        """Reject anything that is not a keysym or ``+`` chord, so xdotool only ever receives keystrokes."""
+        keys = value.split()
+        if not keys:
+            raise ValueError("keys must name at least one key")
+        bad = [key for key in keys if not _KEY_RE.fullmatch(key)]
+        if bad:
+            raise ValueError(f"invalid key name(s) {bad}: use xdotool keysyms such as Return, ctrl+a, alt+Tab")
+        return value
 
 
 @register_tool("gui_key")

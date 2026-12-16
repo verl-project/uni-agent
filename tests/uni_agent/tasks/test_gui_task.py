@@ -60,6 +60,14 @@ def test_gui_task_is_registered_and_requires_a_verify_command():
 
 @pytest.mark.cpu
 @pytest.mark.level0
+@pytest.mark.parametrize("blank", ["", "   ", "\n\t"])
+def test_blank_verify_command_is_rejected(blank):
+    with pytest.raises(ValueError, match="verify_command"):
+        GuiTaskConfig(verify_command=blank, sandbox={"provider": "local"})
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("verify_exit", "reward"), [(0, 1.0), (1, 0.0)])
 async def test_reward_follows_verify_exit_code(monkeypatch, verify_exit, reward):
