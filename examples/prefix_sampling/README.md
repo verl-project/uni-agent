@@ -26,12 +26,28 @@ The Qwen GPU quickstarts default to the locked uv environment. On a preconfigure
 
 ## Qwen3.8-27B on 32 GPUs
 
-The [27B launch script](../quickstart/training/train_qwen3p8_27b.sh) reuses the Dense recipe. The [model config](https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/config.json) specifies the Qwen3.5 architecture. Its [chat template](https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/chat_template.jinja) uses XML tool calls compatible with the existing `qwen3_coder` parser.
+The [standalone 27B launch script](../quickstart/training/train_qwen3p8_27b.sh) submits directly to Ray. The [model config](https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/config.json) specifies the Qwen3.5 architecture. Its [chat template](https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/chat_template.jinja) uses XML tool calls compatible with the existing `qwen3_coder` parser.
 
-Set `DATA_DIR` and `RUNTIME_DIR` as for the Dense quickstart. The default checkpoint is `$DATA_DIR/models/Qwen3.8-27B`. Override `MODEL_PATH`, `TRAIN_FILE`, `TEST_FILE`, `TASK_CONFIG` and `RUNTIME_ENV` for your cluster. On MI355X, point `TRAIN_PYTHON` at the preinstalled ROCm environment on every node. Without it the shared script uses the locked CUDA environment.
+Edit the defaults at the top of the script or export the corresponding variables. Use paths accessible to all Ray nodes. On MI355X, point `TRAIN_PYTHON` at the preinstalled ROCm environment on every node. Without it the script uses the locked CUDA environment.
+
+| Setting | Effect |
+| --- | --- |
+| `DATA_DIR`, `RUNTIME_DIR`, `MODEL_PATH` | Shared data root, output root and checkpoint. The default model is `$DATA_DIR/models/Qwen3.8-27B`. |
+| `TRAIN_FILE`, `TEST_FILE` | Training and validation parquet paths. Each row needs a task name matching an entry in the selected YAML. |
+| `HARNESS` | Selects a complete task YAML. Bundled defaults are `react` with veFaaS, `claude_code` with Modal, and `mini_swe_agent` with OpenYuanrong. |
+| `TASK_CONFIG` | Optional custom YAML. Takes precedence over the harness presets. Use this for other tasks or providers with specific mounts, tunnels or image mappings. |
+| `SANDBOX` | `auto` keeps the YAML and sample settings. Explicit values like `e2b` or `docker` replace the provider for training and validation, keeping the image and other settings. Claude Code with `openyuanrong` selects its dedicated YAML. The bundled Mini-SWE-Agent recipe requires OpenYuanrong. |
+| `RUNTIME_ENV` | Private Ray runtime YAML for provider credentials and environment settings. Install the relevant SDK on each ROCm node. For custom YAML with locked uv, set `UV_SANDBOX_EXTRA` if needed. |
+
+Example for ReAct and E2B with prepared datasets and a private Ray runtime file:
 
 ```bash
 export TRAIN_PYTHON=/path/to/rocm/env/bin/python
+export DATA_DIR=/mnt/shared
+export TRAIN_FILE=/mnt/shared/data/train.parquet
+export TEST_FILE=/mnt/shared/data/val.parquet
+export HARNESS=react SANDBOX=e2b
+export RUNTIME_ENV=/path/to/private/runtime_env_e2b.yaml
 export TRAINER_MODE=colocate_async
 export TOTAL_TRAINING_STEPS=3
 recipe=examples/quickstart/training/train_qwen3p8_27b.sh

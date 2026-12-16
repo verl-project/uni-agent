@@ -77,8 +77,18 @@ def test_training_runtime_uses_project_dependencies():
     assert "/.venv/" in config["excludes"]
 
 
-@pytest.mark.parametrize("mode", ["sync", "colocate_async", "separate_async"])
-def test_qwen38_27b_prefix_recipe(tmp_path, mode):
+@pytest.mark.parametrize(
+    "mode,harness,sandbox,recipe",
+    [
+        ("sync", "react", "auto", "quickstart/training/task_config_react.yaml"),
+        ("colocate_async", "react", "e2b", "quickstart/training/task_config_react.yaml"),
+        ("separate_async", "mini_swe_agent", "openyuanrong", "mini_swe_agent/task_config_mini_swe_agent.yaml"),
+        ("sync", "claude_code", "modal", "quickstart/training/task_config_claude_code.yaml"),
+        ("sync", "claude_code", "openyuanrong", "claude_code_swe_task/task_config_claude_code_openyuanrong.yaml"),
+        ("sync", "react", "docker", "custom.yaml"),
+    ],
+)
+def test_qwen38_27b_prefix_recipe(tmp_path, mode, harness, sandbox, recipe):
     from hydra import compose, initialize_config_dir
 
     from uni_agent.train import configure_prefix_sampling
@@ -94,15 +104,23 @@ def test_qwen38_27b_prefix_recipe(tmp_path, mode):
         "TRAINER_MODE": mode,
         "TRAIN_PYTHON": "/opt/rocm/bin/python",
     }
+    env.update(
+        HARNESS=harness, SANDBOX=sandbox, TRAIN_FILE="/datasets/train.parquet", TEST_FILE="/datasets/val.parquet"
+    )
+    if recipe == "custom.yaml":
+        env["TASK_CONFIG"] = "examples/custom.yaml"
+    # Copy only the 27B script to catch any dependency on a sibling launch script.
+    script = tmp_path / "train_qwen3p8_27b.sh"
+    script.write_bytes((ROOT / "examples/quickstart/training" / script.name).read_bytes())
     result = subprocess.run(
         [
             "bash",
-            "examples/quickstart/training/train_qwen3p8_27b.sh",
+            script.name,
             "++actor_rollout_ref.rollout.custom.agent_framework.prefix_sampling=true",
             "trainer.total_training_steps=3",
         ],
         env=env,
-        cwd=ROOT,
+        cwd=tmp_path,
         check=True,
         capture_output=True,
     )
@@ -113,6 +131,11 @@ def test_qwen38_27b_prefix_recipe(tmp_path, mode):
         cfg = compose(config_name=args[entry + 1].split("=")[1], overrides=args[entry + 2 :])
     configure_prefix_sampling(cfg)
     ar = cfg.actor_rollout_ref
+    assert cfg.data.train_files == env["TRAIN_FILE"]
+    assert cfg.data.val_files == env["TEST_FILE"]
+    runner = ar.rollout.custom.agent_framework.agent_runners.task.runner_kwargs
+    assert runner.task_config_path == f"examples/{recipe}"
+    assert runner.get("sandbox_provider") == (None if sandbox == "auto" else sandbox)
     assert cfg.trainer.v1.trainer_mode == mode
     assert cfg.trainer.total_training_steps == 3
     assert cfg.trainer.v1.sampler.custom_sampler.name == ("BudgetSyncBuffer" if mode == "sync" else "BudgetAsyncBuffer")
