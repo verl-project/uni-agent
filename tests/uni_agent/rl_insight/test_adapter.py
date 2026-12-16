@@ -116,6 +116,30 @@ def test_generation_span_success_uses_chain_lane(monkeypatch: pytest.MonkeyPatch
 
 @pytest.mark.cpu
 @pytest.mark.level0
+def test_generation_span_prefers_explicit_reasoning_content(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured = _capture_trace_span(monkeypatch)
+    span = rlinsight_adapter.start_generation_span({"state_lane_id": "run/1/0/0"})
+    span.success(
+        prompt_tokens=10,
+        completion_tokens=5,
+        chain_id=1,
+        turn=1,
+        assistant_msg={
+            "role": "assistant",
+            "content": "answer",
+            "reasoning_content": "plan",
+        },
+        finish_reason="stop",
+    )
+    span.report()
+
+    attributes = captured[0]["attributes"]
+    assert attributes["reasoning"] == "plan"
+    assert attributes["content"] == "answer"
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
 def test_old_verl_missing_optional_apis_degrades_to_warnings(monkeypatch: pytest.MonkeyPatch, caplog) -> None:
     class OldVerlLogger:
         pass

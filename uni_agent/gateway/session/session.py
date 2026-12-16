@@ -620,6 +620,7 @@ class GatewaySession:
         selection = self._select_chain(
             incoming_assistant_count=sum(message["role"] == "assistant" for message in messages),
             tools=tools,
+            messages=messages,
             incoming_message_prefix_hashes=incoming_message_prefix_hashes,
             agent_context=request.get("agent_context"),
         )
@@ -826,6 +827,7 @@ class GatewaySession:
         *,
         incoming_assistant_count: int,
         tools: list[dict[str, Any]] | None,
+        messages: list[dict[str, Any]],
         incoming_message_prefix_hashes: list[str],
         agent_context: AgentContext | None = None,
     ) -> tuple[ChainState, bool] | None:
@@ -850,6 +852,9 @@ class GatewaySession:
             if self._is_chain_prefix_hash_match(
                 chain=chain,
                 incoming_message_prefix_hashes=incoming_message_prefix_hashes,
+            ) and not self._has_conflicting_reasoning(
+                chain.message_history,
+                messages[: len(chain.message_history)],
             ):
                 ranked_candidates.append((chain, len(chain.message_history), True))
                 continue
@@ -893,6 +898,27 @@ class GatewaySession:
         if history_len == 0:
             return True
         return chain.message_tip_hash == incoming_message_prefix_hashes[history_len - 1]
+
+    @staticmethod
+    def _reasoning_compatible(left: dict[str, Any], right: dict[str, Any]) -> bool:
+        """Ignore reasoning when either side omits it, but never merge explicit conflicts."""
+        if left.get("role") != "assistant" or right.get("role") != "assistant":
+            return True
+        left_reasoning = left.get("reasoning_content")
+        right_reasoning = right.get("reasoning_content")
+        if isinstance(left_reasoning, str) and left_reasoning and isinstance(right_reasoning, str) and right_reasoning:
+            return left_reasoning == right_reasoning
+        return True
+
+    def _has_conflicting_reasoning(
+        self,
+        stored_messages: list[dict[str, Any]],
+        incoming_messages: list[dict[str, Any]],
+    ) -> bool:
+        return any(
+            not self._reasoning_compatible(stored, incoming)
+            for stored, incoming in zip(stored_messages, incoming_messages, strict=False)
+        )
 
     def _extend_message_prefix_hashes(
         self,

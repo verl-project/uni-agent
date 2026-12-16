@@ -898,6 +898,7 @@ class TreeGatewaySession(GatewaySession):
         return len(left) == len(right) and all(
             self._codec.canonicalize_message_for_prefix_comparison(left_message)
             == self._codec.canonicalize_message_for_prefix_comparison(right_message)
+            and self._reasoning_compatible(left_message, right_message)
             for left_message, right_message in zip(left, right, strict=True)
         )
 

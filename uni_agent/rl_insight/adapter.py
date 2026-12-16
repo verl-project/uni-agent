@@ -279,7 +279,12 @@ class GenerationSpan:
         self.type = "tool" if tool_calls else "llm"
         self.tools = [tool_call.get("function", {}).get("name", "") for tool_call in tool_calls]
         self.tool_args = [_tool_arguments_text(tool_call) for tool_call in tool_calls]
-        self.reasoning, self.content = _split_reasoning(str(assistant_msg.get("content") or ""))
+        reasoning_content = assistant_msg.get("reasoning_content")
+        if isinstance(reasoning_content, str) and reasoning_content:
+            self.reasoning = reasoning_content[:_SPAN_TEXT_LIMIT]
+            self.content = str(assistant_msg.get("content") or "")[:_SPAN_TEXT_LIMIT]
+        else:
+            self.reasoning, self.content = _split_reasoning(str(assistant_msg.get("content") or ""))
         self.finish_reason = finish_reason
 
     def failure(self, exc: BaseException) -> None:
