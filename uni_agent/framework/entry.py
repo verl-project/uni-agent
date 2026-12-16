@@ -14,6 +14,9 @@ yaml without authoring per-recipe glue:
 
 from __future__ import annotations
 
+import inspect
+import logging
+
 import ray
 from omegaconf import OmegaConf
 
@@ -28,9 +31,24 @@ from verl.utils.transferqueue_utils import tq
 from verl.workers.config import HFModelConfig, RolloutConfig
 
 _DEFAULT_FRAMEWORK_CLASS = "uni_agent.framework.framework.GatewayAgentFramework"
+logger = logging.getLogger(__name__)
 
 # Upper bound on actor construction. Exceeding it means construction is stuck.
 _FRAMEWORK_READY_TIMEOUT_SECONDS = 600.0
+
+
+def _accepts_keyword_argument(func, keyword: str) -> bool:
+    """Return whether a callable accepts ``keyword`` explicitly or via ``**kwargs``."""
+    try:
+        parameters = inspect.signature(func).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    keyword_kinds = (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
+    return any(
+        (parameter.name == keyword and parameter.kind in keyword_kinds)
+        or parameter.kind is inspect.Parameter.VAR_KEYWORD
+        for parameter in parameters
+    )
 
 
 def _wait_until_framework_ready(framework_worker, timeout: float = _FRAMEWORK_READY_TIMEOUT_SECONDS) -> None:
@@ -111,12 +129,20 @@ def build_agent_framework(
     model_config: HFModelConfig = omega_conf_to_dataclass(config.actor_rollout_ref.model)
 
     framework_cls = load_class_from_fqn(str(af_cfg.get("framework_class_fqn", _DEFAULT_FRAMEWORK_CLASS)))
-    return framework_cls.from_config(
-        config=config,
-        gateway_manager=gateway_manager,
-        processor=model_config.processor,
-        reward_loop_worker_handles=reward_loop_worker_handles,
-    )
+    factory_kwargs = {
+        "config": config,
+        "gateway_manager": gateway_manager,
+        "processor": model_config.processor,
+        "reward_loop_worker_handles": reward_loop_worker_handles,
+    }
+    if _accepts_keyword_argument(framework_cls.from_config, "tokenizer"):
+        factory_kwargs["tokenizer"] = model_config.tokenizer
+    else:
+        logger.warning(
+            "Framework %s.from_config does not accept tokenizer; EOS stop_token_ids disabled for this rollout",
+            framework_cls.__name__,
+        )
+    return framework_cls.from_config(**factory_kwargs)
 
 
 @ray.remote

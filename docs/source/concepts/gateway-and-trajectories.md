@@ -598,6 +598,18 @@ requests can override only `max_tokens` and `stop` by default. Configure
 white-box Agent needs request-level overrides. This list is additive, so
 `max_tokens` and `stop` remain permitted:
 
+When the Agent Framework is built with the model tokenizer (the standard
+`entry.py` path; the multi-policy entry resolves one tokenizer per policy), it
+also adds the tokenizer's `eos_token_id` (or every id in an EOS id list) to each
+session's `stop_token_ids` default. This makes the model's turn terminator an
+explicit stop condition for every generation, including continuation turns; it
+is a trusted session default and is not request-overridable by default. Adding
+`stop_token_ids` to `allowed_request_sampling_param_keys` permits request-level
+overrides on request adapters that forward that field (the OpenAI Chat and
+Responses paths); the Anthropic Messages adapter does not accept
+`stop_token_ids` and only lowers `max_tokens`, `temperature`, `top_p`, `top_k`,
+and `stop_sequences`.
+
 ```yaml
 actor_rollout_ref:
   rollout:

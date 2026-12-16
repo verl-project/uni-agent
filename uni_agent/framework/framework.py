@@ -117,6 +117,32 @@ def _materialize_runner(runner_fqn: str, runner_kwargs: dict[str, object]):
     return runner
 
 
+def _constructor_accepts_keyword(cls: type, keyword: str) -> bool:
+    """Return whether ``cls.__init__`` accepts a keyword argument."""
+    try:
+        parameters = inspect.signature(cls.__init__).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    keyword_kinds = (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
+    return any(
+        (parameter.name == keyword and parameter.kind in keyword_kinds)
+        or parameter.kind is inspect.Parameter.VAR_KEYWORD
+        for parameter in parameters
+    )
+
+
+def _eos_stop_token_ids(tokenizer) -> list[int]:
+    """Return the tokenizer's EOS token ids as a sorted, deduplicated list."""
+    if tokenizer is None:
+        return []
+    eos_token_id = getattr(tokenizer, "eos_token_id", None)
+    if isinstance(eos_token_id, list | tuple | set):
+        return sorted({int(token_id) for token_id in eos_token_id})
+    if eos_token_id is None:
+        return []
+    return [int(eos_token_id)]
+
+
 def _log_scope(log_context: LogContext | None):
     if log_context is None:
         return contextlib.nullcontext()
@@ -400,6 +426,7 @@ class GatewayAgentFramework(AgentFramework):
         reward_loop_worker_handles=None,
         custom_reward_function_configured: bool = False,
         processor=None,
+        tokenizer=None,
         rollout_config=None,
         log_dir: str | None = None,
         mask_unfinished_episode: bool = False,
@@ -421,6 +448,7 @@ class GatewayAgentFramework(AgentFramework):
         if self.reward_loop_worker_handles is None:
             logger.info("No streaming reward worker handles; using the non-streaming reward path")
         self._processor = processor
+        self._tokenizer = tokenizer
         self._rollout_config = rollout_config
         self._runner_semaphores: dict[str, asyncio.Semaphore] = {}
         self._semaphore_loop: asyncio.AbstractEventLoop | None = None
@@ -447,9 +475,18 @@ class GatewayAgentFramework(AgentFramework):
         config,
         gateway_manager,
         processor=None,
+        tokenizer=None,
         reward_loop_worker_handles=None,
     ) -> GatewayAgentFramework:
         framework_kwargs = cls._parse_framework_config(config)
+        if tokenizer is not None:
+            if _constructor_accepts_keyword(cls, "tokenizer"):
+                framework_kwargs["tokenizer"] = tokenizer
+            else:
+                logger.warning(
+                    "Framework %s does not accept tokenizer; EOS stop_token_ids disabled for this rollout",
+                    cls.__name__,
+                )
         return cls(
             gateway_manager=gateway_manager,
             processor=processor,
@@ -580,6 +617,7 @@ class GatewayAgentFramework(AgentFramework):
         config,
         partition_id: str,
         sample_fields: dict[str, object],
+        tokenizer=None,
     ) -> dict[str, object]:
         """Build sampling parameters from one composed rollout config."""
         sampling_params: dict[str, object] = {
@@ -589,6 +627,9 @@ class GatewayAgentFramework(AgentFramework):
             "repetition_penalty": 1.0,
             "logprobs": config.calculate_log_probs,
         }
+        stop_token_ids = _eos_stop_token_ids(tokenizer)
+        if stop_token_ids:
+            sampling_params["stop_token_ids"] = stop_token_ids
         topk_log_probs = int(getattr(config, "topk_log_probs", 0) or 0)
         if topk_log_probs and partition_id != "val":
             sampling_params["topk_log_probs"] = topk_log_probs
@@ -615,6 +656,7 @@ class GatewayAgentFramework(AgentFramework):
             config=self._rollout_config,
             partition_id=partition_id,
             sample_fields=sample_fields,
+            tokenizer=self._tokenizer,
         )
 
     async def _create_session(
