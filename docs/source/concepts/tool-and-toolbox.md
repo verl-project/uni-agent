@@ -41,7 +41,9 @@ def compare_images(before_png: bytes, after_png: bytes) -> ToolResult:
     )
 ```
 
-Pass encoded file bytes to `ImageContent`. The default MIME type is `image/png`. For JPEG, use `ImageContent(jpeg_bytes, mime_type="image/jpeg")`. The [Agent](agent.md#white-box-agent) formats the observation and the chat client serializes it.
+Pass a string to `TextContent` and non-empty encoded file bytes to `ImageContent`. The default MIME type is `image/png`. For JPEG, use `ImageContent(jpeg_bytes, mime_type="image/jpeg")`. The [Agent](agent.md#white-box-agent) formats the observation and the chat client serializes it.
+
+`ToolResult` checks the parts at construction and makes shallow copies of the supplied content sequence and metadata dictionary. You can reuse the original containers without changing the result.
 
 For text-only results, `ToolResult.from_text("done")` and `ToolResult(text="done")` are equivalent. The read-only `result.text` concatenates the text parts in order and returns `None` when there are none. `str(result)` returns an empty string in that case.
 

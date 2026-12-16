@@ -15,7 +15,8 @@ import asyncio
 import dataclasses
 import json
 import logging
-from collections.abc import AsyncIterator
+import re
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
@@ -36,6 +37,10 @@ class TextContent:
 
     text: str
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.text, str):
+            raise TypeError(f"TextContent.text must be str, got {type(self.text).__name__}")
+
 
 @dataclasses.dataclass(frozen=True)
 class ImageContent:
@@ -43,6 +48,16 @@ class ImageContent:
 
     data: bytes = dataclasses.field(repr=False)
     mime_type: str = "image/png"
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.data, bytes):
+            raise TypeError(f"ImageContent.data must be bytes, got {type(self.data).__name__}")
+        if not self.data:
+            raise ValueError("ImageContent.data must be non-empty")
+        if not isinstance(self.mime_type, str):
+            raise TypeError(f"ImageContent.mime_type must be str, got {type(self.mime_type).__name__}")
+        if not re.fullmatch(r"image/[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]*", self.mime_type):
+            raise ValueError("ImageContent.mime_type must be an image media type such as 'image/png'")
 
 
 ToolContent = TextContent | ImageContent
@@ -65,16 +80,24 @@ class ToolResult:
         text: str | None = None,
         status: ToolStatus = "ok",
         *,
-        content: list[ToolContent] | None = None,
+        content: Sequence[ToolContent] | None = None,
         info: dict[str, Any] | None = None,
     ) -> None:
         if text is not None:
             if content is not None:
                 raise ValueError("Pass either text or content to ToolResult")
-            content = [TextContent(text)]
-        self.content = content if content is not None else []
+            self.content = [TextContent(text)]
+        elif content is None:
+            self.content = []
+        else:
+            if isinstance(content, str | bytes | bytearray) or not isinstance(content, Sequence):
+                raise TypeError("ToolResult.content must be a sequence of TextContent or ImageContent parts")
+            self.content = list(content)
+            for index, part in enumerate(self.content):
+                if not isinstance(part, ToolContent):
+                    raise TypeError(f"Unsupported tool content at index {index}: {type(part).__name__}")
         self.status = status
-        self.info = info if info is not None else {}
+        self.info = dict(info) if info is not None else {}
 
     @classmethod
     def from_text(cls, text: str, status: ToolStatus = "ok", *, info: dict[str, Any] | None = None) -> ToolResult:
