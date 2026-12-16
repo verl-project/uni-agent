@@ -40,6 +40,30 @@ _TRAJECTORY_CAPACITY_HINT = (
 )
 
 
+def _trim_generation_spans(
+    spans: list[tuple[int, int]],
+    response_len: int,
+) -> list[tuple[int, int]]:
+    """Keep generation spans inside a surviving response prefix.
+
+    Spans that start past the retained prefix are dropped; a span crossing the
+    cutoff is clipped. Zero-width tombstones use their start offset as the
+    position and survive only while that position is inside the prefix.
+    """
+    kept: list[tuple[int, int]] = []
+    for start, end in spans:
+        if start == end:
+            # Keep rollback tombstones at or before the surviving prefix. A
+            # tombstone at the old end is still a valid zero-width marker.
+            if start <= response_len:
+                kept.append((start, end))
+            continue
+        if start >= response_len:
+            continue
+        kept.append((start, min(end, response_len)))
+    return kept
+
+
 class SessionPhase(str, Enum):
     """Lifecycle state for a gateway session.
 
@@ -79,6 +103,7 @@ class TrajectoryBuffer:
     prompt_ids: list[int]
     response_ids: list[int] = field(default_factory=list)
     response_mask: list[int] = field(default_factory=list)
+    generation_spans: list[tuple[int, int]] = field(default_factory=list)
     response_logprobs: list[float] = field(default_factory=list)
     response_topk_ids: Any | None = None
     response_topk_log_probs: Any | None = None
@@ -443,6 +468,7 @@ class GatewaySession:
                 assistant_support_complete=assistant_support_complete,
             )
             prompt_length = len(encoded.buffer.prompt_ids)
+            old_response_len = len(encoded.buffer.response_ids)
             if merged_token_ids[:prompt_length] != encoded.buffer.prompt_ids:
                 raise RuntimeError("Continuous Token merge modified the immutable trajectory prompt")
             encoded.buffer.response_ids = list(merged_token_ids[prompt_length:])
@@ -451,6 +477,16 @@ class GatewaySession:
             encoded.buffer.response_topk_ids = response_topk_ids
             encoded.buffer.response_topk_log_probs = response_topk_log_probs
             encoded.buffer.response_support_complete = response_support_complete
+            # Existing spans survive the CT merge junction only up to the tokens
+            # the merge retained; the appended model tokens form the new span.
+            surviving_response_len = max(0, old_response_len - merge_result.removed_prefix_token_count)
+            new_response_len = len(encoded.buffer.response_ids)
+            generation_spans = _trim_generation_spans(
+                encoded.buffer.generation_spans,
+                surviving_response_len,
+            )
+            generation_spans.append((new_response_len - merge_result.appended_token_count, new_response_len))
+            encoded.buffer.generation_spans = generation_spans
             encoded.buffer.generation_versions.append(
                 (
                     output.extra_fields.get("min_global_steps"),
@@ -659,6 +695,8 @@ class GatewaySession:
                     video_data = video_data[: last_assistant_start.video_data_len] or None
 
                 rollback_response_len = last_assistant_start.response_ids_len
+                original_span_count = len(buffer.generation_spans)
+                kept_spans = _trim_generation_spans(buffer.generation_spans, rollback_response_len)
                 del buffer.response_ids[rollback_response_len:]
                 del buffer.response_mask[rollback_response_len:]
                 del buffer.response_logprobs[rollback_response_len:]
@@ -688,6 +726,15 @@ class GatewaySession:
                             assistant_prefix_start,
                         )
                     )
+                    kept_spans = _trim_generation_spans(kept_spans, assistant_prefix_start)
+                else:
+                    kept_spans = []
+                dropped_span_count = original_span_count - len(kept_spans)
+                tombstone_offset = len(buffer.response_ids)
+                buffer.generation_spans = [
+                    *kept_spans,
+                    *([(tombstone_offset, tombstone_offset)] * dropped_span_count),
+                ]
                 if buffer.routed_experts is not None:
                     routed_len = last_assistant_start.routed_experts_len
                     buffer.routed_experts = buffer.routed_experts[:routed_len] if routed_len else None
@@ -755,6 +802,7 @@ class GatewaySession:
                     retained_token_count = len(runtime_token_ids) - merge_result.removed_prefix_token_count
                     buffer.routed_experts = buffer.routed_experts[:retained_token_count]
                 prompt_length = len(buffer.prompt_ids)
+                old_response_len = len(buffer.response_ids)
                 if merged_token_ids[:prompt_length] != buffer.prompt_ids:
                     raise RuntimeError("Continuous Token merge modified the immutable trajectory prompt")
                 buffer.response_ids = list(merged_token_ids[prompt_length:])
@@ -763,6 +811,8 @@ class GatewaySession:
                 buffer.response_topk_ids = merged_topk_ids
                 buffer.response_topk_log_probs = merged_topk_log_probs
                 buffer.response_support_complete = merged_support_complete
+                surviving_response_len = max(0, old_response_len - merge_result.removed_prefix_token_count)
+                buffer.generation_spans = _trim_generation_spans(buffer.generation_spans, surviving_response_len)
                 self._assert_response_logprob_alignment(buffer)
                 if appended_images:
                     if image_data is None:
@@ -946,6 +996,7 @@ class GatewaySession:
             prompt_ids=list(buffer.prompt_ids),
             response_ids=list(buffer.response_ids),
             response_mask=list(buffer.response_mask),
+            generation_spans=list(buffer.generation_spans),
             response_logprobs=list(buffer.response_logprobs),
             response_topk_ids=buffer.response_topk_ids,
             response_topk_log_probs=buffer.response_topk_log_probs,
@@ -1164,6 +1215,7 @@ class GatewaySession:
             response_ids=list(chain.buffer.response_ids),
             response_mask=list(chain.buffer.response_mask),
             response_logprobs=response_logprobs,
+            generation_spans=list(chain.buffer.generation_spans),
             num_turns=self._count_chat_turns(chain.message_history),
             chain_id=chain.chain_id,
             routed_experts=chain.buffer.routed_experts,

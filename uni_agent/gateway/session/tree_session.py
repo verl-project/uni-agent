@@ -22,6 +22,7 @@ from uni_agent.gateway.session.session import (
     InflightRequest,
     SessionPhase,
     _merge_routed_experts,
+    _trim_generation_spans,
 )
 from uni_agent.gateway.session.topk import (
     extract_assistant_topk,
@@ -838,6 +839,12 @@ class TreeGatewaySession(GatewaySession):
                         trajectory.response_support_complete = (
                             trimmed_complete.copy() if has_topk and trimmed_complete is not None else None
                         )
+            # The assistant-prefix strip above shortens response_ids; keep
+            # generation spans inside the surviving response prefix.
+            trajectory.generation_spans = _trim_generation_spans(
+                trajectory.generation_spans,
+                len(trajectory.response_ids),
+            )
             trajectory.response_logprobs = trajectory.response_logprobs or None
             if trajectory.routed_experts is not None:
                 prefix_len = min(
@@ -907,6 +914,7 @@ class TreeGatewaySession(GatewaySession):
         prompt_ids = list(path[0].prompt_ids)
         response_ids: list[int] = []
         response_mask: list[int] = []
+        generation_spans: list[tuple[int, int]] = []
         response_logprobs: list[float | None] | None = [] if leaf.response_logprobs is not None else None
         for index, node in enumerate(path):
             if node.removed_prefix_token_count:
@@ -916,6 +924,7 @@ class TreeGatewaySession(GatewaySession):
                 del response_mask[-node.removed_prefix_token_count :]
                 if response_logprobs is not None:
                     del response_logprobs[-node.removed_prefix_token_count :]
+                generation_spans = _trim_generation_spans(generation_spans, len(response_ids))
             if index:
                 response_ids.extend(node.prompt_ids)
                 response_mask.extend(repeat(0, len(node.prompt_ids)))
@@ -926,10 +935,13 @@ class TreeGatewaySession(GatewaySession):
                 prompt_ids.extend(response_ids)
                 response_ids.clear()
                 response_mask.clear()
+                generation_spans.clear()
                 if response_logprobs is not None:
                     response_logprobs.clear()
+            span_start = len(response_ids)
             response_ids.extend(node.response_ids)
             response_mask.extend(repeat(1, len(node.response_ids)))
+            generation_spans.append((span_start, len(response_ids)))
             if response_logprobs is not None:
                 response_logprobs.extend(
                     node.response_logprobs
@@ -984,6 +996,7 @@ class TreeGatewaySession(GatewaySession):
             response_ids=response_ids,
             response_mask=response_mask,
             response_logprobs=aligned_logprobs or None,
+            generation_spans=generation_spans,
             num_turns=leaf.message_turn_count + 1,
             chain_id=leaf.chain_id,
             routed_experts=self._routed_experts_by_chain.get(leaf.chain_id),
