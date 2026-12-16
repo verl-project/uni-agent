@@ -2,20 +2,26 @@
 
 import pytest
 
-from uni_agent.tools import ImageContent, TextContent, ToolResult
+from uni_agent.tools import ImageContent, TextContent, ToolContent, ToolResult
 
 pytestmark = [pytest.mark.cpu, pytest.mark.level0]
 
 
 def test_text_construction_and_access():
-    result = ToolResult.from_text("partial", status="timeout")
-    assert result == ToolResult("partial", "timeout") == ToolResult(text="partial", status="timeout")
-    assert result.content == [TextContent("partial")]
+    result = ToolResult.from_text("partial", status="timeout", info={"elapsed": 3})
+    assert result == ToolResult(content=[TextContent("partial")], status="timeout", info={"elapsed": 3})
     assert result.text == str(result) == "partial"
-    assert ToolResult(text="").text == ""
+    assert ToolResult.from_text("").text == ""
     assert ToolResult().text is None
-    with pytest.raises(ValueError, match="either text or content"):
-        ToolResult(text="first", content=[TextContent("second")])
+    with pytest.raises(AttributeError):
+        result.text = "changed"  # type: ignore[misc]
+
+
+def test_result_rejects_legacy_text_constructors():
+    with pytest.raises(TypeError, match="text"):
+        ToolResult(text="done")  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        ToolResult("done")  # type: ignore[misc, arg-type]
 
 
 def test_text_is_derived_from_ordered_content():
@@ -40,7 +46,7 @@ def test_text_requires_a_string():
     with pytest.raises(TypeError, match="TextContent.text"):
         TextContent(None)  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="TextContent.text"):
-        ToolResult(text=b"done")  # type: ignore[arg-type]
+        ToolResult.from_text(b"done")  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("data", ["data:image/png;base64,YQ==", bytearray(b"a"), object()])
@@ -69,7 +75,7 @@ def test_result_rejects_invalid_content_at_construction(content):
 
 
 def test_result_copies_input_containers_and_preserves_part_order():
-    parts = (TextContent("before"), ImageContent(b"a", "image/svg+xml"), TextContent("after"))
+    parts: tuple[ToolContent, ...] = (TextContent("before"), ImageContent(b"a", "image/svg+xml"), TextContent("after"))
     content = list(parts)
     info = {"image_count": 1}
     result = ToolResult(content=content, info=info)
@@ -77,4 +83,5 @@ def test_result_copies_input_containers_and_preserves_part_order():
     info.clear()
     assert result.content == list(parts)
     assert result.info == {"image_count": 1}
-    assert ToolResult(content=parts).content == list(parts)
+    # The public field is a mutable list, but other sequences also work at runtime.
+    assert ToolResult(content=parts).content == list(parts)  # type: ignore[arg-type]

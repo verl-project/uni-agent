@@ -45,10 +45,11 @@ Pass a string to `TextContent` and non-empty encoded file bytes to `ImageContent
 
 `ToolResult` checks the parts at construction and makes shallow copies of the supplied content sequence and metadata dictionary. You can reuse the original containers without changing the result.
 
-For text-only results, `ToolResult.from_text("done")` and `ToolResult(text="done")` are equivalent. The read-only `result.text` concatenates the text parts in order and returns `None` when there are none. `str(result)` returns an empty string in that case.
+For text-only results, use `ToolResult.from_text("done")`. The read-only `result.text` concatenates the text parts in order and returns `None` when there are none. `str(result)` returns an empty string in that case. Use `result.content` when you need to preserve images and their position among the text parts.
 
-### Migrating custom agents
+### Migrating custom tools and agents
 
+- `ToolResult` now takes keyword-only arguments. Replace `ToolResult(text="done")` or `ToolResult("done")` with `ToolResult.from_text("done")`. Pass status and metadata through to the factory when needed, as in `ToolResult.from_text("partial output", status="timeout", info={"elapsed": 30})`.
 - Replace `result.to_observation()` with your Agent's formatting of `result.content`. To keep ReAct's formatting, use `format_observation(result)` from `uni_agent.agents.react.agent`, then call `await serialize_tool_content(parts)` from `uni_agent.agents.react.model` when appending the message.
 - DeepEyes now returns `ToolResult` in place of `ImageZoomInResult`. Read crop metadata from `result.info` and image bytes from each `ImageContent.data` in `result.content`. To get a PIL image, use `Image.open(io.BytesIO(part.data))`.
 

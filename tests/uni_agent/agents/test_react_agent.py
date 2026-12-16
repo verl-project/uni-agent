@@ -24,7 +24,7 @@ class _FakeToolbox:
 
     async def call(self, name, args, *, timeout=None):
         self.calls.append((name, args))
-        return ToolResult(text="ok")
+        return ToolResult.from_text("ok")
 
     def entered(self, *, retry: int, timeout: float):
         return self
@@ -74,7 +74,7 @@ class _StepModel:
 
 class _StepToolbox:
     def __init__(self, result: ToolResult | None = None):
-        self.result = result or ToolResult(text="ok")
+        self.result = result or ToolResult.from_text("ok")
         self.calls: list[tuple[str, object]] = []
 
     async def call(self, name, args, *, timeout=None):
@@ -236,7 +236,7 @@ async def test_failed_finish_tool_does_not_finish():
     reason = await agent.step(
         cfg,
         model,
-        _StepToolbox(ToolResult(text="invalid", status="format_error")),
+        _StepToolbox(ToolResult.from_text("invalid", status="format_error")),
         [],
         info,
     )

@@ -23,7 +23,7 @@ class _Echo(Tool):
     name = "echo"
 
     async def run(self, args, *, timeout=None):
-        return ToolResult(text=f"args={args} timeout={timeout}")
+        return ToolResult.from_text(f"args={args} timeout={timeout}")
 
 
 class _Boom(Tool):
@@ -41,7 +41,7 @@ class _Slow(Tool):
     name = "slow"
 
     async def run(self, args, *, timeout=None):
-        return ToolResult(text="partial output", status="timeout")
+        return ToolResult.from_text("partial output", status="timeout")
 
 
 class _Kaboom(Tool):
@@ -71,7 +71,7 @@ class _Validated(Tool):
     args_model = _ValidatedArguments
 
     async def run(self, args, *, timeout=None):
-        return ToolResult(text=json.dumps(args, sort_keys=True))
+        return ToolResult.from_text(json.dumps(args, sort_keys=True))
 
 
 def _toolbox() -> Toolbox:

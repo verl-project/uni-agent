@@ -171,7 +171,7 @@ class EditFileTool(Tool):
     # ----- dispatch -----
     async def run(self, args: dict[str, Any], *, timeout: float | None = None) -> ToolResult:
         # Edits are cheap (a read + write over the data plane); `timeout` is accepted for interface parity, unused.
-        return ToolResult(text=await self._apply(args))
+        return ToolResult.from_text(await self._apply(args))
 
     async def _apply(self, args: dict[str, Any]) -> str:
         sandbox = self.sandbox

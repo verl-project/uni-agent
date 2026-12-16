@@ -75,8 +75,8 @@ class ImageZoomInTool(Tool):
                 max_aspect_ratio=cfg.max_aspect_ratio,
             )
         except ValueError as error:
-            return ToolResult(
-                text=f"Error: Could not zoom in: {error}",
+            return ToolResult.from_text(
+                f"Error: Could not zoom in: {error}",
                 status="error",
                 info={"success": False, "error": "invalid_bbox"},
             )

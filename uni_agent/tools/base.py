@@ -63,45 +63,30 @@ class ImageContent:
 ToolContent = TextContent | ImageContent
 
 
-@dataclasses.dataclass(init=False)
+@dataclasses.dataclass(kw_only=True)
 class ToolResult:
     """Ordered content for the agent, execution status and tool-specific metadata.
 
     Only content enters the model conversation. The agent chooses how to present
-    it. Existing text-only tools can still pass text as the first argument.
+    it. Use :meth:`from_text` for a text-only result.
     """
 
-    content: list[ToolContent]
-    status: ToolStatus
-    info: dict[str, Any]
+    content: list[ToolContent] = dataclasses.field(default_factory=list)
+    status: ToolStatus = "ok"
+    info: dict[str, Any] = dataclasses.field(default_factory=dict)
 
-    def __init__(
-        self,
-        text: str | None = None,
-        status: ToolStatus = "ok",
-        *,
-        content: Sequence[ToolContent] | None = None,
-        info: dict[str, Any] | None = None,
-    ) -> None:
-        if text is not None:
-            if content is not None:
-                raise ValueError("Pass either text or content to ToolResult")
-            self.content = [TextContent(text)]
-        elif content is None:
-            self.content = []
-        else:
-            if isinstance(content, str | bytes | bytearray) or not isinstance(content, Sequence):
-                raise TypeError("ToolResult.content must be a sequence of TextContent or ImageContent parts")
-            self.content = list(content)
-            for index, part in enumerate(self.content):
-                if not isinstance(part, ToolContent):
-                    raise TypeError(f"Unsupported tool content at index {index}: {type(part).__name__}")
-        self.status = status
-        self.info = dict(info) if info is not None else {}
+    def __post_init__(self) -> None:
+        if isinstance(self.content, str | bytes | bytearray) or not isinstance(self.content, Sequence):
+            raise TypeError("ToolResult.content must be a sequence of TextContent or ImageContent parts")
+        self.content = list(self.content)
+        for index, part in enumerate(self.content):
+            if not isinstance(part, ToolContent):
+                raise TypeError(f"Unsupported tool content at index {index}: {type(part).__name__}")
+        self.info = dict(self.info)
 
     @classmethod
     def from_text(cls, text: str, status: ToolStatus = "ok", *, info: dict[str, Any] | None = None) -> ToolResult:
-        return cls(content=[TextContent(text)], status=status, info=info)
+        return cls(content=[TextContent(text)], status=status, info=info if info is not None else {})
 
     @property
     def text(self) -> str | None:

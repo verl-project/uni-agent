@@ -180,7 +180,7 @@ def test_deepeyes_tool_error_is_plain_text_and_counts_as_failure(monkeypatch):
     monkeypatch.setattr(agent_module, "OpenAICompatibleChatModel", _FakeModel)
 
     async def failed_crop(self, args, **kwargs):
-        return ToolResult(text="Invalid crop", status="error", info={"success": False})
+        return ToolResult.from_text("Invalid crop", status="error", info={"success": False})
 
     monkeypatch.setattr(ImageZoomInTool, "run", failed_crop)
     agent = DeepEyesAgent(DeepEyesAgentConfig(model=ModelConfig(base_url="http://gateway/v1")))
