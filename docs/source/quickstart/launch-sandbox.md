@@ -566,7 +566,7 @@ Next, [verify task oracle solutions](oracle-verification.md) against the configu
 
 ## Build a Tool Image (Sidecar)
 
-You can ask an AI assistant to follow this section. Provide the tool's name, version, and any custom scripts or dependencies.
+You can ask an AI assistant to follow this section. Provide the tool's name and version, the target dataset and sandbox configuration, and any custom scripts or dependencies.
 
 On Docker, Modal, OpenYuanRong, OpenJiuwen agent-dx, or boxd, use [`image_mounts`](../concepts/sandbox.md#runtime-images) to add a tool without rebuilding the task image.
 Copy a Dockerfile and `build_tool.sh` into `examples/my_tool_swe_task/` from one of these examples:
@@ -575,6 +575,20 @@ Copy a Dockerfile and `build_tool.sh` into `examples/my_tool_swe_task/` from one
 | --- | --- | --- |
 | Python | [Mini-SWE-Agent](https://github.com/verl-project/uni-agent/blob/main/examples/mini_swe_agent/Dockerfile.mini-swe-agent-tool) | [build_tool.sh](https://github.com/verl-project/uni-agent/blob/main/examples/mini_swe_agent/build_tool.sh) |
 | Node.js | [OpenClaw](https://github.com/verl-project/uni-agent/blob/main/examples/blackbox_recipes/openclaw_swe_task/Dockerfile.openclaw-tool) | [build_tool.sh](https://github.com/verl-project/uni-agent/blob/main/examples/blackbox_recipes/openclaw_swe_task/build_tool.sh) |
+
+Find the task image that will execute the tool before choosing a builder. Start with the dataset's image build recipe or the image selected by the task configuration.
+For a Dockerfile that builds the entire task environment, inspect its final stage. For a mounted sidecar, inspect the task image receiving the mount.
+For SWE-bench and SWE-reBench, read `extra_info.tools_kwargs.task.sandbox.image` from a sample and apply any `sandbox.image_map`.
+Inspect the platform, distribution (`/etc/os-release`), and libc family (such as glibc or musl) of each target environment. For glibc, run `getconf GNU_LIBC_VERSION` inside the resolved image.
+If the dataset's build recipe and task images are unavailable, ask for a representative image before picking a base.
+
+The files copied into the mount determine which versions must match.
+
+| Files shipped in the sidecar | How to choose the build inputs |
+| --- | --- |
+| Native code compiled during the build | Compile against the dataset task image's base release and target architecture by default. For a shared build, target the oldest supported glibc and check that the required libraries are available on every target. |
+| A prebuilt CLI, Node/Python runtime, or native extension | Select a release for the target architecture and libc. Check its dynamic loader and required shared libraries in the task image. Changing the builder's `FROM` does not relink a downloaded binary. |
+| Scripts or statically linked executables | Check the script's interpreter at its mounted path or on the sandbox's `PATH`. A static executable still needs the correct CPU architecture. Check any helper executables the tool launches as well. |
 
 Rename the Dockerfile to `Dockerfile.my-tool` and update its `-f` path in `build_tool.sh`.
 Pin the tool and runtime versions and install them under `/opt/my-tool`.
@@ -592,9 +606,10 @@ COPY --from=builder /opt/my-tool/ /
 Replace `builder` with your installation stage's name. You can replace `scratch` with another base image, but keep a separate final stage. Preserve this root layout so `bin/...` mounts as `/opt/my-tool/bin/...`.
 Mounting does not apply the image's `ENV` settings or run its `ENTRYPOINT`.
 
-In `build_tool.sh`, keep the script directory as the build context and add `--platform linux/amd64` to `docker build`.
+In `build_tool.sh`, keep the script directory as the build context and set `docker build --platform` to the task image's platform.
+The two examples above download x86-64 runtimes and target `linux/amd64`. For another architecture, select matching runtime archives, native packages and checksums as well.
 If it uses `--target tool`, change `tool` to your final stage's name or remove the option.
-Build with Docker and Bash; on ARM machines, enable amd64 emulation first.
+Build with Docker and Bash. If a build step executes a target binary on a host with a different architecture, use a target-native builder or enable emulation.
 If downloads are slow or fail, use an image or package mirror in China, or configure an HTTP/HTTPS proxy for Docker and the build tools.
 Run from the repository root:
 
@@ -611,6 +626,9 @@ TOOL_IMAGE=my-tool TOOL_TAG=v1 bash examples/my_tool_swe_task/build_tool.sh \
 
 In your [provider configuration](#choose-a-sandbox-backend), set `image_mounts[].image` to the published image and `mount_path` to `/opt/my-tool`.
 Use `executable_paths` to run a tool by name. This replaces any existing command with the same name. If your image includes Python, run it directly using its full path, such as `/opt/my-tool/bin/python`, to avoid replacing the task's Python.
+
+Run the mounted entrypoint and one operation that exercises its native dependencies or helper processes in a representative task image for each supported architecture and base/libc version across training and evaluation.
+If one payload cannot run on every target, build and select a compatible sidecar for each group. Record the builder, published sidecar and tested task image digests alongside the check results.
 
 Edits inside a sandbox do not update the published sidecar image.
 To publish changes, update the recipe files, rebuild the image, and push a new tag.
