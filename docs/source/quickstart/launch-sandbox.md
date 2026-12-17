@@ -317,6 +317,11 @@ Uni-Agent supports multiple sandbox backends. Choose the backend that matches yo
     export ADX_TLS_VERIFY="1"
     ```
 
+    When sandbox startup reports `CREATE_FAILED`, the error includes the SDK's
+    reason and any available HTTP status, SDK error code, stage, retry policy,
+    outcome and identifiers. Use `request_id` to find the create request in
+    the service logs. An `unknown` outcome means creation was not confirmed.
+
     ```python
     from uni_agent.sandbox import SandboxConfig
 

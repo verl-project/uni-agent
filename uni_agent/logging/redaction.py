@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 _REDACTED = "<redacted>"
-_SENSITIVE_NAME = r"(?:api_key|base_url|anthropic_api_key|anthropic_auth_token|ark_api_key)"
+_SENSITIVE_NAME = r"(?:api_key|base_url|anthropic_api_key|anthropic_auth_token|ark_api_key|adx_token|x-auth)"
 
 _QUOTED_VALUE_RE = re.compile(
     rf"(?P<prefix>[\"']?{_SENSITIVE_NAME}[\"']?\s*[:=]\s*)"

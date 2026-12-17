@@ -15,6 +15,8 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
+from uni_agent.logging.redaction import _redact_sensitive_text
+
 from .base import ExecResult, ImageMount, Sandbox, _to_str
 from .registry import register_sandbox
 
@@ -42,6 +44,7 @@ class AgentDxSandboxError(RuntimeError):
         outcome: str | None = None,
         retry: str | None = None,
         operation_id: str | None = None,
+        create_error: Exception | None = None,
     ) -> None:
         self.code = code
         self.environment_id = environment_id
@@ -50,6 +53,26 @@ class AgentDxSandboxError(RuntimeError):
         self.outcome = outcome
         self.retry = retry
         self.operation_id = operation_id
+        if create_error is not None:
+            fields = {
+                "sdk_code": getattr(create_error, "code", None),
+                "http_status": getattr(create_error, "status_code", None),
+                "stage": getattr(create_error, "stage", None),
+                "request_id": request_id,
+                "environment_id": environment_id,
+                "outcome": outcome,
+                "retry": retry,
+            }
+            context = ", ".join(f"{key}={value}" for key, value in fields.items() if value not in (None, ""))
+            reason = str(create_error).strip() or type(create_error).__name__
+            # Older SDKs can append an empty transport exception to their retry summary.
+            cause = create_error.__cause__
+            if cause is not None and not str(cause).strip() and reason.endswith(":"):
+                reason = f"{reason} {type(cause).__name__}"
+            summary = f"Agent DX {code}" + (f" ({context})" if context else "")
+            message = _redact_sensitive_text(f"{summary}: {reason}")
+            super().__init__(" ".join(message.split())[:512])
+            return
         super().__init__(
             f"Agent DX {code} (environment_id={environment_id or '?'}, "
             f"command_id={command_id or '?'}, request_id={request_id or '?'})"
@@ -266,14 +289,16 @@ class AgentDxSandbox(Sandbox):
         )
 
     def _error(self, code: str, command_id: str | None = None) -> AgentDxSandboxError:
+        create_error = self._create_error if code == "CREATE_FAILED" else None
         return AgentDxSandboxError(
             code,
-            environment_id=self.environment_id,
+            environment_id=self.environment_id or getattr(create_error, "environment_id", None),
             command_id=command_id,
             request_id=getattr(self._create_error, "request_id", None),
             outcome=getattr(self._create_error, "outcome", None),
             retry=getattr(self._create_error, "retry", None),
             operation_id=getattr(self._create_error, "operation_id", None),
+            create_error=create_error,
         )
 
     def _fail(self, code: str, command_id: str | None = None) -> AgentDxSandboxError:
