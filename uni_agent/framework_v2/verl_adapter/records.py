@@ -38,7 +38,13 @@ _SEQ_FIRST_MULTI_DIM_FIELDS = {
     "teacher_ids",
 }
 _PASSTHROUGH_SAMPLE_KEYS = (
-    "uid", "raw_prompt", "data_source", "reward_model", "extra_info", "tools_kwargs", "agent_name"
+    "uid",
+    "raw_prompt",
+    "data_source",
+    "reward_model",
+    "extra_info",
+    "tools_kwargs",
+    "agent_name",
 )
 
 

@@ -1,10 +1,10 @@
 """Core request and result contracts for running one agent episode.
 
-    EpisodeExecutor.run_episode(request, ...) -> EpisodeResult
-    ├── gateway_manager.create_session(...)     -> session
-    ├── runner(*, session, agent_input)         -> TaskResult or None
-    ├── gateway_manager.finalize_session(...)   -> list[Trajectory]
-    └── Select, postprocess, and mask trajectories
+EpisodeExecutor.run_episode(request, ...) -> EpisodeResult
+├── gateway_manager.create_session(...)     -> session
+├── runner(*, session, agent_input)         -> TaskResult or None
+├── gateway_manager.finalize_session(...)   -> list[Trajectory]
+└── Select, postprocess, and mask trajectories
 """
 
 from __future__ import annotations

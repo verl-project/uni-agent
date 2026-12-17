@@ -89,11 +89,7 @@ def _prepare_eval_parquet(data_path: str, *, limit: int | None, tmp_dir: Path) -
             "prompt": row.get("prompt"),
             "metadata": {
                 "tools_kwargs": row.get("tools_kwargs") or (row.get("extra_info") or {}).get("tools_kwargs") or {},
-                **(
-                    {"agent_input": row["agent_input"]}
-                    if row.get("agent_input") is not None
-                    else {}
-                ),
+                **({"agent_input": row["agent_input"]} if row.get("agent_input") is not None else {}),
             },
         }
         for row in rows
@@ -169,7 +165,7 @@ def _build_slime_args(
             if value:
                 argv.append(flag)
         else:
-            argv += [flag, json.dumps(value) if isinstance(value, (dict, list)) else str(value)]
+            argv += [flag, json.dumps(value) if isinstance(value, dict | list) else str(value)]
 
     saved_argv = sys.argv
     try:

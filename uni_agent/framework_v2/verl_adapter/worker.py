@@ -27,8 +27,8 @@ from verl.utils.transferqueue_utils import tq
 from ..artifacts import dump_trajectories
 from ..base import EpisodeRequest
 from ..executor import EpisodeExecutor
-from .reward import RewardClient
 from .records import TQEncoder
+from .reward import RewardClient
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +51,11 @@ class VerlRolloutWorker:
         init_rollout_trace_config(config)
         self.rollout = config.actor_rollout_ref.rollout
         raw_settings = config.get("agent_framework") or {}
-        settings = OmegaConf.to_container(raw_settings, resolve=True) if OmegaConf.is_config(raw_settings) else dict(raw_settings)
+        settings = (
+            OmegaConf.to_container(raw_settings, resolve=True)
+            if OmegaConf.is_config(raw_settings)
+            else dict(raw_settings)
+        )
         if not settings.get("log_dir") and os.getenv("UNI_AGENT_LOG_DIR"):
             settings["log_dir"] = os.getenv("UNI_AGENT_LOG_DIR")
         tool_path = settings.pop("tool_config_path", None)
@@ -120,8 +124,12 @@ class VerlRolloutWorker:
             tasks = [
                 self._run_session(
                     VerlSession(
-                        uid=uid, sample_fields=row, session_index=i,
-                        global_steps=step, partition_id=partition, sampling_params=dict(params),
+                        uid=uid,
+                        sample_fields=row,
+                        session_index=i,
+                        global_steps=step,
+                        partition_id=partition,
+                        sampling_params=dict(params),
                     )
                 )
                 for i in range(n)

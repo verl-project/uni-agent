@@ -27,7 +27,7 @@ class _TokenOutput:
 
 
 def _encode_image(image: Any) -> Any:
-    if isinstance(image, (str, dict)):
+    if isinstance(image, str | dict):
         return image
     from slime.utils.processing_utils import encode_image_for_rollout_engine
 
@@ -116,9 +116,7 @@ class SlimeSGLangClient:
         from slime.utils.types import Sample
 
         encoded_images = (
-            await asyncio.to_thread(lambda: [_encode_image(img) for img in image_data])
-            if image_data
-            else None
+            await asyncio.to_thread(lambda: [_encode_image(img) for img in image_data]) if image_data else None
         )
 
         params = dict(sampling_params)
