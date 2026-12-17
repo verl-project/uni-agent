@@ -1,0 +1,27 @@
+# Pass this file to slime with --custom-config-path.
+# All values shown below are the defaults.
+agent_framework:
+  # Gateway pool & decoding
+  gateway_count: 1
+  tool_parser_name: null                    # e.g. qwen3_coder, hermes
+  enable_tool_parser_cache: true
+  hf_model_type: null                       # null: auto-detect from --hf-checkpoint
+  mm_processor_kwargs: null                 # e.g. {max_pixels: ..., min_pixels: ...}
+  allowed_request_sampling_param_keys: null # extra sampling keys agents may override
+  enable_last_assistant_rollback: true
+  coalesce_reserved_exact_requests: true
+  use_tree_trajectory_manager: false
+
+  # Episode runner
+  runner_fqn: uni_agent.framework_v2.task_runner.run_task
+  runner_kwargs: {}                         # e.g. {task_config_path: ..., model_name: ..., api_key: EMPTY}
+  session_timeout_seconds: null
+
+  # Trajectory selection & postprocessing
+  trajectory_selection: all                 # all | longest | {custom_select_function: {path: ..., name: ...}}
+  trajectory_postprocessor_fqn: null
+  trajectory_postprocessor_kwargs: {}
+  mask_unfinished_episode: false
+
+  # Logging & trajectory artifacts (null disables disk writes)
+  log_dir: null
