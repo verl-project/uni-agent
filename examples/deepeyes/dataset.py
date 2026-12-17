@@ -96,7 +96,8 @@ class DeepEyesDataset(RLHFDataset):
             content = message.get("content")
             if isinstance(content, list):
                 normalized_parts = []
-                for part in content:
+                for raw_part in content:
+                    part = _without_null_image_fields(raw_part)
                     column_image = None
                     if _is_image_part(part) and _image_payload(part) is None:
                         if image_offset >= len(images):
@@ -130,6 +131,14 @@ class DeepEyesDataset(RLHFDataset):
         return messages, first_image
 
 
+def _without_null_image_fields(value: Any) -> Any:
+    # Parquet structs share a schema, so even a text part can have image_url=None.
+    # Drop only absent image payloads before classifying parts or choosing a source.
+    if not isinstance(value, dict):
+        return value
+    return {k: v for k, v in value.items() if v is not None or k not in {"image", "image_url", "bytes"}}
+
+
 def _is_image_part(part: Any) -> bool:
     return isinstance(part, dict) and (
         part.get("type") in {"image", "image_url"} or "image" in part or "image_url" in part or "bytes" in part
@@ -160,6 +169,7 @@ def _normalize_content_part(part: Any, *, fallback_image: Any = None) -> tuple[A
 
 
 def _decode_image(value: Any) -> Image.Image:
+    value = _without_null_image_fields(value)
     if isinstance(value, Image.Image):
         image = value.convert("RGB")
     elif isinstance(value, bytes | bytearray):
