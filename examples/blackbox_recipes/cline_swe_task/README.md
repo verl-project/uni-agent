@@ -1,6 +1,6 @@
 # Cline GUI on SWE-reBench
 
-Run the public Cline extension in the task sandbox's editor. The SWE-reBench
+Run the public Cline extension in the task sandbox's editor. Each dataset
 row selects the repository image, commit and verifier. The Docker provider
 mounts a separate tool image at `/opt/cline`. It contains Cline 3.32.7,
 code-server 4.104.2 and a headless Chromium GUI driver for Linux amd64.
@@ -16,6 +16,7 @@ daemon, or publish it to a registry accessible to the workers and set
 ```bash
 examples/blackbox_recipes/cline_swe_task/build_tool.sh
 python -m uni_agent.tasks.swe_rebench.preprocess --local-save-dir ~/data/swe_agent
+python -m uni_agent.tasks.swe_bench.preprocess --local-save-dir ~/data/swe_agent
 ```
 
 ## Run one episode
@@ -32,13 +33,15 @@ python examples/inference/parallel_infer_verl.py \
   --limit 1 --n 1 --concurrency 1
 ```
 
-For RL, pass the same task config and processed SWE-reBench train and
-validation splits to the existing training launcher. Set the model and cluster
-variables required by that launcher.
+For RL, use SWE-reBench (`swe_rebench`) for training and SWE-bench Verified
+(`swe_bench`) for validation. Both tasks use the same Cline tool image and
+select the verifier by task name. Set the model and cluster variables required
+by the shared launcher.
 
 ```bash
 TASK_CONFIG=examples/blackbox_recipes/cline_swe_task/task_config_cline.yaml \
-TRAIN_FILE="$SWE_REBENCH_TRAIN_PARQUET" TEST_FILE="$SWE_REBENCH_VAL_PARQUET" \
+TRAIN_FILE="$HOME/data/swe_agent/swe_rebench_filtered.parquet" \
+TEST_FILE="$HOME/data/swe_agent/swe_bench_verified.parquet" \
 CONCURRENCY=1 bash examples/quickstart/training/train_qwen3_moe.sh
 ```
 

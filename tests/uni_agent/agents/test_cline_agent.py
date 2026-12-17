@@ -17,11 +17,12 @@ RECIPE = Path(__file__).resolve().parents[3] / "examples/blackbox_recipes/cline_
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.asyncio
+@pytest.mark.parametrize("task_name", ["swe_rebench", "swe_bench"])
 @pytest.mark.parametrize(
     ("driver_exit", "reason"),
     [(0, None), (0, "command_exit_unknown"), (124, "timeout"), (1, "error"), (137, "error")],
 )
-async def test_cline_recipe(tmp_path, driver_exit, reason):
+async def test_cline_recipe(tmp_path, task_name, driver_exit, reason):
     outcome = {"task_id": "current-task"}
     if not driver_exit and reason:
         outcome["end_reason"] = reason
@@ -37,11 +38,13 @@ async def test_cline_recipe(tmp_path, driver_exit, reason):
     )
     driver.chmod(0o755)
     config = TaskConfigResolver.from_file(str(RECIPE)).resolve(
-        {"name": "swe_rebench", "sandbox": {"image": "sample-image"}, "agent": {"gui_driver": str(driver)}},
+        {"name": task_name, "sandbox": {"image": f"{task_name}-image"}, "agent": {"gui_driver": str(driver)}},
         runtime_model={"base_url": "http://gateway/sessions/one/v1", "model_name": "policy"},
     )
+    assert config["name"] == task_name
+    assert config["agent"]["name"] == "cline"
     assert config["sandbox"]["provider"] == "docker"
-    assert config["sandbox"]["image"] == "sample-image"
+    assert config["sandbox"]["image"] == f"{task_name}-image"
     assert config["sandbox"]["image_mounts"][0]["mount_path"] == "/opt/cline"
     async with build_sandbox(SandboxConfig(provider="local")) as sandbox:
         agent = get_task(config).build_agent()
