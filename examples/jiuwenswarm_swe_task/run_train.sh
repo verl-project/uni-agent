@@ -242,13 +242,6 @@ RAY_INIT_ENV_ARGS=(
     "+ray_kwargs.ray_init.runtime_env.env_vars.ADX_GATEWAY_TLS=\"${ADX_GATEWAY_TLS}\""
     "+ray_kwargs.ray_init.runtime_env.env_vars.ADX_TUNNEL_SSL_VERIFY=\"${ADX_TUNNEL_SSL_VERIFY}\""
 )
-# TRANSFER_QUEUE_ENABLE is a REQUIRED key here: verl main_ppo overwrites it to
-# "1" itself when transfer_queue.enable=True. It must already exist in the
-# (struct) env_vars dict or verl's assignment crashes ("Key ... is not in
-# struct").
-RAY_INIT_ENV_ARGS+=(
-    "+ray_kwargs.ray_init.runtime_env.env_vars.TRANSFER_QUEUE_ENABLE=\"\""
-)
 
 # ── Ensure Ray is running ────────────────────────────────────────────────
 if [[ "${TRAINER_MODE}" == "separate_async" ]]; then
@@ -268,7 +261,7 @@ fi
 WORKING_DIR="${WORKING_DIR:-$(pwd)}"
 
 MAIN_CMD=(
-    python3 -m verl.trainer.main_ppo
+    python3 -m uni_agent.train
     --config-name=ppo_megatron_trainer
     hydra.searchpath=[pkg://verl.trainer.config]
     +ray_kwargs.ray_init.address="${RAY_INIT_ADDRESS}"

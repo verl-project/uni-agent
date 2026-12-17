@@ -226,3 +226,34 @@ def test_score_from_runner_result_passes_through_runner_reward_info():
         reward_router_address="http://reward-router",
         reward_model_tokenizer=object(),
     ) == {"score": 0.5, "acc": True, "format": 0.8}
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_run_task_sandbox_override_keeps_sample_image(monkeypatch, tmp_path):
+    path = tmp_path / "tasks.yaml"
+    path.write_text("name: test_task\nsandbox:\n  provider: modal\n  runtime_timeout: 7200\n")
+    sample = {"name": "test_task", "sandbox": {"provider": "docker", "image": "task:1"}}
+    resolved = []
+
+    class FakeTask:
+        def __init__(self, config):
+            resolved.append(config["sandbox"])
+
+        async def run(self):
+            return TaskResult(reward=1.0, finished=True)
+
+    monkeypatch.setattr(task_runner_module, "get_task", FakeTask)
+    for provider in ("e2b", None):
+        await run_task(
+            session=SessionHandle(session_id="test-session"),
+            tools_kwargs={"task": sample},
+            task_config_path=str(path),
+            sandbox_provider=provider,
+        )
+    assert resolved == [
+        {"provider": "e2b", "image": "task:1", "runtime_timeout": 7200},
+        {"provider": "docker", "image": "task:1", "runtime_timeout": 7200},
+    ]
+    assert sample["sandbox"]["provider"] == "docker"

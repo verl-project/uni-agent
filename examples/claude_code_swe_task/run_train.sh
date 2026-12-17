@@ -107,7 +107,6 @@ optimizer_offload_fraction="${OFFLOAD_FRACTION:-1.0}"
 actor_lr="${ACTOR_LR:-1e-6}"
 
 USE_MBRIDGE="${USE_MBRIDGE:-True}"
-VANILLA_MBRIDGE="${VANILLA_MBRIDGE:-False}"
 USE_DIST_CKPT="${USE_DIST_CKPT:-False}"
 PARAM_OFFLOAD="${PARAM_OFFLOAD:-True}"
 OPTIMIZER_OFFLOAD="${OPTIMIZER_OFFLOAD:-True}"
@@ -140,13 +139,13 @@ export VLLM_ASCEND_ENABLE_TOPK_OPTIMIZE="${VLLM_ASCEND_ENABLE_TOPK_OPTIMIZE:-1}"
 
 ray job submit --no-wait --runtime-env $RUNTIME_ENV \
     -- env RAY_OVERRIDE_JOB_RUNTIME_ENV=1 TQ_SIMPLE_STORAGE_SEND_RECV_TIMEOUT=${TQ_SIMPLE_STORAGE_SEND_RECV_TIMEOUT} \
-    python3 -m verl.trainer.main_ppo \
+    python3 -m uni_agent.train \
     --config-name=ppo_megatron_trainer \
     trainer.use_v1=True \
     trainer.v1.trainer_mode=colocate_async \
     trainer.v1.colocate_async.num_warmup_batches="${num_warmup_batches}" \
     transfer_queue.enable=True \
-    transfer_queue.metrics.enabled=True \
+    ++transfer_queue.metrics.enabled=True \
     trainer.device=npu \
     actor_rollout_ref.nccl_timeout=9600 \
     actor_rollout_ref.hybrid_engine=True \
@@ -197,7 +196,6 @@ ray job submit --no-wait --runtime-env $RUNTIME_ENV \
     +actor_rollout_ref.actor.optim.override_optimizer_config.use_precision_aware_optimizer=True \
     +actor_rollout_ref.actor.optim.override_optimizer_config.optimizer_cpu_offload=True \
     actor_rollout_ref.actor.megatron.use_mbridge="${USE_MBRIDGE}" \
-    actor_rollout_ref.actor.megatron.vanilla_mbridge="${VANILLA_MBRIDGE}" \
     actor_rollout_ref.actor.megatron.use_dist_checkpointing="${USE_DIST_CKPT}" \
     actor_rollout_ref.actor.megatron.param_offload="${PARAM_OFFLOAD}" \
     actor_rollout_ref.actor.megatron.optimizer_offload="${OPTIMIZER_OFFLOAD}" \
@@ -294,4 +292,5 @@ ray job submit --no-wait --runtime-env $RUNTIME_ENV \
     trainer.default_local_dir="${CKPTS_DIR}" \
     trainer.nnodes="${NNODES}" \
     trainer.n_gpus_per_node="${NGPUS_PER_NODE}" \
-    trainer.total_training_steps="${total_training_steps}"
+    trainer.total_training_steps="${total_training_steps}" \
+    "$@"

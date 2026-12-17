@@ -115,7 +115,7 @@ PY
 "${RAY_BIN}" job submit --no-wait \
     --working-dir="${REPO_ROOT}" \
     --runtime-env-json="{\"env_vars\": {\"NCCL_DEBUG\": \"INFO\", \"NCCL_P2P_DISABLE\": \"1\", \"NCCL_IB_DISABLE\": \"1\", \"RAY_DEDUP_LOGS\": \"0\"}}" \
-    -- "${PYTHON_BIN}" -m verl.trainer.main_ppo \
+    -- "${PYTHON_BIN}" -m uni_agent.train \
     --config-name=ppo_trainer \
     trainer.use_v1=True \
     trainer.v1.trainer_mode=separate_async \

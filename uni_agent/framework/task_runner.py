@@ -104,6 +104,7 @@ async def run_task(
     raw_prompt: Any = None,
     sample_index: int | None = None,
     task_config_path: str | None = None,
+    sandbox_provider: str | None = None,
     api_key: str = "EMPTY",
     model_name: str | None = None,
     **_: Any,
@@ -135,6 +136,10 @@ async def run_task(
             "model_name": model_name,
         },
     )
+
+    if sandbox_provider is not None:
+        # Preserve the sample image and provider-specific settings without mutating cached YAML.
+        task["sandbox"] = {**(task.get("sandbox") or {}), "provider": sandbox_provider}
 
     # The sandbox config pins the in-sandbox reverse tunnel
     # port (sandbox_kwargs.proxy_port); only the gateway upstream + the agent's

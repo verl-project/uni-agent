@@ -231,13 +231,6 @@ RAY_INIT_ENV_ARGS=(
     "+ray_kwargs.ray_init.runtime_env.env_vars.OPENYUANRONG_TOKEN=\"${OPENYUANRONG_TOKEN}\""
     "+ray_kwargs.ray_init.runtime_env.env_vars.OPENYUANRONG_TLS=\"${OPENYUANRONG_TLS}\""
 )
-# TRANSFER_QUEUE_ENABLE is a REQUIRED key here: verl main_ppo overwrites it to
-# "1" itself when transfer_queue.enable=True. It must already exist in the
-# (struct) env_vars dict or verl's assignment crashes ("Key ... is not in
-# struct").
-RAY_INIT_ENV_ARGS+=(
-    "+ray_kwargs.ray_init.runtime_env.env_vars.TRANSFER_QUEUE_ENABLE=\"\""
-)
 
 # ── Ensure Ray is running ────────────────────────────────────────────────
 if [[ "${TRAINER_MODE}" == "separate_async" ]]; then
@@ -257,7 +250,7 @@ fi
 WORKING_DIR="${WORKING_DIR:-$(pwd)}"
 
 MAIN_CMD=(
-    python3 -m verl.trainer.main_ppo
+    python3 -m uni_agent.train
     --config-name=ppo_megatron_trainer
     hydra.searchpath=[pkg://verl.trainer.config]
     +ray_kwargs.ray_init.address="${RAY_INIT_ADDRESS}"
@@ -267,7 +260,7 @@ MAIN_CMD=(
     trainer.v1.separate_async.num_warmup_batches=${NUM_WARMUP_BATCHES}
     trainer.v1.separate_async.parameter_sync_step=${PARAMETER_SYNC_STEP}
     transfer_queue.enable=True
-    transfer_queue.metrics.enabled=True
+    ++transfer_queue.metrics.enabled=True
     actor_rollout_ref.nccl_timeout=9600
     actor_rollout_ref.model.path="${MODEL_PATH}"
     actor_rollout_ref.model.use_remove_padding=False
@@ -349,7 +342,6 @@ MAIN_CMD=(
     actor_rollout_ref.actor.megatron.pipeline_model_parallel_size=${TRAIN_PP}
     actor_rollout_ref.actor.megatron.context_parallel_size=${TRAIN_CP}
     actor_rollout_ref.actor.megatron.use_mbridge=${USE_MBRIDGE}
-    actor_rollout_ref.actor.megatron.vanilla_mbridge=False
     actor_rollout_ref.actor.megatron.use_remove_padding=False
     +actor_rollout_ref.actor.megatron.override_transformer_config.use_flash_attn=True
     +actor_rollout_ref.actor.megatron.override_transformer_config.use_naive_l2norm=True
