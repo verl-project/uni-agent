@@ -572,6 +572,22 @@ class GatewayAgentFramework(AgentFramework):
             for trajectory in result
         ):
             raise ValueError("trajectory postprocessor must preserve finalized reward fields")
+        for index, trajectory in enumerate(result):
+            length = len(trajectory.response_ids)
+            mask = trajectory.response_mask
+            if len(mask) != length:
+                raise ValueError(
+                    f"Postprocessed trajectory {index}: response_mask length {len(mask)} "
+                    f"!= response_ids length {length}"
+                )
+            logprobs = trajectory.response_logprobs
+            if logprobs is not None and len(logprobs) != length:
+                raise ValueError(
+                    f"Postprocessed trajectory {index}: response_logprobs length {len(logprobs)} "
+                    f"!= response_ids length {length}"
+                )
+            if any(value not in (0, 1) for value in mask):
+                raise ValueError(f"Postprocessed trajectory {index}: response_mask must contain only 0 or 1")
         return result
 
     @staticmethod
