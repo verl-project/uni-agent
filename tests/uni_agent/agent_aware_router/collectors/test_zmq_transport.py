@@ -1201,3 +1201,27 @@ def test_cancelled_cleanup_gather_removes_only_its_own_task_records(monkeypatch,
                 )
 
     asyncio.run(run())
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_ipv6_endpoints_are_bracketed_and_context_enables_ipv6():
+    transport = _transport(
+        {
+            "v6": ["2605:340::2c24:41233", "[2605:340::2c24]:41234", "zmq", "kv-events"],
+        }
+    )
+    assert transport._sub_endpoints["v6"] == "tcp://[2605:340::2c24]:41233"
+    assert transport._replay_endpoints["v6"] == "tcp://[2605:340::2c24]:41234"
+
+    async def run():
+        with _source(False) as source:
+            t = _transport(source.endpoints)
+            sockets = await t._connect_zmq_for("a")
+            assert sockets is not None
+            try:
+                assert sockets.context.get(zmq.IPV6) == 1
+            finally:
+                t._close_zmq_sockets_for(sockets)
+
+    asyncio.run(run())
