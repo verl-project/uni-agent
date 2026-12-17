@@ -811,17 +811,15 @@ class TreeGatewaySession(GatewaySession):
                 ),
             )
         trajectory = self._linearize_path(path)
-        drop_chain = False
         if backup is not None:
-            # Match Chain's pre-assistant response-length check, not sum(mask).
-            drop_chain = not trajectory.response_ids
-            stored_ids = trajectory.prompt_ids if drop_chain else trajectory.response_ids
+            prefix_in_response = bool(trajectory.response_ids)
+            stored_ids = trajectory.response_ids if prefix_in_response else trajectory.prompt_ids
             assistant_prefix = self._codec.turn_separator + self._codec.generation_prompt
             if assistant_prefix:
                 if stored_ids[-len(assistant_prefix) :] != assistant_prefix:
                     raise ValueError("Stored trajectory does not end with the assistant prefix")
                 del stored_ids[-len(assistant_prefix) :]
-                if not drop_chain:
+                if prefix_in_response:
                     del trajectory.response_mask[-len(assistant_prefix) :]
                     if trajectory.response_logprobs is not None:
                         del trajectory.response_logprobs[-len(assistant_prefix) :]
@@ -848,7 +846,8 @@ class TreeGatewaySession(GatewaySession):
         trajectory.extra_fields["materialization_reason"] = "max_trajectory_length"
         # All conversion/validation precedes the state change; this runs under request_lock.
         self.leaves.pop(chain_id)
-        if not drop_chain:
+        # A rollback can leave only observation tokens after boundary trimming.
+        if backup is None or any(trajectory.response_mask):
             self.leaves[chain_id] = trajectory
         self._routed_experts_by_chain.pop(chain_id, None)
         if backup is not None:
