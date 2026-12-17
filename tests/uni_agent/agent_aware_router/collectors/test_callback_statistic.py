@@ -31,6 +31,7 @@ from conftest import BLOCK_SIZE
 from uni_agent.agent_aware_router.collectors.parse import MetricsUpdate, StickyUpdate
 from uni_agent.agent_aware_router.collectors.parse.basic.inflight import InflightParser
 from uni_agent.agent_aware_router.collectors.parse.basic.sticky import StickyParser
+from uni_agent.agent_aware_router.collectors.parse.vllm.kv_event import KVCacheEvent
 from uni_agent.agent_aware_router.collectors.transport.callback import (
     CallbackTransport,
     StatisticEvent,
@@ -388,12 +389,18 @@ class TestInflightBlockPin:
         PerRequestStore._instance = None
         KVCacheStore._instance = None
 
-    @staticmethod
-    def _start(block_size: int = BLOCK_SIZE):
+    @pytest.fixture(autouse=True)
+    def _layout(self, layout, install_metadata):
+        self.layout = layout
+        self.install_metadata = install_metadata
+
+    def _start(self, block_size: int = BLOCK_SIZE, groups=None):
         from uni_agent.agent_aware_router.collectors.collector import Collector
 
         ds = DataStore()
         ds.set_block_size(block_size)
+        self.install_metadata(ds, "s0", self.layout(groups or (("full_attention", block_size),), unit=block_size))
+        self.install_metadata(ds, "s1", self.layout(groups or (("full_attention", block_size),), unit=block_size))
         balancer = _FakeBalancer()
         collector = Collector(CallbackTransport(balancer), InflightParser())
         collector.start()
@@ -449,9 +456,8 @@ class TestInflightBlockPin:
         finally:
             collector.stop()
 
-    def test_cache_clear_preserves_the_held_account_until_release(self):
+    def test_cache_clear_preserves_the_held_account_until_release(self, translate):
         """AllBlocksCleared changes residency; live requests keep their pins until release."""
-        from uni_agent.agent_aware_router.collectors.parse import KVCacheUpdate
 
         prompt = list(range(4 * BLOCK_SIZE))
         collector, balancer, ds = self._start()
@@ -461,7 +467,7 @@ class TestInflightBlockPin:
             marker = ds.get_marker("r1")
             assert marker is not None
 
-            collector._sink.apply_kv(KVCacheUpdate(replica_id="s0", clear_all=True))
+            collector._sink.apply_kv(translate(ds, "s0", [KVCacheEvent("clear", "s0", [], None, None, None)]))
             assert ds.inflight_block_count("s0") == 4
             assert ds.get_marker("r1") == marker
 
@@ -575,27 +581,33 @@ class TestInflightBlockPin:
         finally:
             collector.stop()
 
-    def test_acquire_records_the_prefix_as_resident_and_release_keeps_it(self):
-        """Acquire alone makes the prefix a gpu_hit; the resident record outlives release."""
+    @pytest.mark.cpu
+    @pytest.mark.level0
+    @pytest.mark.parametrize("hybrid", [False, True])
+    def test_acquire_predicts_group_prefix_without_native_residency(self, hybrid):
+        """All layouts retain dispatch predictions across release, without native residency."""
         from uni_agent.agent_aware_router.utils.prefix_cache import resolve_prefix_hashes
 
         prompt = list(range(4 * BLOCK_SIZE))
-        collector, balancer, ds = self._start()
+        groups = (("full_attention", BLOCK_SIZE), ("mamba", 2 * BLOCK_SIZE)) if hybrid else None
+        collector, balancer, ds = self._start(groups=groups)
+        predicted = 6 if hybrid else 4
         try:
             chain = resolve_prefix_hashes(prompt, None, ds)
-            assert ds.get_layer_prefix_hit_rate("s0", chain) == 0.0
+            assert ds.kv.estimate_prefixes(["s0"], chain, len(prompt))["s0"].hit_rate == 0.0
 
             balancer.callbacks["on_acquire"][0]("r1", "s0", prompt)
-            assert ds.get_layer_prefix_hit_rate("s0", chain) == 1.0
-            assert ds.per_replica_block_counts() == {"s0": 4}
-            assert collector._sink._observer._dispatch_recorded_blocks == 4
+            estimate = ds.kv.estimate_prefixes(["s0"], chain, len(prompt))["s0"]
+            assert estimate.estimated_hit_tokens == (2 if hybrid else 3) * BLOCK_SIZE
+            assert ds.per_replica_block_counts() == {"s0": 0}
+            assert collector._sink._observer._dispatch_recorded_blocks == predicted
 
             balancer.callbacks["on_release"][0]("s0", "r1")
             assert ds.inflight_block_count("s0") == 0  # held drops...
-            assert ds.per_replica_block_counts() == {"s0": 4}  # ...resident survives release
+            assert ds.per_replica_block_counts() == {"s0": 0}  # ...hints survive; no native residency counted
 
             balancer.callbacks["on_acquire"][0]("r2", "s0", prompt)
-            assert collector._sink._observer._dispatch_recorded_blocks == 4  # r2's record is a no-op
+            assert collector._sink._observer._dispatch_recorded_blocks == predicted  # r2's record is a no-op
         finally:
             collector.stop()
 
@@ -725,12 +737,31 @@ class TestCollectorEmitsToInsight:
         # kv_cache_load is 0.0 here (no retained blocks in the fresh store)
         assert self._by_name()["kv_cache_load"] == ("gauge", "kv_cache_load", 0.0, {"replica": "s0"})
 
-    def test_kv_removed_forwards_evictions(self):
+    @pytest.mark.cpu
+    @pytest.mark.level0
+    def test_kv_event_tally_counts_applied_local_updates(
+        self, stored, removed, parse, translate, install_metadata, layout
+    ):
         from uni_agent.agent_aware_router.collectors.collector import Collector
-        from uni_agent.agent_aware_router.collectors.parse import KVCacheUpdate
-        from uni_agent.agent_aware_router.types import Layer
 
+        events = parse(
+            [
+                stored(tokens=[5, 6], block=2, hashes=["superseded"]),
+                {"type": "AllBlocksCleared"},
+                stored(tokens=[1, 2], block=2, hashes=["h1"]),
+                stored(tokens=[3, 4], block=2, hashes=["h2"]),
+                removed(0, ["h1", "h2"]),
+                {"type": "BlockRemoved", "block_hashes": ["cpu"], "medium": "CPU"},
+                removed(0, ["remote"], locality="REMOTE"),
+                removed(0, ["owned"], ownership="external"),
+            ],
+            node="s0",
+        )
         collector = Collector(CallbackTransport(_FakeBalancer()), InflightParser())
-        collector._sink.apply_kv(KVCacheUpdate(replica_id="s0", remove_blocks={Layer.GPU: ["h1", "h2", "h3"]}))
+        store = DataStore()
+        install_metadata(store, "s0", layout((("full_attention", 2),), unit=2))
+        collector._sink.apply_kv(translate(store, "s0", events))
 
-        assert self._rl.calls == [("counter", "kv_evictions", 3, {"replica": "s0"})]
+        assert collector._sink._observer._kv_event_counts == {"stored": 1, "removed": 1, "clear": 1}
+        assert collector._sink._observer._kv_block_counts == {"stored": 2, "removed": 2}
+        assert self._rl.calls == [("counter", "kv_evictions", 2, {"replica": "s0"})]

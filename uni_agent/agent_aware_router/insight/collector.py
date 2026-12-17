@@ -95,34 +95,34 @@ class CollectorObserver:
 
     def on_kv_applied(self, update: KVCacheUpdate) -> None:
         # Tally for periodic summary — observe BlockStored/BlockRemoved flow.
-        n_added = sum(len(v) for v in update.add_blocks.values())
-        n_removed = sum(len(v) for v in update.remove_blocks.values())
-        if update.clear_all:
+        added = removed = 0
+        cleared = False
+        for change in update.changes:
+            if change.action == "clear":
+                added = removed = 0
+                cleared = True
+            elif change.action == "add":
+                added += 1
+            elif change.action == "remove":
+                removed += 1
+        if cleared:
             self._kv_event_counts["clear"] += 1
-        if n_added:
+        if added:
             self._kv_event_counts["stored"] += 1
-            self._kv_block_counts["stored"] += n_added
-        if n_removed:
+            self._kv_block_counts["stored"] += added
+        if removed:
             self._kv_event_counts["removed"] += 1
-            self._kv_block_counts["removed"] += n_removed
+            self._kv_block_counts["removed"] += removed
             emitter.on_write(
-                WriteEvent(
-                    kind=WriteKind.KV_REMOVED,
-                    node=update.replica_id,
-                    deltas={EmitKey.KV_EVICTIONS: n_removed},
-                )
+                WriteEvent(kind=WriteKind.KV_REMOVED, node=update.replica_id, deltas={EmitKey.KV_EVICTIONS: removed})
             )
         total = sum(self._kv_event_counts.values())
         if total - self._kv_last_logged_total >= _KV_EVENT_LOG_INTERVAL_S:
             self._kv_last_logged_total = total
-            # Parser-side translation failures: non-zero means the event-side
-            # retained count is drifting above the engine's truth.
-            hash_map_stats = self._parser_stats()
             logger.debug(
                 f"kv-events tally: events={dict(self._kv_event_counts)} "
                 f"blocks={dict(self._kv_block_counts)} (total_events={total}) | "
-                f"retained_blocks/replica={self._kv.per_replica_block_counts()} | "
-                f"hash-map={dict(hash_map_stats or {})}"
+                f"retained_blocks/replica={self._kv.per_replica_block_counts()} | hash-map={self._parser_stats() or {}}"
             )
 
     def on_metrics_applied(self, update: MetricsUpdate, values: dict[str, Any]) -> None:
