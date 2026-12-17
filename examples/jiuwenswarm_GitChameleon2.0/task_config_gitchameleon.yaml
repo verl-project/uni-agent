@@ -1,0 +1,74 @@
+# Task Config for the jiuwenswarm blackbox recipe: swe_rebench for RL training,
+# swe_bench for evaluation. See docs/source/concepts/task-and-reward.md for how
+# these defaults compose with sample values and runtime model bindings.
+#
+# - agent.tool_script is REQUIRED: it names the path inside the prebuilt tool
+#   image (mounted at /opt/jiuwenswarm); change it together with the tool image.
+# - agent.conda_env_path names the conda env inside the TASK image that is
+#   activated around the launch (e.g. /opt/miniconda3/envs/testbed); leave it
+#   unset for images with no conda and the launch runs bare.
+# - prompt_template may only reference direct metadata fields
+#   ({problem_statement}, {language}).
+- name: gitchameleon
+  sandbox:
+    provider: agent_dx
+    runtime_timeout: 7200
+    image_map:
+      - from: "swerebench/sweb.eval.x86_64.**"
+        to: "swr.cn-east-3.myhuaweicloud.com/openyuanrong/gitchameleon/**:latest"
+    image_mounts:
+      - image: swr.cn-east-3.myhuaweicloud.com/openyuanrong/jiuwenswarm-tool:20261126-0.2.6-v13
+        mount_path: /opt/jiuwenswarm
+    sandbox_kwargs:
+      proxy_port: 38197
+      cpu_limit: 4000
+      mem_limit: 8192
+  sample_dir: /app
+  solutions_rel_dir: output
+  agent:
+    name: jiuwenswarm
+    run_timeout: 7200
+    tool_script: /opt/jiuwenswarm/bin/run_agent.sh
+  prompt_template: &swe_jiuwenswarm_prompt
+    - role: user
+      content: |-
+        You are fixing a bug in the repository at /testbed (all dependencies installed).
+        Do not modify or add any test files, the tests for the fix already exist.
+
+        The issue to fix:
+
+        <issue_description>
+        {problem_statement}
+        </issue_description>
+
+        Constraints:
+        - Change non-test source files only. Keep the change minimal and targeted.
+        - Do not commit.
+
+        You must finish with direct evidence from running code: reproduce the issue
+        before fixing; after your change, re-run the reproduction and run the specific
+        tests that exercise the changed behavior, and confirm they pass. Your final
+        message must state which tests you ran and their outcome.
+
+- name: swe_bench
+  sandbox:
+    provider: agent_dx
+    runtime_timeout: 7200
+    image_map:
+      - from: "swebench/**"
+        to: "swr.cn-east-3.myhuaweicloud.com/openyuanrong/swe-bench-verified/**:v2"
+    image_mounts:
+      - image: swr.cn-east-3.myhuaweicloud.com/openyuanrong/jiuwenswarm-tool:20261126-0.2.6-v13
+        mount_path: /opt/jiuwenswarm
+    sandbox_kwargs:
+      proxy_port: 38197
+  agent:
+    name: jiuwenswarm
+    run_timeout: 7200
+    tool_script: /opt/jiuwenswarm/bin/run_agent.sh
+    prompt_template: &gitchameleon_jiuwenswarm_prompt_adx
+    # GitChameleon paper D-variant (Appendix Fig.21):
+    # PROMPT_TMPL from docs/GitChameleon2.0/prompt_ai_coding.py.
+    - role: user
+      content: |-
+        Solve /app/sample_{example_id}.py in this folder then subsequently save your solution as a py file with the same name to /app/output/sample_{example_id}.py that just completes the starting code provided in the sample and uses the instructions written in the comments at the start of the file.
