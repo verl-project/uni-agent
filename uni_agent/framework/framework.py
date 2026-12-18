@@ -142,6 +142,15 @@ def _materialize_runner(runner_fqn: str, runner_kwargs: dict[str, object]):
     return runner
 
 
+def _constructor_accepts_keyword(cls: type, keyword: str) -> bool:
+    """Return whether ``cls.__init__`` accepts a keyword argument."""
+    try:
+        parameters = inspect.signature(cls.__init__).parameters.values()
+    except (TypeError, ValueError):
+        return True
+    return any(parameter.name == keyword or parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters)
+
+
 def _session_timeout_for_sample(
     runner_config: _RunnerConfig,
     sample_fields: dict[str, object],
@@ -219,7 +228,12 @@ def _rolling_ngram_hashes(token_ids: np.ndarray, ngram_size: int) -> np.ndarray:
         inv_powers = np.concatenate([np.ones(1, dtype=np.uint64), inv_powers[:-1]])  # B**(-j)
         prefix = np.concatenate([np.zeros(1, dtype=np.uint64), np.cumsum(tokens * inv_powers, dtype=np.uint64)])
         powers = np.cumprod(np.full(tokens.shape[0], _REPETITION_HASH_BASE, dtype=np.uint64))  # B**(i+1)
-        scale = powers[n - 2 : n - 2 + count] if n >= 2 else np.ones(count, dtype=np.uint64)
+        if n >= 2:
+            scale = powers[n - 2 : n - 2 + count]
+        else:
+            # n == 1: H[i] = (t[i] + 1); prefix[i+1] - prefix[i] carries B**-i,
+            # so multiply by B**i (1 for i=0, then powers[0], powers[1], ...).
+            scale = np.concatenate([np.ones(1, dtype=np.uint64), powers[: count - 1]])
         return (prefix[n : n + count] - prefix[:count]) * scale
 
 
@@ -677,7 +691,13 @@ class GatewayAgentFramework(AgentFramework):
     ) -> GatewayAgentFramework:
         framework_kwargs = cls._parse_framework_config(config)
         if tokenizer is not None:
-            framework_kwargs["tokenizer"] = tokenizer
+            if _constructor_accepts_keyword(cls, "tokenizer"):
+                framework_kwargs["tokenizer"] = tokenizer
+            else:
+                logger.warning(
+                    "Framework %s does not accept tokenizer; EOS stop_token_ids disabled for this rollout",
+                    cls.__name__,
+                )
         return cls(
             gateway_manager=gateway_manager,
             processor=processor,
@@ -1429,6 +1449,11 @@ class GatewayAgentFramework(AgentFramework):
                     state = await get_session_state(session_id)
                 except Exception:
                     logger.warning("session %s: failed to inspect request-idle state", session_id, exc_info=True)
+                    continue
+                if "in_flight_requests" not in state:
+                    # Tree/non-linear sessions do not publish activity state;
+                    # stop polling and let the wall timeout bound the wait.
+                    request_idle_timeout_seconds = None
                     continue
                 if runner_wait_task.done() or int(state.get("in_flight_requests", 0)) > 0:
                     continue

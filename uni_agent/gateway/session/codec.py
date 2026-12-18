@@ -649,6 +649,12 @@ class MessageCodec:
         """Canonicalize one message before session prefix comparison."""
         normalized = dict(message)
         normalized.pop("tool_call_id", None)
+        # Reasoning is a Gateway-side decode detail, not part of the visible
+        # assistant turn. OpenAI Chat clients (and external harnesses) replay
+        # only content/tool_calls, so hashing reasoning_content would turn a
+        # normal continuation into a last-assistant rollback and zero the
+        # previous generation's training mask.
+        normalized.pop("reasoning_content", None)
         tool_calls = normalized.get("tool_calls")
         if not isinstance(tool_calls, list):
             return normalized

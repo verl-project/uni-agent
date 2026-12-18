@@ -115,3 +115,72 @@ def test_from_config_wires_tokenizer_for_eos_stop_ids():
     assert framework._tokenizer is tokenizer
     params = framework._build_session_sampling_params(partition_id="train", sample_fields={})
     assert params["stop_token_ids"] == [248046]
+
+
+class _LegacyFramework(GatewayAgentFramework):
+    """A subclass whose explicit __init__ predates the tokenizer option."""
+
+    def __init__(
+        self,
+        gateway_manager,
+        *,
+        runner_registry,
+        reward_loop_worker_handles=None,
+        custom_reward_function_configured=False,
+        processor=None,
+        rollout_config=None,
+        log_dir=None,
+        mask_unfinished_episode=False,
+        trajectory_postprocessor=None,
+        trajectory_postprocessor_kwargs=None,
+    ):
+        super().__init__(
+            gateway_manager,
+            runner_registry=runner_registry,
+            reward_loop_worker_handles=reward_loop_worker_handles,
+            custom_reward_function_configured=custom_reward_function_configured,
+            processor=processor,
+            rollout_config=rollout_config,
+            log_dir=log_dir,
+            mask_unfinished_episode=mask_unfinished_episode,
+            trajectory_postprocessor=trajectory_postprocessor,
+            trajectory_postprocessor_kwargs=trajectory_postprocessor_kwargs,
+        )
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_from_config_skips_tokenizer_for_legacy_subclass():
+    config = OmegaConf.create(
+        {
+            "actor_rollout_ref": {
+                "rollout": {
+                    "n": 1,
+                    "temperature": 0.7,
+                    "top_p": 0.8,
+                    "top_k": 20,
+                    "calculate_log_probs": True,
+                    "val_kwargs": {"n": 1, "temperature": 0, "top_p": 0.95, "top_k": -1},
+                    "custom": {
+                        "agent_framework": {
+                            "agent_runners": {
+                                "runner": {"runner_fqn": "unused", "dispatch_mode": "ray_task"},
+                            },
+                        }
+                    },
+                }
+            }
+        }
+    )
+
+    framework = _LegacyFramework.from_config(
+        config=config,
+        gateway_manager=object(),
+        tokenizer=_Tokenizer(248046),
+    )
+
+    assert framework._tokenizer is None
+    assert "stop_token_ids" not in framework._build_session_sampling_params(
+        partition_id="train",
+        sample_fields={},
+    )

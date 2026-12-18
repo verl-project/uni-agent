@@ -188,7 +188,9 @@ assistant history turn. Templates without think tags pass through unchanged.
 Adapters that expose reasoning (OpenAI `reasoning_content` and Anthropic
 `thinking` blocks) serialize this field; Anthropic clients can replay
 `thinking` blocks in history and the adapter maps them back to
-`reasoning_content`.
+`reasoning_content`. Prefix comparison ignores `reasoning_content`, so OpenAI
+Chat clients that replay only `content` and `tool_calls` continue the existing
+chain instead of triggering a last-assistant rollback.
 
 A finalized trajectory contains:
 

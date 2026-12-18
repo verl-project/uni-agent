@@ -58,7 +58,7 @@ def test_repetition_first_hit_matches_reference_on_random_sequences():
             length = int(rng.integers(15, 150))
             start = int(rng.integers(0, max(1, n - length)))
             tokens[start : start + length] = (unit * (length // period + 1))[:length]
-        ngram = int(rng.integers(2, 10))
+        ngram = int(rng.integers(1, 10))
         window = int(rng.integers(ngram, 60))
         min_repeat = int(rng.integers(2, 7))
         expected = _reference_implementation(tokens, ngram, window, 0, min_repeat)
@@ -84,6 +84,15 @@ def test_repetition_first_hit_honours_length_gate_and_window():
         repetition_first_hit(list(range(5000)), ngram_size=300, window_size=8300, min_content_length=0, min_repeat=2)
         == -1
     )
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_repetition_first_hit_supports_single_token_ngrams():
+    tokens = [5] * 20
+    expected = _reference_implementation(tokens, 1, 10, 0, 4)
+    assert repetition_first_hit(tokens, ngram_size=1, window_size=10, min_content_length=0, min_repeat=4) == expected
+    assert expected == 4
 
 
 def _trajectory(*, response_ids, spans, reward=1.0, extra_fields=None):

@@ -183,6 +183,25 @@ async def test_idle_watchdog_skips_manager_without_live_state_capability():
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.asyncio
+async def test_idle_watchdog_stops_polling_state_without_linear_activity_fields():
+    framework = _framework({})
+    runner = asyncio.get_running_loop().create_future()
+    asyncio.get_running_loop().call_later(0.02, runner.set_result, "task-result")
+
+    result = await framework._wait_for_runner_task(
+        runner,
+        session_id="session-1",
+        session_timeout_seconds=1.0,
+        request_idle_timeout_seconds=0.005,
+    )
+
+    assert result == "task-result"
+    assert framework.gateway_manager.calls == 1
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
 async def test_no_timeouts_awaits_runner_directly():
     framework = object.__new__(GatewayAgentFramework)
     framework.gateway_manager = _StateManager({})
