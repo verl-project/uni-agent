@@ -176,9 +176,15 @@ class MessageCodec:
             and reasoning_effort != "none"
         )
         self._mm_processor_kwargs = dict(mm_processor_kwargs or {})
+        ct_hf_model_type = hf_model_type
+        if normalized_model_type in {"qwen4_exp", "qwen4_exp_text"}:
+            from verl.utils.tokenizer.continuous_token_wiring import _MODEL_TYPE_TO_FAMILY
+
+            if normalized_model_type not in _MODEL_TYPE_TO_FAMILY:
+                ct_hf_model_type = "qwen3_5"
         self._continuous_token_builder = create_continuous_token_builder(
             tokenizer,
-            hf_model_type=hf_model_type,
+            hf_model_type=ct_hf_model_type,
             chat_template_kwargs=self._apply_chat_template_kwargs,
             mm_processor_kwargs=self._mm_processor_kwargs,
             processor=processor,
@@ -287,6 +293,28 @@ class MessageCodec:
             videos=video_data,
         )
 
+    def align_response_metadata(
+        self,
+        merge_result: MergeResult,
+        response_mask: list[int],
+        response_logprobs: list[float] | None = None,
+        *,
+        assistant_logprobs: list[float] | None = None,
+    ) -> tuple[list[int], list[float] | None]:
+        """Align response masks and logprobs for an already-computed ``MergeResult``."""
+        if assistant_logprobs is None and merge_result.kind != "assistant":
+            return self._continuous_token_builder.align_response_metadata(
+                merge_result,
+                response_mask,
+                response_logprobs,
+            )
+        return self._continuous_token_builder.align_response_metadata(
+            merge_result,
+            response_mask,
+            response_logprobs,
+            assistant_logprobs=assistant_logprobs,
+        )
+
     def merge_assistant_tokens(
         self,
         runtime_token_ids: list[int],
@@ -303,7 +331,7 @@ class MessageCodec:
         )
         if response_mask is None:
             return merge_result
-        response_mask, response_logprobs = self._continuous_token_builder.align_response_metadata(
+        response_mask, response_logprobs = self.align_response_metadata(
             merge_result,
             response_mask,
             response_logprobs,
@@ -347,7 +375,7 @@ class MessageCodec:
         """Merge prepared context and align response metadata.
 
         image_data covers all updated_messages, including history, in block order.
-        Shared VL builders treat None as [] to disable raw-reference fallback.
+        Image-bearing VL contexts treat None as [] to disable raw-reference fallback.
         The session validates appended media first; non-empty video_data is unsupported.
         """
         if video_data:
@@ -364,7 +392,13 @@ class MessageCodec:
             updated_messages, force_system_anchor=force_system_anchor
         )
         builder = self._continuous_token_builder
-        if isinstance(builder, VLContinuousTokenMixin):
+        has_images = bool(image_data) or any(
+            isinstance(block, dict) and block.get("type") in {"image", "image_url"}
+            for message in updated_messages
+            if isinstance(message.get("content"), list)
+            for block in message["content"]
+        )
+        if isinstance(builder, VLContinuousTokenMixin) and has_images:
             merge_result = builder.merge_context_tokens(
                 previous_messages,
                 updated_messages,
@@ -373,7 +407,7 @@ class MessageCodec:
                 images=image_data if image_data is not None else [],
             )
         else:
-            # Preserve legacy merges: historical images are not appended media.
+            # Keep text-only contexts compatible with the legacy CT API.
             merge_result = builder.merge_context_tokens(
                 previous_messages,
                 updated_messages,
@@ -382,7 +416,7 @@ class MessageCodec:
             )
         if response_mask is None:
             return merge_result
-        response_mask, response_logprobs = self._continuous_token_builder.align_response_metadata(
+        response_mask, response_logprobs = self.align_response_metadata(
             merge_result,
             response_mask,
             response_logprobs,

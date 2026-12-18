@@ -21,12 +21,32 @@ from uni_agent.framework.base import AgentFramework
 from uni_agent.gateway.config import GatewayActorConfig
 from uni_agent.gateway.manager import GatewayManager
 from uni_agent.rl_insight.adapter import init_rollout_trace_config
+from uni_agent.tracing import load_tracer, rl_insight_generation_tracer
 from verl.utils.config import omega_conf_to_dataclass
 from verl.utils.import_utils import load_class_from_fqn
 from verl.utils.transferqueue_utils import tq
 from verl.workers.config import HFModelConfig, RolloutConfig
 
 _DEFAULT_FRAMEWORK_CLASS = "uni_agent.framework.framework.GatewayAgentFramework"
+
+# Upper bound on actor construction. Exceeding it means construction is stuck.
+_FRAMEWORK_READY_TIMEOUT_SECONDS = 600.0
+
+
+def _wait_until_framework_ready(framework_worker, timeout: float = _FRAMEWORK_READY_TIMEOUT_SECONDS) -> None:
+    """Block until the framework actor finishes constructing.
+
+    ``.remote()`` returns a handle without waiting for ``__init__``, so a failure
+    there leaves a dead actor behind and nothing downstream would ever look. The
+    resulting ``ActorDiedError`` carries the original exception and traceback.
+    """
+    try:
+        ray.get(framework_worker.ready.remote(), timeout=timeout)
+    except ray.exceptions.GetTimeoutError as exc:
+        raise RuntimeError(
+            f"AgentFrameworkWorker did not finish initializing within {timeout}s; "
+            "check the actor log for what construction is stuck on"
+        ) from exc
 
 
 def build_gateway_manager(*, config, llm_client) -> GatewayManager:
@@ -65,6 +85,11 @@ def build_gateway_manager(*, config, llm_client) -> GatewayManager:
         allowed_request_sampling_param_keys=allowed_sampling_keys,
         coalesce_reserved_exact_requests=af_cfg.get("coalesce_reserved_exact_requests", True),
         use_tree_trajectory_manager=af_cfg.get("use_tree_trajectory_manager", False),
+        generation_tracer=load_tracer(
+            (af_cfg.get("tracing") or {}).get("generation_tracer"),
+            default=rl_insight_generation_tracer,
+            description="generation tracer",
+        ),
     )
 
     return GatewayManager(
@@ -114,6 +139,10 @@ class AgentFrameworkWorker:
     async def generate_sequences(self, prompts) -> None:
         await self.framework.generate_sequences(prompts)
 
+    def ready(self) -> None:
+        """No-op readiness probe: answering it proves ``__init__`` completed."""
+        return None
+
 
 class AgentFrameworkRolloutAdapter:
     """Trainer-facing adapter satisfying the `agent_loop_manager_class` contract.
@@ -151,6 +180,9 @@ class AgentFrameworkRolloutAdapter:
             gateway_manager=gateway_manager,
             reward_loop_worker_handles=reward_loop_worker_handles,
         )
+        # A handle says nothing about whether construction succeeded, and nothing
+        # downstream notices if it did not, so wait for it here.
+        _wait_until_framework_ready(framework_worker)
 
         instance = cls()
         instance.framework_worker = framework_worker

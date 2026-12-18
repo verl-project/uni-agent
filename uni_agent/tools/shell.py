@@ -240,7 +240,7 @@ class TmuxShell:
         await self.backend.exec(["rm", "-rf", self._dir])
 
     async def observe(self) -> ToolResult:
-        return ToolResult(text=await self.capture_pane())
+        return ToolResult.from_text(await self.capture_pane())
 
     # ----- shell actions -----
     async def start_command(self, command: str) -> int:
@@ -377,7 +377,7 @@ def _format_timeout(timeout: float, stdout: str, stderr: str) -> str:
 
     Mirrors the training-time message: say what happened, steer toward a faster /
     non-interactive command, and still surface partial output. The length cap is
-    applied centrally later by :meth:`ToolResult.to_observation`.
+    applied by the ReAct agent when it builds the observation.
     """
     parts = [
         f"The command was cancelled because it took more than {timeout:g} seconds. "
@@ -454,14 +454,11 @@ class ShellTool(Tool):
         shell = await self._ensure_shell()
         result = await shell.run(command, timeout=command_timeout)
         if result.timed_out:
-            return ToolResult(
-                text=_format_timeout(command_timeout, result.stdout, result.stderr),
+            return ToolResult.from_text(
+                _format_timeout(command_timeout, result.stdout, result.stderr),
                 status="timeout",
             )
-        return ToolResult(
-            text=_format(result.stdout, result.stderr, result.exit_code),
-            status="ok",
-        )
+        return ToolResult.from_text(_format(result.stdout, result.stderr, result.exit_code))
 
     async def close(self) -> None:
         if self._shell is not None:

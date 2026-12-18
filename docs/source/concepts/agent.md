@@ -7,6 +7,24 @@ Uni-Agent supports two integration styles:
 - **White-box Agent:** Uni-Agent owns the interaction loop, model calls, Tool dispatch, and transcript.
 - **Black-box Agent:** an external harness owns the loop and runs as a process inside the Sandbox.
 
+## Built-in Agents
+
+All built-in agents are lazily loaded from `uni_agent.agents.registry` so optional dependencies only apply to the selected agent:
+
+| Registered Name | Style | Model Protocol | Typical Use Case / Recipe |
+| --- | --- | --- | --- |
+| `react` | White-box | OpenAI Chat Completions | General tool-use coding & terminal tasks (`examples/quickstart/training/`) |
+| `deepeyes` | White-box | OpenAI Chat Completions (VL) | Multimodal active perception with `ImageZoomInTool` (`examples/deepeyes/`) |
+| `mem_agent` | White-box | OpenAI Chat Completions | Chunked memory reasoning up to 1M context (`examples/mem_agent/`) |
+| `claude_code` | Black-box | Anthropic Messages | Claude Code CLI for SWE and kernel tasks (`examples/claude_code_swe_task/`, `examples/claude_code_kernel_task/`) |
+| `mini_swe_agent` | Black-box | OpenAI Chat Completions | In-sandbox `mini-swe-agent` CLI (`examples/mini_swe_agent/`) |
+| `deepseek_harness` | Black-box | OpenAI Chat Completions | In-sandbox DeepSeek Harness (`dsh`) CLI (`examples/deepseek_harness/`) |
+| `codex` | Black-box | OpenAI Responses | In-sandbox Codex CLI (`examples/blackbox_recipes/codex_swe_task/`) |
+| `hermes` | Black-box | OpenAI Chat Completions | In-sandbox Hermes Agent (`examples/blackbox_recipes/hermes_swe_task/`) |
+| `openclaw` | Black-box | OpenAI Chat Completions | In-sandbox OpenClaw CLI (`examples/blackbox_recipes/openclaw_swe_task/`) |
+
+In addition, the [`harbor`](../quickstart/harbor-integration.md) task integrates any Harbor-compatible agent harness (such as `terminus-2` or `openhands`).
+
 ## Configuration
 
 All Agent configurations inherit from `AgentConfig`:
@@ -66,6 +84,11 @@ The built-in ReAct Agent demonstrates the white-box pattern:
 3. Execute returned Tool calls.
 4. Append Tool observations to the transcript.
 5. Stop on `submit`/`finish`, token limit, timeout budget, or max steps.
+
+The Agent decides how to present [Tool results](tool-and-toolbox.md#tool-results).
+ReAct adds one `Observation:` label and applies a shared 100,000-character limit across the text parts of each call. It keeps all images in order, including images after clipped text. DeepEyes passes the Tool content through unchanged.
+
+Both agents use the same chat client serializer. Text-only replies stay strings for chat templates that expect them. When a result includes images, the serializer emits ordered `text` and `image_url` parts on the original `tool` message with its `tool_call_id`. This requires an endpoint and chat template that accept images in tool messages, such as the [Gateway](gateway-and-trajectories.md) with a compatible multimodal model.
 
 ReAct configuration exposes the loop:
 

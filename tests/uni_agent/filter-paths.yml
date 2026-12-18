@@ -6,14 +6,27 @@
 
 gpu:
   - '.github/workflows/ci-gpu.yml'
+  - 'tests/uni_agent/filter-paths.yml'
+  - 'pyproject.toml'
+  - 'uv.lock'
+  - 'verl'
+  - 'scripts/refresh_uv.py'
+  - 'tests/uni_agent/test_uv_gpu.py'
+  - 'tests/uni_agent/test_uv_environment_contract.py'
   - 'examples/agent_aware_router/multi-node.sh'
   - 'examples/agent_aware_router/single-node.sh'
 npu:
+  - '.github/workflows/detect-card-used.yml'
   - '.github/workflows/ci-npu.yml'
   - '.github/workflows/upload_npu_assister.yml'
+  - 'tests/uni_agent/agent_aware_router/e2e/test_router_e2e_npu.py'
+  - 'tests/uni_agent/agent_aware_router/e2e/utils/router_driver.py'
 cpu:
   - '!.github/workflows/ci-gpu.yml'
+  - '!.github/workflows/detect-card-used.yml'
   - '!.github/workflows/ci-npu.yml'
   - '!.github/workflows/upload_npu_assister.yml'
   - '!examples/agent_aware_router/multi-node.sh'
   - '!examples/agent_aware_router/single-node.sh'
+  - '!tests/Case_Submission_Guide_CN.md'
+  - '!tests/Case_Submission_Guide_EN.md'

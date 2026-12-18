@@ -1,14 +1,18 @@
 from __future__ import annotations
 
 import asyncio
+import io
+import json
 import threading
 
 import pytest
 from PIL import Image
 
 import uni_agent.agents.deepeyes.agent as agent_module
+import uni_agent.agents.react.model as model_module
 from uni_agent.agents import ModelConfig, RequestSamplingConfig, get_agent_cls
 from uni_agent.agents.deepeyes import DeepEyesAgent, DeepEyesAgentConfig, ImageZoomInTool
+from uni_agent.tools import ImageContent, TextContent, ToolResult
 
 pytestmark = [pytest.mark.cpu, pytest.mark.level0]
 
@@ -63,7 +67,13 @@ def test_image_zoom_tool_crops_normalized_bbox():
     assert result.status == "ok"
     assert result.info["success"] is True
     assert result.info["bbox"] == (0, 0, 50, 40)
-    assert result.images[0].size == (50, 40)
+    assert result.info["crop_size"] == (50, 40)
+    text, image = result.content
+    assert isinstance(text, TextContent) and "corner" in text.text
+    assert isinstance(image, ImageContent) and image.mime_type == "image/png"
+    with Image.open(io.BytesIO(image.data)) as crop:
+        assert crop.size == (50, 40)
+        assert crop.getpixel((0, 0)) == (255, 255, 255)
 
 
 def test_image_zoom_tool_reports_invalid_bbox():
@@ -132,7 +142,8 @@ def test_deepeyes_agent_round_trips_crop_and_closes_model(monkeypatch):
             (agent_module, "messages_for_gateway"),
             (ImageZoomInTool, "__init__"),
             (Image.Image, "crop"),
-            (agent_module, "_tool_message"),
+            (Image.Image, "save"),
+            (model_module, "_encode_tool_parts"),
         ):
             monkeypatch.setattr(target, name, check_loop_progress(getattr(target, name)))
         return await agent.run(sandbox=object(), messages=messages, workdir="/testbed")
@@ -155,10 +166,30 @@ def test_deepeyes_agent_round_trips_crop_and_closes_model(monkeypatch):
         "assistant",
     ]
     assert result.transcript[0]["content"] == system_prompt
-    tool_content = result.transcript[3]["content"]
-    assert any(part.get("type") == "image_url" for part in tool_content)
+    tool_message = json.loads(json.dumps(result.transcript[3]))
+    assert tool_message["tool_call_id"] == "zoom-1"
+    text, image = tool_message["content"]
+    assert text["text"].startswith("Zoomed in")
+    assert image["type"] == "image_url"
+    assert agent_module.coerce_image(image, timeout=1).size == (50, 40)
     assert _FakeModel.instances[0].kwargs["sampling_params"]["tool_choice"] == "auto"
     assert _FakeModel.instances[0].closed is True
+
+
+def test_deepeyes_tool_error_is_plain_text_and_counts_as_failure(monkeypatch):
+    monkeypatch.setattr(agent_module, "OpenAICompatibleChatModel", _FakeModel)
+
+    async def failed_crop(self, args, **kwargs):
+        return ToolResult.from_text("Invalid crop", status="error", info={"success": False})
+
+    monkeypatch.setattr(ImageZoomInTool, "run", failed_crop)
+    agent = DeepEyesAgent(DeepEyesAgentConfig(model=ModelConfig(base_url="http://gateway/v1")))
+    prompt = [{"role": "user", "content": [{"type": "image", "image": Image.new("RGB", (80, 80))}]}]
+    result = asyncio.run(agent.run(sandbox=object(), messages=prompt))
+
+    assert result.info["tool_successes"] == 0
+    assert result.info["tool_errors"] == 1
+    assert result.transcript[2] == {"role": "tool", "tool_call_id": "zoom-1", "content": "Invalid crop"}
 
 
 def test_deepeyes_agent_enforces_per_turn_and_total_token_budgets(monkeypatch):

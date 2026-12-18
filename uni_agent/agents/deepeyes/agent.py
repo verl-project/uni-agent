@@ -5,18 +5,17 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
-from io import BytesIO
 from typing import TYPE_CHECKING, Any
 
 from PIL import Image
 from pydantic import Field
 
-from uni_agent.agents.react.model import OpenAICompatibleChatModel
-from uni_agent.tools import Toolbox, ToolResult
+from uni_agent.agents.react.model import OpenAICompatibleChatModel, serialize_tool_content
+from uni_agent.tools import Toolbox
 
 from ..base import Agent, AgentConfig, AgentResult, RequestSamplingConfig
 from ..registry import register_agent
-from .tool import ImageZoomInConfig, ImageZoomInResult, ImageZoomInTool, coerce_image
+from .tool import ImageZoomInConfig, ImageZoomInTool, coerce_image, png_bytes
 
 if TYPE_CHECKING:
     from uni_agent.sandbox import Sandbox
@@ -156,17 +155,17 @@ class DeepEyesAgent(Agent):
                             tool_name,
                             function.get("arguments"),
                         )
-                        successful = (
-                            result.status == "ok"
-                            and isinstance(result, ImageZoomInResult)
-                            and result.info.get("success") is True
-                        )
-                        if successful:
+                        if result.status == "ok" and result.info.get("success") is True:
                             info["tool_successes"] += 1
                         else:
                             info["tool_errors"] += 1
-                        tool_message = await asyncio.to_thread(_tool_message, str(tool_call.get("id", "")), result)
-                        transcript.append(tool_message)
+                        transcript.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": str(tool_call.get("id", "")),
+                                "content": await serialize_tool_content(result.content),
+                            }
+                        )
                         logger.info("DeepEyes tool result status=%s: %s", result.status, result.text or "")
                 else:
                     termination_reason = "max_turns"
@@ -222,17 +221,6 @@ def _first_image(messages: list[dict[str, Any]], *, timeout: float):
     raise ValueError("DeepEyes prompt does not contain a source image")
 
 
-def _tool_message(tool_call_id: str, result: ToolResult) -> dict[str, Any]:
-    content: list[dict[str, Any]] = []
-    if result.text is not None:
-        content.append({"type": "text", "text": str(result.text)})
-    if isinstance(result, ImageZoomInResult):
-        content.extend({"type": "image_url", "image_url": {"url": image_data_url(image)}} for image in result.images)
-    if not content:
-        content.append({"type": "text", "text": ""})
-    return {"role": "tool", "tool_call_id": tool_call_id, "content": content}
-
-
 def messages_for_gateway(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Return serializable OpenAI messages with canonical image URL blocks."""
 
@@ -277,9 +265,7 @@ def image_data_url(value: Any) -> str:
             return value
         value = coerce_image(value, timeout=30.0)
     if isinstance(value, Image.Image):
-        buffer = BytesIO()
-        value.convert("RGB").save(buffer, format="PNG")
-        value = buffer.getvalue()
+        value = png_bytes(value.convert("RGB"))
     elif isinstance(value, dict) and "bytes" in value:
         value = value["bytes"]
     if isinstance(value, bytes | bytearray):

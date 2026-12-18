@@ -16,7 +16,19 @@ from typing import Any
 from fastapi import HTTPException
 
 from uni_agent.gateway.session.codec import MessageCodec
-from uni_agent.gateway.session.session import GatewaySession, GenerationOutcome, InflightRequest, SessionPhase
+from uni_agent.gateway.session.session import (
+    GatewaySession,
+    GenerationOutcome,
+    InflightRequest,
+    SessionPhase,
+    _merge_routed_experts,
+)
+from uni_agent.gateway.session.topk import (
+    extract_assistant_topk,
+    linearize_tree_topk,
+    requested_topk_log_probs,
+    slice_response_topk,
+)
 from uni_agent.gateway.session.types import (
     AgentContext,
     InternalGenerationRequest,
@@ -24,7 +36,7 @@ from uni_agent.gateway.session.types import (
     Trajectory,
     UnsupportedMediaError,
 )
-from uni_agent.rl_insight.adapter import start_generation_span
+from uni_agent.tracing import GenerationTracer, start_generation_trace
 
 logger = logging.getLogger(__name__)
 _TRAJECTORY_CAPACITY_HINT = (
@@ -56,6 +68,10 @@ class MessageNode:
     pre_assistant_prompt_ids: list[int] | None = None
     response_ids: list[int] = field(default_factory=list)
     response_logprobs: list[float] | None = None
+    response_topk_ids: Any | None = None
+    response_topk_log_probs: Any | None = None
+    response_support_complete: Any | None = None
+    routed_experts_prefix_length: int = 0
     # Context merge trimming; prompt_ids already includes inserted boundary tokens.
     removed_prefix_token_count: int = 0
     image_data: list[Any] | None = None
@@ -84,6 +100,7 @@ class _MountedGeneration:
     video_data: list[Any] | None
     target_node: MessageNode
     merge_backup: MessageNode | None
+    routed_experts_prefix: Any | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,7 +125,9 @@ class TreeGatewaySession(GatewaySession):
         sampling_params: dict[str, Any] | None = None,
         enable_last_assistant_rollback: bool = True,
         coalesce_reserved_exact_requests: bool = True,
+        pass_through_message_history: bool = False,
         metadata: dict[str, Any] | None = None,
+        generation_tracer: GenerationTracer | None = None,
     ) -> None:
         super().__init__(
             handle=handle,
@@ -118,7 +137,9 @@ class TreeGatewaySession(GatewaySession):
             sampling_params=sampling_params,
             enable_last_assistant_rollback=enable_last_assistant_rollback,
             coalesce_reserved_exact_requests=coalesce_reserved_exact_requests,
+            pass_through_message_history=pass_through_message_history,
             metadata=metadata,
+            generation_tracer=generation_tracer,
         )
         if type(coalesce_reserved_exact_requests) is not bool:
             raise ValueError("coalesce_reserved_exact_requests must be a bool")
@@ -143,7 +164,7 @@ class TreeGatewaySession(GatewaySession):
             "agent_context": agent_context,
             "sampling_params": dict(request["sampling_params"]),
         }
-        generation_span = start_generation_span(self._trace_identity)
+        generation_span = start_generation_trace(self._generation_tracer, self._trace_identity, request)
         owner_request: InflightRequest | None = None
         request_fingerprint: str | None = None
         mounted: _MountedGeneration | None = None
@@ -239,6 +260,12 @@ class TreeGatewaySession(GatewaySession):
                             "backend logprobs must align with token_ids: "
                             f"got {len(response_logprobs)} logprobs for {len(response_ids)} tokens"
                         )
+                requested_topk = requested_topk_log_probs(effective_sampling_params)
+                response_topk_ids, response_topk_log_probs, response_support_complete = extract_assistant_topk(
+                    output,
+                    response_token_count=len(response_ids),
+                    requested_topk=requested_topk,
+                )
                 async with self.request_lock:
                     self._require_active()
                     assistant_message, finish_reason = await self._codec.decode_response(
@@ -253,6 +280,11 @@ class TreeGatewaySession(GatewaySession):
                             "assistant_logprobs length must match appended assistant token count, "
                             f"got {len(response_logprobs)} and {merge_result.appended_token_count}"
                         )
+                    if response_topk_ids is not None and len(response_topk_ids) != merge_result.appended_token_count:
+                        raise ValueError(
+                            "assistant_topk_ids length must match appended assistant token count, "
+                            f"got {len(response_topk_ids)} and {merge_result.appended_token_count}"
+                        )
                     if merge_result.removed_prefix_token_count > len(node.prompt_ids):
                         raise RuntimeError("Assistant merge removes tokens from shared ancestors")
                     if merge_result.removed_prefix_token_count or merge_result.inserted_token_ids:
@@ -263,6 +295,9 @@ class TreeGatewaySession(GatewaySession):
                     node.messages.append(dict(assistant_message))
                     node.response_ids = response_ids
                     node.response_logprobs = response_logprobs
+                    node.response_topk_ids = response_topk_ids
+                    node.response_topk_log_probs = response_topk_log_probs
+                    node.response_support_complete = response_support_complete
                     parent = node.parent
                     node.message_turn_count = (parent.message_turn_count if parent is not None else 0) + sum(
                         message.get("role") in ("user", "assistant") for message in node.messages
@@ -270,6 +305,13 @@ class TreeGatewaySession(GatewaySession):
                     node.min_global_steps = extra_fields.get("min_global_steps")
                     node.max_global_steps = extra_fields.get("max_global_steps")
                     routed_experts = getattr(output, "routed_experts", None)
+                    if routed_experts is not None:
+                        routed_experts = _merge_routed_experts(
+                            mounted.routed_experts_prefix,
+                            routed_experts,
+                        )
+                    else:
+                        routed_experts = mounted.routed_experts_prefix
                     node.status = "COMPLETED"
                     previous_leaf = self.leaves.get(node.chain_id)
                     if previous_leaf is not None:
@@ -295,6 +337,8 @@ class TreeGatewaySession(GatewaySession):
                     self.leaves[chain_id] = node
                     if routed_experts is not None:
                         self._routed_experts_by_chain[chain_id] = routed_experts
+                    else:
+                        self._routed_experts_by_chain.pop(chain_id, None)
                     if finish_reason == "length" and remaining_capacity and len(response_ids) >= remaining_capacity:
                         logger.warning(
                             "Generation reached trajectory capacity: session=%s context_tokens=%s "
@@ -331,6 +375,7 @@ class TreeGatewaySession(GatewaySession):
                     turn=turn,
                     assistant_msg=assistant_msg,
                     finish_reason=finish_reason,
+                    coalesced=joined_request is not None,
                 )
             return GenerationOutcome(
                 assistant_msg=assistant_msg,
@@ -668,6 +713,21 @@ class TreeGatewaySession(GatewaySession):
             agent_context=agent_context,
             chain_id=chain_id,
         )
+        routing_chain_id = merge_candidate.chain_id if merge_candidate is not None else parent.chain_id
+        previous_routed_experts = self._routed_experts_by_chain.get(routing_chain_id)
+        routed_experts_prefix = None
+        if chain_id and previous_routed_experts is not None:
+            unchanged_prefix_length = len(context_ids) - len(prompt_ids)
+            retained_prefix_length = (
+                min(merge_candidate.routed_experts_prefix_length, unchanged_prefix_length)
+                if merge_candidate is not None
+                else unchanged_prefix_length
+            )
+            if retained_prefix_length > 0:
+                routed_experts_prefix = previous_routed_experts[:retained_prefix_length]
+        target_node.routed_experts_prefix_length = (
+            len(routed_experts_prefix) if routed_experts_prefix is not None else 0
+        )
         try:
             parent.children.append(target_node)
             if merge_candidate is not None:
@@ -681,6 +741,7 @@ class TreeGatewaySession(GatewaySession):
             video_data=video_data,
             target_node=target_node,
             merge_backup=merge_candidate,
+            routed_experts_prefix=routed_experts_prefix,
         )
 
     async def _rollback_mounted_branch(
@@ -721,6 +782,12 @@ class TreeGatewaySession(GatewaySession):
         path = self._path_from_root(leaf)
         backup = mounted.merge_backup
         if backup is not None:
+            empty_topk_ids, empty_topk_log_probs, empty_support_complete = slice_response_topk(
+                backup.response_topk_ids,
+                backup.response_topk_log_probs,
+                backup.response_support_complete,
+                0,
+            )
             # Keep this turn's original input/media, but omit its generated assistant.
             path[-1] = replace(
                 backup,
@@ -732,6 +799,9 @@ class TreeGatewaySession(GatewaySession):
                 messages=backup.messages[:-1],
                 response_ids=[],
                 response_logprobs=[] if backup.response_logprobs is not None else None,
+                response_topk_ids=empty_topk_ids,
+                response_topk_log_probs=empty_topk_log_probs,
+                response_support_complete=empty_support_complete,
                 min_global_steps=None,
                 max_global_steps=None,
                 message_turn_count=backup.message_turn_count - 1,
@@ -755,7 +825,26 @@ class TreeGatewaySession(GatewaySession):
                     del trajectory.response_mask[-len(assistant_prefix) :]
                     if trajectory.response_logprobs is not None:
                         del trajectory.response_logprobs[-len(assistant_prefix) :]
+                    if trajectory.response_topk_ids is not None:
+                        trimmed_ids, trimmed_lps, trimmed_complete = slice_response_topk(
+                            trajectory.response_topk_ids,
+                            trajectory.response_topk_log_probs,
+                            trajectory.response_support_complete,
+                            len(trajectory.response_ids),
+                        )
+                        has_topk = trimmed_ids is not None and len(trimmed_ids) > 0
+                        trajectory.response_topk_ids = trimmed_ids.copy() if has_topk else None
+                        trajectory.response_topk_log_probs = trimmed_lps.copy() if has_topk else None
+                        trajectory.response_support_complete = (
+                            trimmed_complete.copy() if has_topk and trimmed_complete is not None else None
+                        )
             trajectory.response_logprobs = trajectory.response_logprobs or None
+            if trajectory.routed_experts is not None:
+                prefix_len = min(
+                    backup.routed_experts_prefix_length,
+                    len(trajectory.prompt_ids) + len(trajectory.response_ids),
+                )
+                trajectory.routed_experts = trajectory.routed_experts[:prefix_len] if prefix_len > 0 else None
         trajectory.extra_fields["materialization_reason"] = "max_trajectory_length"
         # All conversion/validation precedes the state change; this runs under request_lock.
         self.leaves.pop(chain_id)
@@ -857,6 +946,12 @@ class TreeGatewaySession(GatewaySession):
             if response_logprobs is not None and None not in response_logprobs
             else None
         )
+        aligned_topk_ids, aligned_topk_log_probs, aligned_support_complete = linearize_tree_topk(
+            path,
+            chain_start=chain_start,
+        )
+        if aligned_topk_ids is not None and len(aligned_topk_ids) != len(response_ids):
+            raise RuntimeError("linearized response_ids and response_topk_ids are not aligned")
         marks = [
             (node.min_global_steps, node.max_global_steps)
             for node in path[chain_start:]
@@ -882,6 +977,8 @@ class TreeGatewaySession(GatewaySession):
         if leaf.rollback_count:
             extra_fields["rollback_count"] = leaf.rollback_count
             extra_fields["rollback_dropped_trainable_tokens_total"] = leaf.rollback_dropped_trainable_tokens_total
+        if self._pass_through_message_history:
+            extra_fields["message_history"] = self._path_messages(path)
         return Trajectory(
             prompt_ids=prompt_ids,
             response_ids=response_ids,
@@ -892,6 +989,9 @@ class TreeGatewaySession(GatewaySession):
             routed_experts=self._routed_experts_by_chain.get(leaf.chain_id),
             multi_modal_data=multi_modal_data or None,
             extra_fields=extra_fields,
+            response_topk_ids=aligned_topk_ids,
+            response_topk_log_probs=aligned_topk_log_probs,
+            response_support_complete=aligned_support_complete,
         )
 
     def _path_from_root(self, node: MessageNode) -> list[MessageNode]:

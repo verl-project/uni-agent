@@ -21,6 +21,7 @@ TASK_REGISTRY: dict[str, type[Task]] = {}
 #: name -> module that defines (and registers) the task, for lazy loading.
 TASK_MODULES: dict[str, str] = {
     "harbor": "uni_agent.tasks.harbor.task",
+    "r2e_gym": "uni_agent.tasks.r2e_gym.task",
     "swe_bench": "uni_agent.tasks.swe_bench.task",
     "swe_bench_multilingual": "uni_agent.tasks.swe_bench_multilingual.task",
     "swe_bench_pro": "uni_agent.tasks.swe_bench_pro.task",
@@ -29,6 +30,7 @@ TASK_MODULES: dict[str, str] = {
     "deepeyes": "uni_agent.tasks.deepeyes.task",
     "terminal_bench": "uni_agent.tasks.terminal_bench.task",
     "npu_triton_kernel": "uni_agent.tasks.kernel_bench.task",
+    "gui": "uni_agent.tasks.gui.task",
 }
 
 
