@@ -11,7 +11,7 @@ import shlex
 import tempfile
 import uuid
 import weakref
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path, PurePosixPath
 from typing import Any, ClassVar, Protocol, runtime_checkable
@@ -51,6 +51,7 @@ class ExecResult:
     exit_code: int
     stdout: str
     stderr: str
+    transport_error: bool = False
 
 
 def _name_tag(ref: str) -> tuple[str, str | None]:
@@ -512,10 +513,48 @@ class Sandbox(abc.ABC):
             if self._is_fatal_exec_error(exc):
                 raise
             if self._is_timeout_error(exc):
-                return ExecResult(exit_code=-1, stdout="", stderr=f"exec timed out after {timeout}s: {exc}")
+                return ExecResult(
+                    exit_code=-1,
+                    stdout="",
+                    stderr=f"exec timed out after {timeout}s: {exc}",
+                    transport_error=True,
+                )
             if not await self.is_alive():
                 raise
-            return ExecResult(exit_code=127, stdout="", stderr=str(exc))
+            return ExecResult(exit_code=127, stdout="", stderr=str(exc), transport_error=True)
+
+    async def exec_idempotent(
+        self,
+        argv: list[str],
+        *,
+        retries: int = 1,
+        backoff_s: float = 1.0,
+        is_valid: Callable[[ExecResult], bool] | None = None,
+        timeout: float | None = None,
+        workdir: str | None = None,
+        env: dict[str, str] | None = None,
+    ) -> ExecResult:
+        """Run an idempotent command, retrying transient transport failures.
+
+        Fatal provider errors (per :meth:`_is_fatal_exec_error`) and dead-sandbox
+        errors propagate immediately from :meth:`exec` without retrying. Results
+        flagged with ``transport_error=True`` (including command timeouts with
+        ``exit_code == -1``) or rejected by ``is_valid`` are retried up to
+        ``retries`` additional attempts. Because timeouts and dropped replies can
+        occur after the remote command already ran, callers passing mutating
+        commands must enforce idempotency themselves (for example via a request
+        token and lock).
+        """
+        attempts = max(0, int(retries)) + 1
+        last: ExecResult | None = None
+        for attempt in range(attempts):
+            last = await self.exec(argv, timeout=timeout, workdir=workdir, env=env)
+            if not last.transport_error and (is_valid is None or is_valid(last)):
+                return last
+            if attempt < attempts - 1 and backoff_s > 0:
+                await asyncio.sleep(backoff_s * (attempt + 1))
+        assert last is not None
+        return last
 
     def _is_timeout_error(self, exc: BaseException) -> bool:
         """Whether ``exc`` from :meth:`_exec` represents a command timeout.

@@ -104,6 +104,102 @@ def test_timeout_wins_over_liveness_even_when_dead():
     sb = _FakeSandbox(error=TimeoutError(), alive=False)
     res = asyncio.run(sb.exec(["x"], timeout=3))
     assert res.exit_code == -1
+    assert res.transport_error is True
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_transport_error_flag_distinguishes_downgraded_errors_from_normal_exits():
+    ok_sb = _FakeSandbox(result=ExecResult(exit_code=127, stdout="", stderr="python3: not found"))
+    normal_127 = asyncio.run(ok_sb.exec(["python3"]))
+    assert normal_127.exit_code == 127
+    assert normal_127.transport_error is False
+
+    err_sb = _FakeSandbox(error=RuntimeError("websocket reset"), alive=True)
+    downgraded = asyncio.run(err_sb.exec(["python3"]))
+    assert downgraded.exit_code == 127
+    assert downgraded.transport_error is True
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_exec_idempotent_retries_transient_errors_and_invalid_output():
+    class _SequenceSandbox(Sandbox):
+        provider = "seq"
+
+        def __init__(self, outcomes: list[ExecResult | BaseException], *, fatal: bool = False):
+            self._outcomes = list(outcomes)
+            self._fatal = fatal
+            self.calls = 0
+
+        async def start(self) -> None:
+            pass
+
+        async def stop(self) -> None:
+            pass
+
+        def _is_fatal_exec_error(self, exc: BaseException) -> bool:
+            return self._fatal
+
+        async def _exec(self, argv, *, timeout=None, workdir=None, env=None) -> ExecResult:
+            del argv, timeout, workdir, env
+            self.calls += 1
+            item = self._outcomes.pop(0)
+            if isinstance(item, BaseException):
+                raise item
+            return item
+
+    # Transient timeout -> retry -> valid JSON succeeds.
+    sb_timeout = _SequenceSandbox([TimeoutError("drop"), ExecResult(exit_code=0, stdout='{"ok": true}', stderr="")])
+    res = asyncio.run(sb_timeout.exec_idempotent(["cmd"], retries=1, backoff_s=0.0))
+    assert (res.exit_code, res.stdout, res.transport_error, sb_timeout.calls) == (0, '{"ok": true}', False, 2)
+
+    # Truncated stdout rejected by is_valid -> retry -> valid output succeeds.
+    sb_trunc = _SequenceSandbox(
+        [
+            ExecResult(exit_code=0, stdout='{"ok":', stderr=""),
+            ExecResult(exit_code=0, stdout='{"ok": true}', stderr=""),
+        ]
+    )
+    res2 = asyncio.run(
+        sb_trunc.exec_idempotent(["cmd"], retries=1, backoff_s=0.0, is_valid=lambda r: r.stdout.endswith("}"))
+    )
+    assert (res2.stdout, sb_trunc.calls) == ('{"ok": true}', 2)
+
+    # Fatal provider error propagates immediately on attempt 1 with zero retries.
+    sb_fatal = _SequenceSandbox([RuntimeError("pod gone"), ExecResult(exit_code=0, stdout="ok", stderr="")], fatal=True)
+    with pytest.raises(RuntimeError, match="pod gone"):
+        asyncio.run(sb_fatal.exec_idempotent(["cmd"], retries=2, backoff_s=0.0))
+    assert sb_fatal.calls == 1
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_gke_fatal_exec_error_classifies_dead_pod_errors():
+    from uni_agent.sandbox.gke import GKEAgentSandbox
+
+    sb = GKEAgentSandbox(image="python:3.12")
+    status_404 = type("ApiException", (Exception,), {"status": 404})("not found")
+    assert sb._is_fatal_exec_error(status_404) is True
+    assert (
+        sb._is_fatal_exec_error(RuntimeError('Handshake status 500 ... container not found ("agent-runtime")')) is True
+    )
+    assert sb._is_fatal_exec_error(RuntimeError("Handshake status 404 Not Found")) is True
+    assert sb._is_fatal_exec_error(RuntimeError("pod foo-123 not found")) is True
+    assert sb._is_fatal_exec_error(RuntimeError("container agent-runtime is not valid for pod foo-123")) is True
+    assert sb._is_fatal_exec_error(RuntimeError("502 Bad Gateway temporary disconnect")) is False
+    # Command timeouts that happen to capture dead-pod phrases in stdout/stderr must NOT be fatal.
+    assert sb._is_fatal_exec_error(TimeoutError('container not found ("agent-runtime")')) is False
+    assert sb._is_fatal_exec_error(TimeoutError("pod foo-123 not found")) is False
+
+    async def _timeout_with_dead_pod_text(*_args, **_kwargs) -> ExecResult:
+        raise TimeoutError("kubectl: container not found in output")
+
+    sb._exec = _timeout_with_dead_pod_text  # type: ignore[method-assign]
+    res = asyncio.run(sb.exec(["kubectl", "logs"], timeout=5))
+    assert res.exit_code == -1
+    assert res.transport_error is True
+    assert "exec timed out after 5" in res.stderr
 
 
 @pytest.mark.cpu
@@ -410,6 +506,83 @@ def test_vefaas_install_command_downloads_then_execs():
     assert " -o /tmp/swe-rex-install.sh && exec bash /tmp/swe-rex-install.sh token123" in command
     assert "| bash" not in command
     assert "bash -s" not in command
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_local_sandbox_timeout_marks_transport_error_for_exec_idempotent():
+    from uni_agent.sandbox.local import LocalSandbox
+
+    sb = LocalSandbox()
+    attempts = 0
+    orig_exec = sb._exec
+
+    async def _counting_exec(argv, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        return await orig_exec(argv, **kwargs)
+
+    sb._exec = _counting_exec  # type: ignore[method-assign]
+    res = asyncio.run(sb.exec_idempotent(["sleep", "1"], timeout=0.05, retries=1, backoff_s=0.0))
+    assert res.exit_code == -1
+    assert res.transport_error is True
+    assert attempts == 2
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_vefaas_timeout_and_sdk_error_mark_transport_error(monkeypatch):
+    import sys
+    import types
+
+    monkeypatch.setenv("VEFAAS_FUNCTION_ID", "fid")
+    monkeypatch.setenv("VEFAAS_FUNCTION_ROUTE", "route")
+
+    class _CommandTimeoutError(Exception):
+        pass
+
+    class _SwerexException(Exception):
+        pass
+
+    class _Command:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+    swerex_mod = types.ModuleType("swerex")
+    exc_mod = types.ModuleType("swerex.exceptions")
+    exc_mod.CommandTimeoutError = _CommandTimeoutError  # type: ignore[attr-defined]
+    exc_mod.SwerexException = _SwerexException  # type: ignore[attr-defined]
+    rt_mod = types.ModuleType("swerex.runtime")
+    abs_mod = types.ModuleType("swerex.runtime.abstract")
+    abs_mod.Command = _Command  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "swerex", swerex_mod)
+    monkeypatch.setitem(sys.modules, "swerex.exceptions", exc_mod)
+    monkeypatch.setitem(sys.modules, "swerex.runtime", rt_mod)
+    monkeypatch.setitem(sys.modules, "swerex.runtime.abstract", abs_mod)
+
+    from uni_agent.sandbox.vefaas import VefaasSandbox
+
+    outcomes: list[object] = [
+        _CommandTimeoutError("timed out"),
+        _SwerexException("transient sdk error"),
+        SimpleNamespace(exit_code=2, stdout="", stderr="normal failure"),
+    ]
+
+    class _FakeRuntime:
+        async def execute(self, cmd):
+            del cmd
+            item = outcomes.pop(0)
+            if isinstance(item, BaseException):
+                raise item
+            return item
+
+    sb = VefaasSandbox()
+    sb._runtime = _FakeRuntime()
+
+    res = asyncio.run(sb.exec_idempotent(["cmd"], retries=2, backoff_s=0.0))
+    assert res.exit_code == 2
+    assert res.transport_error is False
+    assert outcomes == []
 
 
 if __name__ == "__main__":
