@@ -90,7 +90,7 @@ class ReActAgent(Agent):
     async def run(
         self,
         *,
-        sandbox: Sandbox,
+        sandbox: Sandbox | None,
         messages: list[dict[str, Any]],
         workdir: str | None = None,
     ) -> AgentResult:
@@ -171,9 +171,14 @@ class ReActAgent(Agent):
             f"Prompt Tokens: {gen_info['prompt_tokens']}, Completion Tokens: {gen_info['completion_tokens']} "
             f"(total {info['total_tokens']})"
         )
+        reasoning_content = gen_info.get("reasoning_content")
+        if isinstance(reasoning_content, str) and reasoning_content:
+            logger.info(f"🧠 REASONING:\n{reasoning_content}")
         logger.info(f"💭 THOUGHT:\n{content}")
 
         assistant_msg: dict[str, Any] = {"role": "assistant", "content": content}
+        if isinstance(reasoning_content, str) and reasoning_content:
+            assistant_msg["reasoning_content"] = reasoning_content
         if tool_calls:
             assistant_msg["tool_calls"] = tool_calls
         transcript.append(assistant_msg)

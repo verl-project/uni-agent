@@ -115,6 +115,12 @@ class OpenAICompatibleChatModel:
                 normalized_message["content"] = message["content"]
             if message["role"] == "assistant" and message.get("tool_calls"):
                 normalized_message["tool_calls"] = message["tool_calls"]
+            if (
+                message["role"] == "assistant"
+                and isinstance(message.get("reasoning_content"), str)
+                and message["reasoning_content"]
+            ):
+                normalized_message["reasoning_content"] = message["reasoning_content"]
             if message["role"] == "tool":
                 if message.get("tool_call_id") is not None:
                     normalized_message["tool_call_id"] = message["tool_call_id"]
@@ -171,6 +177,9 @@ class OpenAICompatibleChatModel:
             "completion_tokens": usage.get("completion_tokens", 0),
             "finish_reason": data["choices"][0].get("finish_reason"),
         }
+        reasoning_content = response_message.get("reasoning_content")
+        if isinstance(reasoning_content, str) and reasoning_content:
+            generation_info["reasoning_content"] = reasoning_content
         return response_content, serialized_tool_calls, generation_info
 
     async def _post_chat_completion(self, body: dict[str, Any]) -> dict[str, Any]:

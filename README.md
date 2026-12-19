@@ -50,7 +50,7 @@
 
 | Layer | Built-in Support |
 | --- | --- |
-| **Tasks & Benchmarks** | SWE-bench (Verified / Multilingual / Pro / reBench), R2E-Gym, Terminal-Bench, DeepEyes, HotpotQA, Triton Kernel, and any [Harbor](https://github.com/laude-institute/harbor) task |
+| **Tasks & Benchmarks** | [AutomationBench](./examples/automation_bench/README.md), SWE-bench (Verified / Multilingual / Pro / reBench), R2E-Gym, Terminal-Bench, DeepEyes, HotpotQA, Triton Kernel, and any [Harbor](https://github.com/laude-institute/harbor) task |
 | **Agent Harnesses** | Claude Code, Codex, mini-SWE-agent, DeepSeek Harness, Hermes, OpenClaw, ReAct, DeepEyes, MemAgent, plus Harbor-compatible harnesses and custom loops |
 | **Sandboxes** | Local, Docker, veFaaS, Modal, E2B, AgentKit, OpenYuanRong, OpenJiuwen AgentDX, GKE Agent Sandbox, boxd |
 | **RL Backends** | [verl](https://github.com/verl-project/verl) (Megatron-LM, [VeOmni](https://github.com/ByteDance-Seed/VeOmni), FSDP2), [Laminar](https://github.com/verl-project/laminar) |
