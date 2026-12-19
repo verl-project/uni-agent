@@ -180,6 +180,12 @@ Important controls:
 - `--result-path`: optional JSON output containing aggregate and per-session scores.
 - `--log-dir`: runtime root for Framework logs, Task logs, and trajectory artifacts.
 
+In the verl inference result file, `prompt_results` follows the selected input rows in order.
+Each entry contains the prompt's `uid` and a `scores` list indexed by rollout number (starting at 0).
+For example, with `--n 2`, `[null, 0.0]` means the first session had no score in the queue and the second scored zero.
+Use this list to match scores to input rows and rollout logs. The compact `scores`, `scores_by_uid`, and means still
+include only scored sessions.
+
 Task/Agent/Tool events go to `task.log`; Framework events go to `framework.log`.
 
 In Framework-managed mode, `raw_prompt` always means the Agent-neutral dataset/source prompt. verl uses it for loader-time token-length checks when overlong-prompt filtering is enabled, makes it available when a configured RewardLoop or judge scoring path is used, and preserves it as TransferQueue metadata. Task-rendered messages may replace it on the Agent side but do not overwrite the source value used by verl. The Gateway captures the Agent's actual model requests to build the trajectory token tensors.
