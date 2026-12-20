@@ -22,10 +22,10 @@ from ..registry import register_task
 RewardMode = Literal["partial_credit", "binary"]
 
 AUTOMATION_BENCH_TOOLS = [
-    {"name": "ab_api_search"},
-    {"name": "ab_api_fetch"},
-    {"name": "ab_base64_encode"},
-    {"name": "ab_get_current_time"},
+    {"name": "automation_bench_api_search"},
+    {"name": "automation_bench_api_fetch"},
+    {"name": "automation_bench_base64_encode"},
+    {"name": "automation_bench_get_current_time"},
 ]
 
 
@@ -59,7 +59,7 @@ def _setup_state(metadata: dict[str, Any]) -> dict[str, Any]:
     if info.get("task_name") != metadata["instance_id"] or not info.get("assertions"):
         raise ValueError("Mismatched AutomationBench task name or missing assertions")
 
-    initial_state = _strip_nulls(info["initial_state"])
+    initial_state = _strip_nulls(info.get("initial_state") or {})
     info["assertions"] = _strip_nulls(info["assertions"])
     world = WorldState(**initial_state)
     initialize_protected_rows(world, info["assertions"])
@@ -67,7 +67,7 @@ def _setup_state(metadata: dict[str, Any]) -> dict[str, Any]:
     # A task may grant an empty service via a tool or an assertion alone.
     services = sorted(WorldState.model_fields.keys() - {"meta"}, key=len, reverse=True)
     allowed = set(services).intersection(initial_state)
-    for name in [*info.get("zapier_tools", ()), *(a["type"] for a in info["assertions"])]:
+    for name in [*(info.get("zapier_tools") or ()), *(a["type"] for a in info["assertions"])]:
         for service in services:
             if name == service or name.startswith(service + "_"):
                 allowed.add(service)
@@ -97,7 +97,7 @@ class AutomationBenchTask(Task):
     config_model = AutomationBenchTaskConfig
 
     async def run(self) -> TaskResult:
-        from . import tools as _  # noqa: F401 - register ab_* tools
+        from . import tools as _  # noqa: F401 - register automation_bench_* tools
 
         cfg: AutomationBenchTaskConfig = self.config  # type: ignore[assignment]
         started = time.perf_counter()
@@ -125,7 +125,7 @@ class AutomationBenchTask(Task):
                     "task_name": cfg.metadata["instance_id"],
                     "partial_credit": partial_credit_score,
                     "task_completed_correctly": accuracy,
-                    "assertion_results": state["_assertion_results"],
+                    "assertion_results": state.get("_assertion_results", []),
                     "steps": result.info.get("steps"),
                     "num_tool_calls": result.info.get("num_tool_calls"),
                 },

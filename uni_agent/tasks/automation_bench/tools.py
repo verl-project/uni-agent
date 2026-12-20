@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 from collections.abc import Callable
 from inspect import getdoc
 from typing import Any, ClassVar
@@ -12,7 +11,7 @@ from automationbench.schema.clock import scenario_clock
 from automationbench.schema.world import WorldState
 from automationbench.tools.api import api_fetch, api_search, base64_encode, get_current_time
 from automationbench.tools.api.fetch import fetch_tool_parameters
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 from uni_agent.sandbox import SandboxBackend
 from uni_agent.tools import Tool, ToolError, ToolResult
@@ -44,20 +43,6 @@ class _FetchArgs(BaseModel):
         "matching the endpoint's request.body schema from api_search (a JSON array where that schema is an array).",
     )
 
-    @field_validator("params", "body", mode="before")
-    @classmethod
-    def _coerce_json_string(cls, v: Any) -> Any:
-        # Some models and XML tool parsers emit JSON-encoded strings (or "null") for anyOf fields.
-        if not isinstance(v, str):
-            return v
-        text = v.strip()
-        if not text:
-            return None
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError:
-            return v
-
 
 class _EncodeArgs(BaseModel):
     text: str = Field(description="Plaintext to encode (an email body, or a full RFC 2822 message).")
@@ -83,9 +68,7 @@ class _APITool(Tool):
         with scenario_clock(self.world.meta.current_time):
             if self.function is api_search:
                 return api_search(**args)
-            # The official runner treats {} as an omitted optional parameter.
-            cleaned = {k: v for k, v in args.items() if not (isinstance(v, dict) and not v)}
-            return self.function(self.world, **cleaned)
+            return self.function(self.world, **args)
 
     async def run(self, args: dict[str, Any], *, timeout: float | None = None) -> ToolResult:
         try:
@@ -100,18 +83,19 @@ class _APITool(Tool):
         return ToolResult.from_text(output)
 
 
-@register_tool("ab_api_search")
+@register_tool("automation_bench_api_search")
 class _SearchTool(_APITool):
     name = "api_search"
     function = staticmethod(api_search)
     args_model = _SearchArgs
 
 
-@register_tool("ab_api_fetch")
+@register_tool("automation_bench_api_fetch")
 class _FetchTool(_APITool):
     name = "api_fetch"
     function = staticmethod(api_fetch)
     args_model = _FetchArgs
+    strict_schema_validation = False
 
     def schema(self) -> dict:
         schema = super().schema()
@@ -121,14 +105,14 @@ class _FetchTool(_APITool):
         return schema
 
 
-@register_tool("ab_base64_encode")
+@register_tool("automation_bench_base64_encode")
 class _EncodeTool(_APITool):
     name = "base64_encode"
     function = staticmethod(base64_encode)
     args_model = _EncodeArgs
 
 
-@register_tool("ab_get_current_time")
+@register_tool("automation_bench_get_current_time")
 class _ClockTool(_APITool):
     name = "get_current_time"
     function = staticmethod(get_current_time)

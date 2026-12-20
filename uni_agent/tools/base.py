@@ -183,6 +183,8 @@ class Tool(abc.ABC):
     name: ClassVar[str] = ""
     description: ClassVar[str] = ""
     args_model: ClassVar[type[BaseModel] | None] = None
+    #: Validate dumped arguments against the published JSON Schema after Pydantic validation.
+    strict_schema_validation: ClassVar[bool] = True
     #: Pydantic schema for this tool's construction kwargs (a tools entry's kwargs).
     #: ``None`` means the tool takes no kwargs beyond the sandbox.
     config_model: ClassVar[type[BaseModel] | None] = None
@@ -470,6 +472,8 @@ class Toolbox:
             ) from None
 
         validated_arguments = validated.model_dump(mode="python", by_alias=True, exclude_unset=True)
+        if not tool.strict_schema_validation:
+            return validated_arguments
         validator = validator_for(parameter_schema)(parameter_schema)
         schema_errors = sorted(
             validator.iter_errors(validated_arguments),

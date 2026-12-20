@@ -62,7 +62,7 @@ async def test_end_to_end_parallel_rollouts(tmp_path, monkeypatch):
     guarded = _setup_state({**sample["metadata"], "info": json.dumps(info_with_chatgpt)})
     assert "chatgpt" not in guarded["world"].meta.allowed_services
 
-    # 3. Parallel ReAct rollouts exercising all 4 tools, JSON-string params/body coercion, and real rubric scoring.
+    # 3. Parallel ReAct rollouts exercising all 4 tools, JSON-string params/body passthrough, and real rubric scoring.
     async def fake_completion(self, body):
         messages = body["messages"]
         assert messages[:2] == row["prompt"]
