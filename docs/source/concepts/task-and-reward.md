@@ -19,6 +19,7 @@ Tasks are registered lazily in `uni_agent.tasks.registry`:
 
 | Registered Name | Domain / Benchmark | Verification Signal |
 | --- | --- | --- |
+| `automation_bench` | [AutomationBench](https://github.com/zapier/AutomationBench) simulated business workflows | Partial credit and strict success from assertions on the in-memory world |
 | `swe_bench` | SWE-bench / SWE-bench Verified | In-sandbox unit tests (`resolved`) |
 | `swe_bench_multilingual` | SWE-bench Multilingual | In-sandbox multilingual test suites |
 | `swe_bench_pro` | SWE-bench Pro | In-sandbox test verification |

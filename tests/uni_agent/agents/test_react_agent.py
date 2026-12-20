@@ -396,3 +396,46 @@ async def test_image_only_result_survives_timeout_budget_exit():
     assert [msg["tool_call_id"] for msg in transcript[1:]] == ["a", "b"]
     assert transcript[1]["content"][1]["image_url"]["url"] == "data:image/png;base64,YWJj"
     assert transcript[2]["content"] == "Skipped: timeout budget exhausted."
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_react_preserves_reasoning_content_across_turns(monkeypatch):
+    agent = _agent()
+    model = OpenAICompatibleChatModel(base_url="http://gateway:8000/v1", model_name="policy")
+    requests_seen: list[dict] = []
+    calls = [{"id": "c1", "type": "function", "function": {"name": "shell", "arguments": "{}"}}]
+    responses = [
+        {
+            "choices": [
+                {
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "reasoning_content": "step 1 thinking",
+                        "tool_calls": calls,
+                    },
+                    "finish_reason": "tool_calls",
+                }
+            ]
+        },
+        {
+            "choices": [
+                {"message": {"role": "assistant", "content": "done", "reasoning_content": ""}, "finish_reason": "stop"}
+            ]
+        },
+    ]
+
+    async def fake_post(body):
+        requests_seen.append(body)
+        return responses.pop(0)
+
+    monkeypatch.setattr(model, "_post_chat_completion", fake_post)
+    transcript, info = [{"role": "user", "content": "hi"}], _step_info()
+
+    assert await agent.step(agent.config, model, _StepToolbox(), transcript, info) == "completed"
+    assert await agent.step(agent.config, model, _StepToolbox(), transcript, info) == "finished"
+    assert transcript[1]["reasoning_content"] == "step 1 thinking"
+    assert requests_seen[1]["messages"][1]["reasoning_content"] == "step 1 thinking"
+    assert "reasoning_content" not in transcript[-1]

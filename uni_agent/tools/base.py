@@ -183,11 +183,13 @@ class Tool(abc.ABC):
     name: ClassVar[str] = ""
     description: ClassVar[str] = ""
     args_model: ClassVar[type[BaseModel] | None] = None
+    #: Validate dumped arguments against the published JSON Schema after Pydantic validation.
+    strict_schema_validation: ClassVar[bool] = True
     #: Pydantic schema for this tool's construction kwargs (a tools entry's kwargs).
     #: ``None`` means the tool takes no kwargs beyond the sandbox.
     config_model: ClassVar[type[BaseModel] | None] = None
 
-    def __init__(self, sandbox: SandboxBackend, **kwargs: Any):
+    def __init__(self, sandbox: SandboxBackend | None, **kwargs: Any):
         self.sandbox = sandbox
         if self.config_model is not None:
             # Auto-parse: raw kwargs -> typed, validated config object.
@@ -259,7 +261,7 @@ def register_tool(name: str):
     return decorator
 
 
-def get_tool(name: str, sandbox: SandboxBackend, **kwargs: Any) -> Tool:
+def get_tool(name: str, sandbox: SandboxBackend | None, **kwargs: Any) -> Tool:
     """Instantiate a registered tool by name, bound to ``sandbox``.
 
     Extra ``kwargs`` are auto-parsed into the tool's ``config_model``, e.g.
@@ -287,9 +289,9 @@ class Toolbox:
         cls,
         specs: list[dict[str, Any]],
         *,
-        sandbox: SandboxBackend,
+        sandbox: SandboxBackend | None,
     ) -> Toolbox:
-        """Build a toolbox from ``{name, ...kwargs}`` config entries bound to ``sandbox``.
+        """Build a toolbox from ``{name, ...kwargs}`` entries. Pass ``None`` only for tools that need no sandbox.
 
         Each entry has a ``name`` (a TOOL_REGISTRY key) plus that tool's kwargs, e.g.
         ``{"name": "stateful_shell", "command_timeout": 120}``.
@@ -470,6 +472,8 @@ class Toolbox:
             ) from None
 
         validated_arguments = validated.model_dump(mode="python", by_alias=True, exclude_unset=True)
+        if not tool.strict_schema_validation:
+            return validated_arguments
         validator = validator_for(parameter_schema)(parameter_schema)
         schema_errors = sorted(
             validator.iter_errors(validated_arguments),

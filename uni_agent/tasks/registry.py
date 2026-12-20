@@ -31,6 +31,7 @@ TASK_MODULES: dict[str, str] = {
     "terminal_bench": "uni_agent.tasks.terminal_bench.task",
     "npu_triton_kernel": "uni_agent.tasks.kernel_bench.task",
     "gui": "uni_agent.tasks.gui.task",
+    "automation_bench": "uni_agent.tasks.automation_bench.task",
 }
 
 

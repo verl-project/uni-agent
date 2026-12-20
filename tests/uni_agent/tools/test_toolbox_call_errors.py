@@ -167,6 +167,22 @@ def test_schema_validation_errors_are_returned_as_format_observations(arguments,
 
 @pytest.mark.cpu
 @pytest.mark.level0
+def test_non_strict_schema_validation_skips_jsonschema_pass():
+    class _RelaxedTool(_Validated):
+        name = "relaxed"
+        strict_schema_validation = False
+
+    toolbox = Toolbox([_RelaxedTool(object())])
+    # JSON Schema pattern on `slug` is skipped when strict_schema_validation is False...
+    ok = asyncio.run(toolbox.call("relaxed", {"query": "docs", "mode": "fast", "slug": "not-matching"}))
+    assert ok.status == "ok" and json.loads(ok.text) == {"mode": "fast", "query": "docs", "slug": "not-matching"}
+    # ...while unknown keys and Pydantic field validation still apply.
+    assert asyncio.run(toolbox.call("relaxed", {"query": "docs", "mode": "fast", "extra": 1})).status == "format_error"
+    assert asyncio.run(toolbox.call("relaxed", {"mode": "fast"})).status == "format_error"
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
 def test_timeout_is_forwarded_to_the_tool():
     result = asyncio.run(_toolbox().call("echo", "{}", timeout=12.5))
     assert "timeout=12.5" in result.text
