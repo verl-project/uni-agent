@@ -80,7 +80,12 @@ def _rollout_config(**overrides):
 class TestKVEventSourceDiscovery:
     @pytest.mark.parametrize(
         ("replay_endpoint", "expected_replay"),
-        [("tcp://10.0.0.1:41234", "10.0.0.1:41234"), (None, "")],
+        [
+            ("tcp://10.0.0.1:41234", "10.0.0.1:41234"),
+            ("tcp://[2605:340::1]:41234", "[2605:340::1]:41234"),
+            ("tcp://2605:340::1:41234", "[2605:340::1]:41234"),
+            (None, ""),
+        ],
     )
     def test_single_dp_source_uses_collector_shape(self, replay_endpoint, expected_replay):
         assert KVCAwareBalancer._parse_kv_event_sources(_kv_source(replay_endpoint=replay_endpoint)) == [
@@ -148,7 +153,7 @@ class TestKVEventSourceDiscovery:
         servers = {
             "s0": _RolloutServerHandle(_rollout_config(), ("10.0.0.1", 8000)),
             "s1": _RolloutServerHandle(_rollout_config(), ("10.0.0.1", 8001)),
-            "s2": _RolloutServerHandle(_rollout_config(), ("10.0.0.1", 8002)),
+            "s2": _RolloutServerHandle(_rollout_config(), ("2605:340::2c24", 8002)),
         }
 
         balancer = KVCAwareBalancer(servers, _router_config(), provider_factory=_FakeCollectorManager)
@@ -156,7 +161,7 @@ class TestKVEventSourceDiscovery:
         assert balancer._provider.server_addresses == {
             "s0": "10.0.0.1:8000",
             "s1": "10.0.0.1:8001",
-            "s2": "10.0.0.1:8002",
+            "s2": "[2605:340::2c24]:8002",
         }
         assert balancer._provider.kv_event_endpoints == {"s0": ["10.0.0.1:41233", "10.0.0.1:41234", "zmq", "kv-events"]}
 

@@ -131,8 +131,8 @@ class ZMQTransport(Transport):
                 )
             if addrs[2] != "zmq":
                 raise ValueError(f"endpoint '{replica_id}' publisher must be 'zmq', got '{addrs[2]}'")
-            self._sub_endpoints[replica_id] = f"tcp://{addrs[0]}"
-            self._replay_endpoints[replica_id] = f"tcp://{addrs[1]}" if addrs[1] else ""
+            self._sub_endpoints[replica_id] = f"tcp://{self._normalize_host_port(addrs[0])}"
+            self._replay_endpoints[replica_id] = f"tcp://{self._normalize_host_port(addrs[1])}" if addrs[1] else ""
             self._topics[replica_id] = addrs[3]
 
         self._stopped = False
@@ -189,9 +189,18 @@ class ZMQTransport(Transport):
 
     # ── ZMQ connection management ───────────────────────────────────────
 
+    @staticmethod
+    def _normalize_host_port(addr: str) -> str:
+        """Bracket bare IPv6 host literals in ``host:port`` addresses."""
+        if addr.count(":") > 1 and not addr.startswith("["):
+            host, _, port = addr.rpartition(":")
+            return f"[{host}]:{port}"
+        return addr
+
     async def _connect_zmq_for(self, replica_id: str) -> _EndpointSocketSet | None:
         """Install monitors before connecting; return sockets owned by this session."""
         ctx = zmq.asyncio.Context()
+        ctx.set(zmq.IPV6, 1)
         opened: list[zmq.asyncio.Socket] = []
         try:
             sub_socket = ctx.socket(zmq.SUB)

@@ -173,7 +173,8 @@ class KVCAwareBalancer:
         if replica_ids:
             addresses = ray.get(address_futures)
             server_addresses = {
-                replica_id: f"{ip}:{port}" for replica_id, (ip, port) in zip(replica_ids, addresses, strict=True)
+                replica_id: self._format_host_port(ip, port)
+                for replica_id, (ip, port) in zip(replica_ids, addresses, strict=True)
             }
         kv_event_endpoints = self._discover_kv_event_endpoints(server_addresses)
         self._provider = self._provider_factory(
@@ -208,13 +209,25 @@ class KVCAwareBalancer:
         return endpoints
 
     @staticmethod
-    def _collector_address(endpoint: Any) -> str:
+    def _format_host_port(ip: Any, port: Any) -> str:
+        """Format ``(ip, port)`` as ``host:port``, bracketing bare IPv6 literals."""
+        host = str(ip)
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
+        return f"{host}:{port}"
+
+    @classmethod
+    def _collector_address(cls, endpoint: Any) -> str:
         """Convert a vLLM TCP URI into the address expected by ZMQTransport."""
         if endpoint is None:
             return ""
         if not isinstance(endpoint, str) or not endpoint.startswith("tcp://"):
             raise RuntimeError(f"unsupported KV-event endpoint: {endpoint!r}")
-        return endpoint.removeprefix("tcp://")
+        addr = endpoint.removeprefix("tcp://")
+        if addr.count(":") > 1 and not addr.startswith("["):
+            host, _, port = addr.rpartition(":")
+            return cls._format_host_port(host, port)
+        return addr
 
     @classmethod
     def _parse_kv_event_sources(cls, sources: Any) -> list[str] | None:
