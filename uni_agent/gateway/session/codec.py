@@ -43,6 +43,12 @@ _VLLM_TOOL_PARSER_ALIASES = {
     "qwen3": "qwen3_xml",
 }
 
+# Trace-only marker for a template-opened think block that never closed. The
+# text stays visible (fail open), but observers such as the rl-insight adapter
+# need to know it is unfinished reasoning rather than a plain answer. It is
+# excluded from prefix hashing and wire serialization.
+_UNCLOSED_REASONING_FIELD = "_reasoning_unclosed"
+
 
 def _normalize_url_value(value: Any, *, field: str) -> str:
     """Normalize a URL field to a non-empty string."""
@@ -105,17 +111,21 @@ def initialize_generation_prompt(processing_class, **apply_chat_template_kwargs)
     return with_generation_prompt[len(without_generation_prompt) :]
 
 
-def _split_generation_thinking(text: str, *, prompt_opens_thinking: bool) -> tuple[str | None, str]:
-    """Normalize model text when a chat template owns the think opening tag.
+def _split_generation_thinking_parts(
+    text: str, *, prompt_opens_thinking: bool
+) -> tuple[str | None, str, bool]:
+    """Return ``(reasoning_content, visible_content, unclosed_thinking)``.
 
     Some reasoning templates (for example Qwen3.5) append ``<think>`` to the
     generation prompt, so the completion starts with reasoning and normally
     contains only ``</think>``. Other templates leave both tags to the model.
     Keep this helper model-agnostic and fail open on malformed output so no
-    generated text is silently discarded.
+    generated text is silently discarded: an unclosed thinking block stays in
+    ``visible_content``. ``unclosed_thinking`` tells observers that this
+    content is an unfinished think block rather than a plain answer.
     """
     if not isinstance(text, str) or not text:
-        return None, text or ""
+        return None, text or "", False
 
     if prompt_opens_thinking:
         opening = "<think>"
@@ -123,19 +133,31 @@ def _split_generation_thinking(text: str, *, prompt_opens_thinking: bool) -> tup
             text = text[len(opening) :]
         close = text.find("</think>")
         if close < 0:
-            return None, text
+            return None, text, True
         reasoning = text[:close].rstrip("\n")
         content = text[close + len("</think>") :].lstrip("\n")
-        return reasoning or None, content
+        return reasoning or None, content, False
 
     if text.startswith("<think>"):
         close = text.find("</think>", len("<think>"))
         if close < 0:
-            return None, text
+            return None, text, False
         reasoning = text[len("<think>") : close].strip("\n")
         content = text[close + len("</think>") :].lstrip("\n")
-        return reasoning or None, content
-    return None, text
+        return reasoning or None, content, False
+    return None, text, False
+
+
+def _split_generation_thinking(text: str, *, prompt_opens_thinking: bool) -> tuple[str | None, str]:
+    """Normalize model text when a chat template owns the think opening tag.
+
+    See :func:`_split_generation_thinking_parts` for the decoding rules.
+    """
+    reasoning, content, _ = _split_generation_thinking_parts(
+        text,
+        prompt_opens_thinking=prompt_opens_thinking,
+    )
+    return reasoning, content
 
 
 def _normalize_messages_for_continuous_tokens(
@@ -608,7 +630,7 @@ class MessageCodec:
                 # block before returning ``content``. Recover it from the raw
                 # response so reasoning survives tool-call turns as well.
                 raw_reasoning, _ = self._split_raw_thinking(response_ids)
-                reasoning, visible_content = _split_generation_thinking(
+                reasoning, visible_content, unclosed_thinking = _split_generation_thinking_parts(
                     self._strip_trailing_stop_token(content or ""),
                     prompt_opens_thinking=self._generation_prompt_opens_thinking,
                 )
@@ -620,6 +642,8 @@ class MessageCodec:
                 }
                 if reasoning:
                     message["reasoning_content"] = reasoning
+                elif unclosed_thinking:
+                    message[_UNCLOSED_REASONING_FIELD] = True
                 return message, "tool_calls"
         raw_text = self._tokenizer.decode(response_ids, skip_special_tokens=False)
         if (
@@ -633,7 +657,7 @@ class MessageCodec:
             response_text = self._strip_trailing_stop_token(raw_text, include_token_ids=True)
         else:
             response_text = self._tokenizer.decode(response_ids, skip_special_tokens=True)
-        reasoning, visible_content = _split_generation_thinking(
+        reasoning, visible_content, unclosed_thinking = _split_generation_thinking_parts(
             response_text,
             prompt_opens_thinking=self._generation_prompt_opens_thinking,
         )
@@ -641,6 +665,8 @@ class MessageCodec:
         message: dict[str, Any] = {"role": "assistant", "content": visible_content}
         if reasoning:
             message["reasoning_content"] = reasoning
+        elif unclosed_thinking:
+            message[_UNCLOSED_REASONING_FIELD] = True
         return message, finish_reason
 
     def _split_raw_thinking(self, response_ids: list[int]) -> tuple[str | None, str]:
@@ -705,6 +731,8 @@ class MessageCodec:
         # normal continuation into a last-assistant rollback and zero the
         # previous generation's training mask.
         normalized.pop("reasoning_content", None)
+        # Trace-only decode metadata is likewise not part of the visible turn.
+        normalized.pop(_UNCLOSED_REASONING_FIELD, None)
         tool_calls = normalized.get("tool_calls")
         if not isinstance(tool_calls, list):
             return normalized

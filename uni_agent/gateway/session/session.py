@@ -215,6 +215,11 @@ def _merge_routed_experts(previous: Any | None, latest: Any) -> Any:
     return np.concatenate((previous, latest[prefix_length:]), axis=0)
 
 
+def _without_internal_message_metadata(message: dict[str, Any]) -> dict[str, Any]:
+    """Return a shallow copy without gateway-internal decode metadata."""
+    return {key: value for key, value in message.items() if not key.startswith("_")}
+
+
 class GatewaySession:
     """Behavior-bearing state container for one gateway session.
 
@@ -858,7 +863,14 @@ class GatewaySession:
             ):
                 ranked_candidates.append((chain, len(chain.message_history), True))
                 continue
-            if self._enable_last_assistant_rollback:
+            # Rollback retains chain.message_history[:assistant_start_len] and
+            # replaces only the last assistant turn. A reasoning conflict in
+            # that retained prefix cannot be repaired by rollback, while a
+            # conflict on the replaced last turn is the caller's rewrite.
+            if self._enable_last_assistant_rollback and not self._has_conflicting_reasoning(
+                chain.message_history[:assistant_start_len],
+                messages[:assistant_start_len],
+            ):
                 if assistant_start_len > deepest_rollback_service_value:
                     deepest_rollback_candidates = [chain]
                     deepest_rollback_service_value = assistant_start_len
@@ -900,13 +912,21 @@ class GatewaySession:
         return chain.message_tip_hash == incoming_message_prefix_hashes[history_len - 1]
 
     @staticmethod
-    def _reasoning_compatible(left: dict[str, Any], right: dict[str, Any]) -> bool:
+    def _explicit_reasoning(message: dict[str, Any]) -> str | None:
+        """Return explicit non-empty reasoning_content, or None when omitted/blank."""
+        reasoning = message.get("reasoning_content")
+        if isinstance(reasoning, str) and reasoning:
+            return reasoning
+        return None
+
+    @classmethod
+    def _reasoning_compatible(cls, left: dict[str, Any], right: dict[str, Any]) -> bool:
         """Ignore reasoning when either side omits it, but never merge explicit conflicts."""
         if left.get("role") != "assistant" or right.get("role") != "assistant":
             return True
-        left_reasoning = left.get("reasoning_content")
-        right_reasoning = right.get("reasoning_content")
-        if isinstance(left_reasoning, str) and left_reasoning and isinstance(right_reasoning, str) and right_reasoning:
+        left_reasoning = cls._explicit_reasoning(left)
+        right_reasoning = cls._explicit_reasoning(right)
+        if left_reasoning is not None and right_reasoning is not None:
             return left_reasoning == right_reasoning
         return True
 
@@ -919,6 +939,34 @@ class GatewaySession:
             not self._reasoning_compatible(stored, incoming)
             for stored, incoming in zip(stored_messages, incoming_messages, strict=False)
         )
+
+    @classmethod
+    def _backfill_retained_reasoning(
+        cls,
+        incoming_messages: list[dict[str, Any]],
+        stored_messages: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """Keep stored reasoning evidence when incoming retained turns omit it.
+
+        Replays may carry only the visible assistant content. Storing that
+        omission would erase the reasoning decoded for earlier turns, so a
+        later explicit conflict could no longer be detected. Copy stored
+        ``reasoning_content`` only into assistant turns that omit it and never
+        override an incoming explicit value.
+        """
+        retained: list[dict[str, Any]] = []
+        for index, incoming in enumerate(incoming_messages):
+            stored = stored_messages[index] if index < len(stored_messages) else None
+            if (
+                stored is not None
+                and incoming.get("role") == "assistant"
+                and cls._explicit_reasoning(incoming) is None
+            ):
+                stored_reasoning = cls._explicit_reasoning(stored)
+                if stored_reasoning is not None:
+                    incoming = {**incoming, "reasoning_content": stored_reasoning}
+            retained.append(incoming)
+        return retained
 
     def _extend_message_prefix_hashes(
         self,
@@ -1035,7 +1083,21 @@ class GatewaySession:
         self._rollback_dropped_trainable_tokens_total += encoded.rollback_dropped_trainable_tokens
 
     def _commit_generation_to_chain(self, encoded: EncodedData, assistant_msg: dict[str, Any]) -> int:
-        message_history = list(encoded.messages) + [assistant_msg]
+        # Trace-only decode metadata stays on the live assistant message handed
+        # to observers; stored history and trajectories keep only wire fields.
+        message_history = list(encoded.messages) + [_without_internal_message_metadata(assistant_msg)]
+        if encoded.chain_id is not None:
+            _, previous_chain = self._find_active_chain(encoded.chain_id)
+            retained_len = (
+                previous_chain.last_assistant_start.message_history_len
+                if encoded.rollback_applied
+                else len(previous_chain.message_history)
+            )
+            retained_len = min(retained_len, len(encoded.messages))
+            message_history[:retained_len] = self._backfill_retained_reasoning(
+                message_history[:retained_len],
+                previous_chain.message_history[:retained_len],
+            )
         message_prefix_hashes = self._extend_message_prefix_hashes(
             encoded.incoming_message_prefix_hashes,
             [assistant_msg],

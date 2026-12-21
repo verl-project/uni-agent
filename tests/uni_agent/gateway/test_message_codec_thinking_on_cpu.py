@@ -2,7 +2,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.uni_agent.support import FakeTokenizer
+from tests.uni_agent.support import FakeTokenizer, TokenOutput
+from uni_agent.gateway.adapters.openai_chat import openai_to_internal
+from uni_agent.gateway.session import GatewaySession, SessionHandle
 from uni_agent.gateway.session.codec import MessageCodec, _split_generation_thinking
 
 _THINK_OPEN = "<" + "think>"
@@ -106,3 +108,79 @@ async def test_decode_responses_split_thinking_and_strip_eos(monkeypatch):
     assert message["content"] == "answer"
     assert message["reasoning_content"] == "plan"
     assert message["tool_calls"][0]["function"] == {"name": "f", "arguments": {"a": 1}}
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_decode_unclosed_template_thinking_keeps_text_visible_with_trace_metadata():
+    special = _SpecialThinkTokenizer()
+    codec = MessageCodec(special)
+    # The generation prompt opened thinking and the completion never closed it:
+    # text stays visible, with metadata telling observers it is reasoning.
+    message, _ = await codec.decode_response(special.encode("unfinished reasoning"))
+    assert message == {
+        "role": "assistant",
+        "content": "unfinished reasoning",
+        "_reasoning_unclosed": True,
+    }
+    assert codec.canonicalize_message_for_prefix_comparison(message) == {
+        "role": "assistant",
+        "content": "unfinished reasoning",
+    }
+    # A closed block with empty reasoning is a plain visible answer, not unclosed thinking.
+    message, _ = await codec.decode_response(special.encode(f"{_THINK_CLOSE}answer"))
+    assert message == {"role": "assistant", "content": "answer"}
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_unclosed_template_thinking_marker_reaches_tracer_but_not_stored_history():
+    special = _SpecialThinkTokenizer()
+
+    class Backend:
+        async def generate(self, request_id, *, prompt_ids, sampling_params, **kwargs):
+            return TokenOutput(
+                token_ids=special.encode("unfinished reasoning"),
+                log_probs=None,
+                stop_reason="length",
+            )
+
+    class Trace:
+        success_kwargs = None
+
+        def capacity_exhausted(self, **kwargs):
+            pass
+
+        def success(self, **kwargs):
+            self.success_kwargs = kwargs
+
+        def failure(self, exc):
+            pass
+
+        def report(self):
+            pass
+
+    trace = Trace()
+    session = GatewaySession(
+        SessionHandle(session_id="unclosed-thinking-trace"),
+        MessageCodec(special),
+        generation_tracer=lambda identity, request: trace,
+    )
+    request = openai_to_internal(
+        {"model": "model", "messages": [{"role": "user", "content": "go"}]},
+        base_sampling_params={},
+        allowed_sampling_keys=frozenset(),
+    )
+    outcome = await session.run_generation(request, Backend())
+    assert outcome.assistant_msg == {
+        "role": "assistant",
+        "content": "unfinished reasoning",
+        "_reasoning_unclosed": True,
+    }
+    assert trace.success_kwargs["assistant_msg"]["_reasoning_unclosed"] is True
+    assert session.active_chains[0].message_history[-1] == {
+        "role": "assistant",
+        "content": "unfinished reasoning",
+    }

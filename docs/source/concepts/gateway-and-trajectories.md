@@ -179,7 +179,17 @@ Adapters that expose reasoning (OpenAI `reasoning_content` and Anthropic
 `thinking` blocks in history and the adapter maps them back to
 `reasoning_content`. Prefix comparison ignores `reasoning_content`, so OpenAI
 Chat clients that replay only `content` and `tool_calls` continue the existing
-chain instead of triggering a last-assistant rollback.
+chain instead of triggering a last-assistant rollback. When a replay omits
+reasoning for retained assistant turns, the linear session backfills their
+stored `reasoning_content` into the committed history without overriding
+explicit incoming values; the tree session keeps each node's decoded evidence
+in place. Explicit reasoning conflicts reject exact chain reuse and also
+reject a last-assistant rollback whose retained prefix conflicts; a conflict
+on the replaced last turn alone does not block rollback. If a template-opened
+think block never closes, its text stays visible (fail open) and decode
+attaches internal trace-only metadata so observers can still report it as
+reasoning; that metadata is excluded from prefix hashing and wire
+serialization.
 
 A finalized trajectory contains:
 
