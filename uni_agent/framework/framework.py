@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import math
+import operator
 import os
 import random
 from collections.abc import Awaitable, Callable
@@ -587,6 +588,18 @@ class GatewayAgentFramework(AgentFramework):
         self._log_dir = log_dir
         self._mask_unfinished_episode = mask_unfinished_episode
         self._repetition_detect = _normalize_repetition_detect_config(repetition_detect)
+        if (
+            self._repetition_detect["enable"]
+            and self._repetition_detect["zero_reward"]
+            and self.reward_loop_worker_handles is None
+        ):
+            raise ValueError(
+                "repetition_detect.zero_reward=true requires streaming reward worker handles "
+                "(reward_loop_worker_handles): without streaming handles, the colocated VERL reward "
+                "pass replaces rm_scores and bypasses the framework's zero-reward override. "
+                "Provide reward_loop_worker_handles or set repetition_detect.zero_reward=false "
+                "(spans, masks, and tags are still emitted without zeroing rewards)."
+            )
         self._trajectory_postprocessor = trajectory_postprocessor
         self._trajectory_postprocessor_kwargs = trajectory_postprocessor_kwargs or {}
         self._episode_tracer = episode_tracer or rl_insight_episode_tracer
@@ -706,6 +719,41 @@ class GatewayAgentFramework(AgentFramework):
             )
         return framework_kwargs
 
+    @staticmethod
+    def _validate_generation_spans(trajectory: Trajectory) -> None:
+        """Fail fast when a transform leaves generation spans inconsistent with ``response_ids``.
+
+        The Gateway owns ``generation_spans`` as half-open ``[start, end)``
+        offsets into ``response_ids``. A postprocessor that changes token
+        ownership must remap or trim them (or explicitly clear them); stale
+        offsets are rejected rather than silently ignored by repetition
+        detection or written into dumps.
+        """
+        spans = trajectory.generation_spans
+        response_len = len(trajectory.response_ids)
+        if not isinstance(spans, (list, tuple)):
+            raise ValueError(
+                f"trajectory generation_spans must be a list of (start, end) integer pairs, got {type(spans).__name__}"
+            )
+        for span in spans:
+            if not isinstance(span, (list, tuple)) or len(span) != 2:
+                raise ValueError(f"trajectory generation_spans entry {span!r} must be a (start, end) integer pair")
+            start, end = span
+            if isinstance(start, bool) or isinstance(end, bool):
+                raise ValueError(f"trajectory generation_spans entry {span!r} must use integer offsets, not bool")
+            try:
+                start_index, end_index = operator.index(start), operator.index(end)
+            except TypeError as exc:
+                raise ValueError(
+                    f"trajectory generation_spans entry {span!r} must use integer offsets"
+                ) from exc
+            if not 0 <= start_index <= end_index <= response_len:
+                raise ValueError(
+                    f"trajectory generation_spans entry ({start_index}, {end_index}) is outside response_ids "
+                    f"length {response_len}; a postprocessor that changes response_ids must remap or trim "
+                    "generation_spans, or explicitly clear them (generation_spans=[])"
+                )
+
     async def _apply_trajectory_postprocessor(
         self,
         trajectories: list[Trajectory],
@@ -736,6 +784,8 @@ class GatewayAgentFramework(AgentFramework):
             for trajectory in result
         ):
             raise ValueError("trajectory postprocessor must preserve finalized reward fields")
+        for trajectory in result:
+            self._validate_generation_spans(trajectory)
         return result
 
     @staticmethod
@@ -1205,6 +1255,10 @@ class GatewayAgentFramework(AgentFramework):
                     )
                 session_trajectories = await self.gateway_manager.finalize_session(session_id)
                 finalized_trajectory_count = len(session_trajectories)
+                # The repetition verdict is session-wide and must see every
+                # finalized trajectory, including chains the selector or
+                # postprocessor later discards.
+                pre_selection_repetition_hit = self._pre_selection_repetition_hit(session_trajectories)
                 # Audit only: the full list the policy chose from, so the dump can
                 # report what it discarded. Skipped entirely when logging is off.
                 audit_candidates = list(session_trajectories) if run_dir is not None else []
@@ -1288,7 +1342,11 @@ class GatewayAgentFramework(AgentFramework):
                 ]
 
             result_trajectories = _attach_runner_reward_info(result_trajectories, task_result)
-            result_trajectories = self._annotate_repetition(session_id, result_trajectories)
+            result_trajectories = self._annotate_repetition(
+                session_id,
+                result_trajectories,
+                prior_session_hit=pre_selection_repetition_hit,
+            )
 
             self._log_trajectory_summary(session_id, result_trajectories)
             if run_dir is not None:
@@ -1373,22 +1431,55 @@ class GatewayAgentFramework(AgentFramework):
             reward_source = None
         return annotations, reward_source
 
-    def _annotate_repetition(self, session_id: str, trajectories: list[Trajectory]) -> list[Trajectory]:
-        """Stamp repetition hits on every trajectory of a session.
+    def _pre_selection_repetition_hit(self, trajectories: list[Trajectory]) -> bool:
+        """Whether any finalized trajectory trips the repetition rule before selection.
+
+        Disabled config is an identity (always ``False``). When enabled, every
+        finalized trajectory is validated and scanned so a hit can never be
+        discarded by ``trajectory_selection`` or a postprocessor before the
+        session-wide reward verdict is taken.
+        """
+        cfg = self._repetition_detect
+        if not cfg["enable"]:
+            return False
+        hit = False
+        for trajectory in trajectories:
+            self._validate_generation_spans(trajectory)
+            if not hit and _repetition_hit_segments(trajectory, cfg):
+                hit = True
+        return hit
+
+    def _annotate_repetition(
+        self,
+        session_id: str,
+        trajectories: list[Trajectory],
+        *,
+        prior_session_hit: bool = False,
+    ) -> list[Trajectory]:
+        """Stamp repetition hits on every retained trajectory of a session.
 
         Runs after scoring so the verdict sits next to the reward it may
         override: ``extra_fields["repetition_hit_segments"]`` lists the
         generation spans that trip the n-gram rule (projected to
         ``repetition_mask`` at TQ write time), and with ``zero_reward`` any hit
-        forces ``reward_score`` to 0. Detection is per trajectory, but the
-        reward override is session-wide because the runner posted one reward
-        for the whole session. Disabled config leaves trajectories untouched.
+        forces ``reward_score`` to 0.
+
+        Detection is per retained trajectory, but the reward override is
+        session-wide because the runner posted one reward for the whole session.
+        ``prior_session_hit`` carries the verdict computed from every finalized
+        trajectory before selection and postprocessing, so a hit in a dropped
+        trajectory still zeroes the retained clean siblings. The final verdict
+        is ``prior_session_hit or any(retained hits)`` because a postprocessor
+        may remove an earlier hit or introduce a new one. Disabled config leaves
+        trajectories untouched.
         """
         cfg = self._repetition_detect
         if not cfg["enable"]:
             return trajectories
+        for traj in trajectories:
+            self._validate_generation_spans(traj)
         hits_by_index = [_repetition_hit_segments(traj, cfg) for traj in trajectories]
-        session_hit = any(hits_by_index)
+        session_hit = bool(prior_session_hit) or any(hits_by_index)
         annotated: list[Trajectory] = []
         for traj, hits in zip(trajectories, hits_by_index, strict=True):
             extra_fields = dict(traj.extra_fields or {})
@@ -1402,8 +1493,10 @@ class GatewayAgentFramework(AgentFramework):
             annotated.append(replace(traj, reward_score=reward_score, extra_fields=extra_fields))
         if session_hit:
             logger.warning(
-                "session %s: repetition detected in generation spans %s (ngram=%d window=%d min_repeat=%d); %s",
+                "session %s: repetition detected (prior to selection: %s; retained hit spans: %s; "
+                "ngram=%d window=%d min_repeat=%d); %s",
                 session_id,
+                bool(prior_session_hit),
                 hits_by_index,
                 int(cfg["ngram_size"]),
                 int(cfg["window_size"]),
@@ -1458,13 +1551,30 @@ class GatewayAgentFramework(AgentFramework):
 
         Runs off the event loop (caller wraps this in ``asyncio.to_thread``) and is
         best-effort: an IO / serialization error is logged but never aborts the rollout.
+
+        ``generation_spans`` provenance is only written while the repetition guard
+        is enabled; disabled runs keep the historical dump shape.
         """
         try:
             run_dir.mkdir(parents=True, exist_ok=True)
+            repetition_cfg = getattr(self, "_repetition_detect", None)
+            include_generation_spans = bool(isinstance(repetition_cfg, dict) and repetition_cfg.get("enable"))
             if trajectories:
-                self._write_trajectory_group(run_dir, session_id, "trajectory", trajectories)
+                self._write_trajectory_group(
+                    run_dir,
+                    session_id,
+                    "trajectory",
+                    trajectories,
+                    include_generation_spans=include_generation_spans,
+                )
             if dropped_trajectories:
-                self._write_trajectory_group(run_dir, session_id, "dropped_trajectory", dropped_trajectories)
+                self._write_trajectory_group(
+                    run_dir,
+                    session_id,
+                    "dropped_trajectory",
+                    dropped_trajectories,
+                    include_generation_spans=include_generation_spans,
+                )
         except Exception:
             logger.exception("session %s: failed to write trajectory dump under %s", session_id, run_dir)
 
@@ -1474,12 +1584,16 @@ class GatewayAgentFramework(AgentFramework):
         session_id: str,
         stem: str,
         trajectories: list[Trajectory],
+        *,
+        include_generation_spans: bool = False,
     ) -> None:
         """Write one ``<stem>.json`` summary plus its ``<stem>.npz`` token arrays."""
         meta = {
             "session_id": session_id,
             "num_trajectories": len(trajectories),
-            "trajectories": [self._trajectory_meta(traj) for traj in trajectories],
+            "trajectories": [
+                self._trajectory_meta(traj, include_generation_spans=include_generation_spans) for traj in trajectories
+            ],
         }
         (run_dir / f"{stem}.json").write_text(
             json.dumps(meta, ensure_ascii=False, separators=(",", ":"), default=_json_default),
@@ -1490,10 +1604,12 @@ class GatewayAgentFramework(AgentFramework):
             arrays[f"traj{i}_prompt_ids"] = np.asarray(traj.prompt_ids, dtype=np.int32)
             arrays[f"traj{i}_response_ids"] = np.asarray(traj.response_ids, dtype=np.int32)
             arrays[f"traj{i}_response_mask"] = np.asarray(traj.response_mask, dtype=np.int8)
-            arrays[f"traj{i}_generation_spans"] = np.asarray(
-                traj.generation_spans,
-                dtype=np.int64,
-            ).reshape((len(traj.generation_spans), 2))
+            if include_generation_spans:
+                self._validate_generation_spans(traj)
+                arrays[f"traj{i}_generation_spans"] = np.asarray(
+                    traj.generation_spans,
+                    dtype=np.int64,
+                ).reshape((len(traj.generation_spans), 2))
             if traj.response_logprobs is not None:
                 arrays[f"traj{i}_response_logprobs"] = np.asarray(traj.response_logprobs, dtype=np.float32)
 
@@ -1501,10 +1617,10 @@ class GatewayAgentFramework(AgentFramework):
         np.savez_compressed(buf, **arrays)
         (run_dir / f"{stem}.npz").write_bytes(buf.getvalue())
 
-    def _trajectory_meta(self, traj: Trajectory) -> dict[str, object]:
+    def _trajectory_meta(self, traj: Trajectory, *, include_generation_spans: bool = False) -> dict[str, object]:
         """Small, human-readable per-trajectory summary; the token arrays live in the npz."""
         extra = traj.extra_fields or {}
-        return {
+        meta: dict[str, object] = {
             "num_turns": traj.num_turns,
             "finished": traj.finished,
             "reward_score": traj.reward_score,
@@ -1516,11 +1632,14 @@ class GatewayAgentFramework(AgentFramework):
             "prompt_len": len(traj.prompt_ids),
             "response_len": len(traj.response_ids),
             "model_token_count": sum(traj.response_mask) if traj.response_mask else 0,
-            "generation_spans": [list(span) for span in traj.generation_spans],
             "has_routed_experts": traj.routed_experts is not None,
             "has_logprobs": traj.response_logprobs is not None,
             "has_topk_logprobs": traj.response_topk_ids is not None,
         }
+        if include_generation_spans:
+            self._validate_generation_spans(traj)
+            meta["generation_spans"] = [list(span) for span in traj.generation_spans]
+        return meta
 
     async def _score_trajectories(
         self,

@@ -156,14 +156,68 @@ def test_annotate_repetition_rewards_and_flags():
     mask, status, _ = _repetition_mask(out[1])
     assert status == "ok" and mask.sum() == 60
 
+    # A hit in a dropped trajectory still zeroes the retained clean sibling,
+    # whose own evidence and mask stay clean.
+    (retained_clean,) = framework._annotate_repetition("s", [clean_traj], prior_session_hit=True)
+    assert retained_clean.reward_score == 0.0
+    assert retained_clean.extra_fields["repetition_hit_segments"] == []
+    assert retained_clean.extra_fields["repetition_hit"] is False
+    assert retained_clean.extra_fields["repetition_original_reward"] == 1.0
+    assert retained_clean.extra_fields["repetition_zeroed_reward"] is True
+    assert not _repetition_mask(retained_clean)[0].any()
+
     framework = _framework({"enable": True, "ngram_size": 3, "window_size": 30, "min_content_length": 0, "min_repeat": 4})
     (kept,) = framework._annotate_repetition("s", [hit_traj])
     assert kept.reward_score == 1.0 and kept.extra_fields["repetition_hit_segments"] == [0]
     assert "repetition_zeroed_reward" not in kept.extra_fields and "repetition_original_reward" not in kept.extra_fields
 
     disabled = _framework({"enable": False})
-    assert disabled._annotate_repetition("s", [hit_traj]) == [hit_traj]
+    assert disabled._annotate_repetition("s", [hit_traj], prior_session_hit=True) == [hit_traj]
     assert "repetition_hit_segments" not in hit_traj.extra_fields
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_zero_reward_requires_streaming_reward_worker_handles():
+    from tests.uni_agent.framework.support import (
+        _async_noop_runner,
+        _build_framework_with_agent_runners,
+        _FakeGatewayManager,
+        _inline_runner_config,
+    )
+
+    settings = {
+        "enable": True,
+        "ngram_size": 3,
+        "window_size": 30,
+        "min_content_length": 0,
+        "min_repeat": 4,
+        "zero_reward": True,
+    }
+
+    async def build(**kwargs):
+        return await _build_framework_with_agent_runners(
+            agent_runners={"runner": _inline_runner_config(_async_noop_runner)},
+            gateway_manager=_FakeGatewayManager({}),
+            **kwargs,
+        )
+
+    # zero_reward depends on the framework owning rm_scores; colocated VERL
+    # scoring without streaming handles would overwrite the zeroed reward.
+    with pytest.raises(ValueError, match="zero_reward=true requires streaming reward worker handles"):
+        await build(repetition_detect=settings)
+    # Config validation runs before the handles check.
+    with pytest.raises(ValueError, match="ngram_size"):
+        await build(repetition_detect={**settings, "ngram_size": 0})
+    # Masks and tags remain available without handles when rewards are kept.
+    masks_only = await build(repetition_detect={**settings, "zero_reward": False})
+    assert (masks_only._repetition_detect["enable"], masks_only._repetition_detect["zero_reward"]) == (True, False)
+    assert masks_only.reward_loop_worker_handles is None
+    # Streaming handles make framework-owned scoring (and the override) possible.
+    guarded = await build(repetition_detect=settings, reward_loop_worker_handles=["sentinel"])
+    assert guarded._repetition_detect["zero_reward"] is True
+    assert guarded.reward_loop_worker_handles == ["sentinel"]
 
 
 @pytest.mark.cpu

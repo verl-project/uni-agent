@@ -67,6 +67,19 @@ def _dropping_finalized_field_postprocessor(trajectories, *, task_result, field)
     return [replace(trajectories[-1], **{field: replacement})]
 
 
+def _truncating_stale_span_postprocessor(trajectories, *, task_result):
+    # Truncates response tokens but leaves generation_spans stale.
+    return [
+        replace(
+            trajectory,
+            response_ids=trajectory.response_ids[:1],
+            response_mask=trajectory.response_mask[:1],
+            response_logprobs=None if trajectory.response_logprobs is None else trajectory.response_logprobs[:1],
+        )
+        for trajectory in trajectories
+    ]
+
+
 async def _config_recording_runner(*, raw_prompt, session, sample_index, marker=None, **kwargs):
     _RUNNER_CALLS.append(
         {
@@ -1534,6 +1547,32 @@ async def test_trajectory_postprocessor_reports_invalid_extensions(
 
     with pytest.raises(error_type, match=error_message):
         await framework._apply_trajectory_postprocessor([_trajectory()], TaskResult())
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_trajectory_postprocessor_rejects_stale_generation_spans():
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(_async_noop_runner)},
+        gateway_manager=_FakeGatewayManager({}),
+        trajectory_postprocessor_fqn=f"{__name__}._truncating_stale_span_postprocessor",
+    )
+
+    with pytest.raises(
+        ValueError,
+        match=r"generation_spans entry \(0, 3\) is outside response_ids length 1",
+    ):
+        await framework._apply_trajectory_postprocessor(
+            [
+                _trajectory(
+                    response_ids=[20, 21, 22],
+                    response_mask=[1, 1, 1],
+                    generation_spans=[(0, 3)],
+                )
+            ],
+            TaskResult(),
+        )
 
 
 @pytest.mark.cpu

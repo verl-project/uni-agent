@@ -4,7 +4,7 @@ import pytest
 
 from tests.uni_agent.support import FakeTokenizer
 from uni_agent.gateway.adapters.openai_chat import openai_to_internal
-from uni_agent.gateway.session import GatewaySession, MessageCodec, SessionHandle
+from uni_agent.gateway.session import GatewaySession, MessageCodec, SessionHandle, Trajectory, TrajectoryBuffer
 from verl.workers.rollout.replica import TokenOutput
 
 _ALLOWED_SAMPLING_KEYS = frozenset({"temperature", "top_p", "top_k", "max_tokens", "stop"})
@@ -42,6 +42,34 @@ def _assert_spans_are_model_tokens(trajectory):
     assert model_spans == sorted(model_spans)
     for (_, previous_end), (next_start, _) in zip(model_spans, model_spans[1:], strict=False):
         assert previous_end <= next_start
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_generation_spans_are_appended_after_legacy_positional_fields():
+    # ``generation_spans`` was added last so old positional construction keeps
+    # setting finished/reward fields in their historical slots.
+    trajectory = Trajectory([1], [2], [1], None, False)
+    assert trajectory.response_logprobs is None
+    assert trajectory.finished is False
+    assert trajectory.reward_score is None
+    assert trajectory.extra_fields == {}
+    assert trajectory.generation_spans == []
+
+    keyword = Trajectory(
+        prompt_ids=[1],
+        response_ids=[2, 3],
+        response_mask=[1, 1],
+        generation_spans=[(0, 2)],
+        finished=True,
+    )
+    assert keyword.generation_spans == [(0, 2)]
+    assert keyword.finished is True
+
+    buffer = TrajectoryBuffer([1], [2], [1], [0.0])
+    assert buffer.response_logprobs == [0.0]
+    assert buffer.generation_versions == []
+    assert buffer.generation_spans == []
 
 
 @pytest.mark.cpu

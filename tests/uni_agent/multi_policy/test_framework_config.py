@@ -14,7 +14,7 @@ from uni_agent.gateway.session import Trajectory
 from uni_agent.tasks import TaskResult
 
 
-def _build_framework(settings, *, reward_config=None):
+def _build_framework(settings, *, reward_config=None, reward_loop_worker_handles=None):
     config = OmegaConf.create(
         {
             "actor_rollout_ref": {
@@ -40,6 +40,7 @@ def _build_framework(settings, *, reward_config=None):
     return MultiAgentGatewayFramework.from_config(
         config=config,
         gateway_manager=SimpleNamespace(),
+        reward_loop_worker_handles=reward_loop_worker_handles,
         policy_processors={"p1": None, "p2": None},
         policy_rollout_configs={},
     )
@@ -375,6 +376,26 @@ def test_shared_framework_parser_matches_parent_and_mas_factories(selection):
         assert framework._trajectory_postprocessor is _reverse_trajectories
         assert framework._trajectory_postprocessor_kwargs == {"options": {"enabled": True}}
         assert framework._episode_tracer is _episode_tracer
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_zero_reward_repetition_guard_uses_streaming_handles_on_mas_framework():
+    settings = {
+        "repetition_detect": {
+            "enable": True,
+            "ngram_size": 3,
+            "window_size": 30,
+            "min_content_length": 0,
+            "min_repeat": 4,
+            "zero_reward": True,
+        }
+    }
+    with pytest.raises(ValueError, match="zero_reward=true requires streaming reward worker handles"):
+        _build_framework(settings)
+    framework = _build_framework(settings, reward_loop_worker_handles=["sentinel"])
+    assert framework._repetition_detect["zero_reward"] is True
+    assert framework.reward_loop_worker_handles == ["sentinel"]
 
 
 @pytest.mark.cpu

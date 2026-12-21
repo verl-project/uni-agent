@@ -61,6 +61,7 @@ async def _build_framework_with_agent_runners(
     topk_log_probs: int = 0,
     log_dir: str | None = None,
     mask_unfinished_episode: bool = False,
+    repetition_detect: dict[str, object] | None = None,
     trajectory_postprocessor_fqn: str | None = None,
     trajectory_postprocessor_kwargs: object | None = None,
     reward_config: dict[str, object] | None = None,
@@ -73,6 +74,8 @@ async def _build_framework_with_agent_runners(
     }
     if tracing is not None:
         agent_framework_cfg["tracing"] = tracing
+    if repetition_detect is not None:
+        agent_framework_cfg["repetition_detect"] = repetition_detect
     if log_dir is not None:
         agent_framework_cfg["log_dir"] = log_dir
     if trajectory_postprocessor_fqn is not None:

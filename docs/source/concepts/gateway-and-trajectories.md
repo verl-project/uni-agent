@@ -193,9 +193,11 @@ Both hooks sit around the same pipeline. The order is:
 
 ```text
 Gateway finalization
+    -> repetition hit snapshot over all finalized trajectories (guard enabled)
     -> Runner trajectory_selection (all, longest, or a custom function)
     -> trajectory postprocessor
     -> reward scoring
+    -> repetition annotation and session-wide reward override (guard enabled)
     -> trajectory logs and TransferQueue
 ```
 
@@ -246,7 +248,11 @@ the TQ write -- so the text never reaches training data.
 Whatever the policy discards is written next to the session artifacts as
 `dropped_trajectory.json` / `dropped_trajectory.npz`, in the same format as the
 kept files, gated only by the existing `log_dir`. Nothing is written when
-nothing was dropped.
+nothing was dropped. A trajectory dump includes `generation_spans` provenance
+only while the repetition guard is enabled; disabled runs omit the field from
+JSON and NPZ. When enabled, the repetition hit verdict still covers discarded
+chains, so dropping a repetitive trajectory does not hide the session hit from
+the retained reward; see [Repetition Guard](framework.md#repetition-guard).
 
 `all` / `longest` never load a function and never copy message text, so
 unconfigured runs keep their historical zero-copy behaviour.
@@ -301,6 +307,19 @@ token arrays aligned because reward scoring, unfinished masking, and
 TransferQueue materialization run later. Use `dataclasses.replace` when
 constructing transformed trajectories so unrelated fields remain intact.
 
+Trajectories also carry `generation_spans`, half-open `[start, end)` offsets
+into `response_ids` for each model generation (zero-width entries are rollback
+tombstones). A processor that returns trajectories with unchanged tokens may
+leave the spans untouched. A processor that changes `response_ids` must remap
+or trim `generation_spans` to the new response length, or explicitly clear them
+(set `generation_spans=[]`) when provenance cannot be preserved. The Framework validates every returned
+trajectory immediately after the postprocessor: each span must be a two-item
+integer pair satisfying `0 <= start <= end <= len(response_ids)`. Stale
+out-of-bounds spans fail the session with `ValueError`; they are not silently
+ignored by repetition detection or written into dumps. The bundled
+`examples/claude_code_kernel_task` crop processor trims spans as it crops. See
+[Repetition Guard](framework.md#repetition-guard).
+
 The Framework automatically passes a deep copy of the Runner's `TaskResult` to
 the postprocessor as the `task_result` keyword argument. Use `task_result.extra_info`
 to access task context. Modifying this copy does not affect the original result
@@ -310,7 +329,8 @@ arguments; do not include `task_result` in this configuration.
 A processor may define additional keyword arguments or just accept `task_result`.
 `max_total_tokens` above is defined by the example processor.
 This compact example drops oversized trajectories; a processor that
-crops them must preserve token-array alignment and valid turn boundaries.
+crops them must preserve token-array alignment, valid turn boundaries, and
+`generation_spans` provenance.
 
 The hook is disabled when `trajectory_postprocessor_fqn` is omitted or `null`.
 In that case no extension is imported or called, and finalized trajectories
@@ -569,6 +589,9 @@ Important knobs include:
   callable that postprocesses finalized trajectories before reward scoring.
 - `trajectory_postprocessor_kwargs`: optional keyword arguments passed to the
   postprocessor.
+- `repetition_detect`: optional generation-span repetition guard with
+  session-wide optional reward zeroing; see
+  [Repetition Guard](framework.md#repetition-guard).
 - `tracing.episode_tracer` and `tracing.generation_tracer`: optional import
   paths that replace the rl-insight tracers; see
   [Custom tracers](rl-insight-integration.md#custom-tracers).

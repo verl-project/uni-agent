@@ -7,6 +7,8 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
+from uni_agent.gateway.session.session import _trim_generation_spans
+
 if TYPE_CHECKING:
     from uni_agent.gateway.session import Trajectory
     from uni_agent.tasks import TaskResult
@@ -83,7 +85,13 @@ def crop_to_assistant_prefix(
     *,
     reason: str,
 ) -> Trajectory:
-    """Copy tokens and routing through an assistant boundary, preserving reward."""
+    """Copy tokens and routing through an assistant boundary, preserving reward.
+
+    ``generation_spans`` stay in response-token coordinates: spans entirely
+    past ``response_end`` are dropped and spans crossing the boundary are
+    clipped, while zero-width rollback tombstones at or before the boundary
+    are preserved.
+    """
     spans = assistant_spans(trajectory)
     if response_end not in {end for _start, end in spans}:
         raise ValueError(f"response_end={response_end} is not an assistant boundary")
@@ -109,6 +117,7 @@ def crop_to_assistant_prefix(
         response_ids=list(trajectory.response_ids[:response_end]),
         response_mask=list(trajectory.response_mask[:response_end]),
         response_logprobs=None if logprobs is None else list(logprobs[:response_end]),
+        generation_spans=_trim_generation_spans(list(trajectory.generation_spans), response_end),
         num_turns=2 * kept_spans + 1,
         routed_experts=_crop_routed_experts(trajectory, response_end),
         response_topk_ids=_crop_prefix(trajectory.response_topk_ids, response_end),

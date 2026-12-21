@@ -98,18 +98,22 @@ class TrajectoryBuffer:
             with the tokens it describes, so a dropped assistant no longer
             widens the trajectory's version span. Marks carry ``None`` when the
             backend reports no version.
+        generation_spans: Half-open ``(start, end)`` offsets into
+            ``response_ids`` for each model generation; zero-width entries are
+            rollback tombstones. Kept last so positional construction preserves
+            the historical field order.
     """
 
     prompt_ids: list[int]
     response_ids: list[int] = field(default_factory=list)
     response_mask: list[int] = field(default_factory=list)
-    generation_spans: list[tuple[int, int]] = field(default_factory=list)
     response_logprobs: list[float] = field(default_factory=list)
     response_topk_ids: Any | None = None
     response_topk_log_probs: Any | None = None
     response_support_complete: Any | None = None
     routed_experts: Any | None = None
     generation_versions: list[tuple[int | None, int | None]] = field(default_factory=list)
+    generation_spans: list[tuple[int, int]] = field(default_factory=list)
 
 
 @dataclass
