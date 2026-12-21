@@ -31,7 +31,7 @@ def _make_eval_script_list(instance, specs, env_name, repo_directory, base_commi
         reset_tests_command = f"git checkout {base_commit} {' '.join(test_files)}"
     else:
         reset_tests_command = "echo 'skip reset'"
-    apply_test_patch_command = f"git apply -v - <<'{_HEREDOC_DELIMITER}'\n{test_patch}\n{_HEREDOC_DELIMITER}"
+    apply_test_patch_command = f"git apply -v - <<'{_HEREDOC_DELIMITER}' || exit $?\n{test_patch}\n{_HEREDOC_DELIMITER}"
 
     test_cmd = specs["test_cmd"]
     if isinstance(test_cmd, list):
