@@ -89,6 +89,8 @@ python examples/framework_v2/parallel_infer_verl.py \
 
 ## `slime` Integration
 
+Requires `slime >= v0.4.0` (kept as an optional external dependency rather than pinned in `pyproject.toml`; verified compatible with `Ascend/slime-ascend` `main` at upstream baseline `e3b669fd`).
+
 ### Training
 
 Add the custom generate callback and config file to your `slime` training command (requires `fully_async_rollout`, optionally with `--partial-rollout`):
