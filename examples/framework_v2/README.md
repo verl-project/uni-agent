@@ -42,11 +42,11 @@ trajectories = result.trajectories
 You can also instantiate it from a flat `agent_framework` mapping via `EpisodeExecutor.from_config(config=settings, gateway_manager=gateway)`.
 
 Key runtime semantics:
-- `session_timeout_seconds` bounds runner execution only (session creation is shielded against cancellation).
+- `session_timeout_seconds` bounds runner execution only.
 - Any runner error, timeout, cancellation, or finalization error aborts the Gateway session and preserves the original exception.
-- `trajectory_selection` supports `"all"`, `"longest"`, or a custom selector (`{custom_select_function: {path, name}}`).
+- `trajectory_selection` supports `"all"`, `"longest"`, or a custom selector callable (`from_config` also resolves `{custom_select_function: {path, name}}`).
 - `mask_unfinished_episode` zeroes `response_mask` uniformly inside `EpisodeExecutor` when `task_result.finished is False`.
-- Disk artifacts (`task.log`, `trajectory.{json,npz}`, `dropped_trajectory.{json,npz}`) are opt-in via `log_dir` (or `UNI_AGENT_LOG_DIR`).
+- Disk artifacts (`task.log`, `trajectory.{json,npz}`, `dropped_trajectory.{json,npz}`) are opt-in via `log_dir` (`VerlRolloutWorker` and the inference CLIs also fall back to `UNI_AGENT_LOG_DIR` when `log_dir` is unset).
 
 ## `verl` V1 Integration
 
@@ -91,7 +91,7 @@ python examples/framework_v2/parallel_infer_verl.py \
 
 ### Training
 
-Add the custom generate callback and config file to your `slime` training command (compatible with both default synchronous `sglang_rollout` and `fully_async_rollout` with `--partial-rollout`):
+Add the custom generate callback and config file to your `slime` training command (requires `fully_async_rollout`, optionally with `--partial-rollout`):
 
 ```bash
 --rollout-function-path slime.rollout.fully_async_rollout.generate_rollout_fully_async \

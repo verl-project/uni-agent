@@ -1,4 +1,4 @@
-"""Core request and result contracts for running one agent episode.
+"""Core contracts for running one agent episode.
 
 EpisodeExecutor.run_episode(request, ...) -> EpisodeResult
 ├── gateway_manager.create_session(...)     -> session
@@ -11,20 +11,32 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
-    from uni_agent.gateway.session import Trajectory
+    from uni_agent.gateway.session import SessionHandle, Trajectory
     from uni_agent.tasks import TaskResult
+
+
+class EpisodeRunner(Protocol):
+    """Callable that executes one agent episode against a Gateway session."""
+
+    async def __call__(
+        self,
+        *,
+        session: SessionHandle,
+        agent_input: dict[str, Any],
+    ) -> TaskResult | None: ...
 
 
 @dataclass(frozen=True, kw_only=True)
 class EpisodeRequest:
     """One agent invocation. The configured runner defines the contents of agent_input.
 
-    Optional ``apply_chat_template_kwargs`` and ``mm_processor_kwargs`` act as
-    session-level merge overrides on top of the Gateway Actor defaults (``None``
-    inherits the Actor defaults unchanged).
+    ``apply_chat_template_kwargs`` and ``mm_processor_kwargs`` are reserved for
+    future session-level merge overrides on top of Gateway Actor defaults.
+    Currently only ``None`` (or an empty mapping) is supported; non-empty values
+    raise ``NotImplementedError`` in ``EpisodeExecutor``.
     """
 
     agent_input: dict[str, Any]

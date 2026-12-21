@@ -86,8 +86,8 @@ class SlimeSGLangClient:
                 return response.json()
             except asyncio.CancelledError:
                 try:
-                    await asyncio.shield(_abort_sglang_request(router_url, rid, logger))
-                except BaseException:
+                    await _abort_sglang_request(router_url, rid, logger)
+                except Exception:
                     pass
                 raise
             except httpx.HTTPError as exc:
@@ -98,8 +98,8 @@ class SlimeSGLangClient:
                         logger.warning("SGLang upstream %d (rid=%s): %.400s", status, rid, body)
                         raise RuntimeError(f"SGLang upstream {status}: {body[:400]}") from exc
                 try:
-                    await asyncio.shield(_abort_sglang_request(router_url, rid, logger))
-                except BaseException:
+                    await _abort_sglang_request(router_url, rid, logger)
+                except Exception:
                     pass
                 if attempt >= self.max_http_retries:
                     raise

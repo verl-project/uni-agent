@@ -7,7 +7,6 @@ import importlib
 import importlib.util
 import inspect
 import logging
-import math
 from collections.abc import Callable, Mapping
 from contextlib import nullcontext
 from copy import deepcopy
@@ -20,7 +19,7 @@ from uuid import uuid4
 from uni_agent.logging import sample_logging
 from uni_agent.tasks import TaskResult
 
-from .base import EpisodeRequest, EpisodeResult
+from .base import EpisodeRequest, EpisodeResult, EpisodeRunner
 
 if TYPE_CHECKING:
     from uni_agent.gateway.session import Trajectory
@@ -70,12 +69,12 @@ class EpisodeExecutor:
 
     def __init__(
         self,
-        gateway_manager,
-        runner: Callable,
+        gateway_manager: Any,
+        runner: EpisodeRunner,
         *,
         session_timeout_seconds: float | None = None,
-        trajectory_selection: str | Callable = "all",
-        postprocessor: Callable | None = None,
+        trajectory_selection: str | Callable[..., Any] = "all",
+        postprocessor: Callable[..., Any] | None = None,
         mask_unfinished_episode: bool = False,
         log_dir: str | None = None,
         runner_name: str | None = None,
@@ -93,7 +92,7 @@ class EpisodeExecutor:
         self.runner_name = runner_name or getattr(target, "__name__", type(target).__name__)
 
     @classmethod
-    def from_config(cls, *, config: Mapping, gateway_manager) -> EpisodeExecutor:
+    def from_config(cls, *, config: Mapping[str, Any], gateway_manager: Any) -> EpisodeExecutor:
         """Build an executor from flat agent_framework settings."""
         fqn = config.get("runner_fqn") or DEFAULT_RUNNER_FQN
         runner_obj = _load_callable(fqn)
@@ -169,21 +168,15 @@ class EpisodeExecutor:
                 "Per-session apply_chat_template_kwargs/mm_processor_kwargs overrides are not supported yet"
             )
 
-        opening = asyncio.create_task(_call_gateway(self.gateway_manager.create_session, session_id, **create_kwargs))
+        session = await _call_gateway(self.gateway_manager.create_session, session_id, **create_kwargs)
         try:
-            # Cancelling a local await cannot undo a remote session creation.
-            session = await asyncio.shield(opening)
             result = await asyncio.wait_for(
                 self.runner(session=session, agent_input=dict(request.agent_input)),
                 timeout=self.session_timeout_seconds,
             )
-            return result or TaskResult(), await _call_gateway(self.gateway_manager.finalize_session, session_id)
+            trajectories = await _call_gateway(self.gateway_manager.finalize_session, session_id)
+            return result or TaskResult(), trajectories
         except BaseException:
-            # Wait for in-flight creation to settle; only a created session needs aborting.
-            if not opening.done():
-                await asyncio.wait({opening})
-            if opening.cancelled() or opening.exception() is not None:
-                raise
             try:
                 await asyncio.shield(_call_gateway(self.gateway_manager.abort_session, session_id))
             except Exception:
@@ -215,11 +208,10 @@ class EpisodeExecutor:
             processed = self.postprocessor(tuple(trajectories), task_result=deepcopy(result))
             trajectories = list(await processed if inspect.isawaitable(processed) else processed)
 
-        for t in trajectories:
-            if t.reward_score is not None and not math.isfinite(t.reward_score):
-                raise ValueError("episode reward must be finite")
-            if self.mask_unfinished_episode and t.finished is False:
-                t.response_mask = [0] * len(t.response_ids)
+        if self.mask_unfinished_episode:
+            for t in trajectories:
+                if t.finished is False:
+                    t.response_mask = [0] * len(t.response_ids)
 
         kept_chain_ids = {t.chain_id for t in trajectories if t.chain_id is not None}
         kept_orig_ids = {orig_id_map.get(id(t), id(t)) for t in trajectories}

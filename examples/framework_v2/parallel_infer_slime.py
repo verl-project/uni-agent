@@ -80,7 +80,13 @@ def _prepare_eval_parquet(data_path: str, *, limit: int | None, tmp_dir: Path) -
         raise ValueError(f"no samples selected from {data_path}")
 
     columns = set(table.column_names)
-    if limit is None and "prompt" in columns and "extra_info" in columns:
+    if (
+        limit is None
+        and "prompt" in columns
+        and "extra_info" in columns
+        and "tools_kwargs" not in columns
+        and "agent_input" not in columns
+    ):
         return data_path, "extra_info", num_prompts
 
     rows = table.to_pylist()
@@ -209,6 +215,9 @@ def _report(args: argparse.Namespace, samples: list[dict], *, count: int, wall: 
         if status in ("failed", "aborted"):
             entry.update(status="failure", error=uni.get("error") or status)
             statuses[uid] = "failure"
+        elif sample.get("reward") is None:
+            entry.update(status="failure", error="missing reward")
+            statuses[uid] = "failure"
         else:
             score = float(sample["reward"])
             entry.update(
@@ -266,6 +275,7 @@ def main() -> None:
     parser = build_parser(
         description=__doc__,
         worker_help="Concurrent Slime sessions per SGLang engine (--sglang-server-concurrency).",
+        include_verl_args=False,
     )
     parser.add_argument(
         "--external-engine-addrs",
@@ -300,6 +310,7 @@ def main() -> None:
 
         ray.init(ignore_reinit_error=True)
         startup = None
+        failed = True
         try:
             startup = create_rollout_manager(slime_args)
             t0 = time.monotonic()
@@ -309,9 +320,10 @@ def main() -> None:
             report = _report(args, dumped["samples"], count=num_prompts, wall=wall)
             if not report["scores"]:
                 raise RuntimeError("no sessions scored")
+            failed = False
         finally:
             if startup is not None:
-                startup.close(failed=False)
+                startup.close(failed=failed)
             ray.shutdown()
 
 

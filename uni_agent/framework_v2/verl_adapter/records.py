@@ -11,7 +11,7 @@ from tensordict import TensorDict
 from uni_agent.gateway.session import Trajectory
 from verl.utils import tensordict_utils as tu
 from verl.utils.model import compute_position_id_with_mask
-from verl.utils.tokenizer import build_multimodal_processor_inputs
+from verl.utils.tokenizer import build_multimodal_processor_inputs, get_processor_token_id
 
 _NESTED_SEQUENCE_FIELDS = {
     "prompts",
@@ -179,8 +179,12 @@ class TQEncoder:
         }
         if mm_inputs.get("mm_token_type_ids") is not None:
             token_types = torch.zeros_like(input_ids)
-            token_types[0][input_ids[0] == self.processor.image_token_id] = 1
-            token_types[0][input_ids[0] == self.processor.video_token_id] = 2
+            image_token_id = get_processor_token_id(self.processor, "image")
+            video_token_id = get_processor_token_id(self.processor, "video")
+            if image_token_id is not None:
+                token_types[0][input_ids[0] == image_token_id] = 1
+            if video_token_id is not None:
+                token_types[0][input_ids[0] == video_token_id] = 2
             kwargs["mm_token_type_ids"] = token_types
         elif not mm_inputs and "mm_token_type_ids" in inspect.signature(self.processor.get_rope_index).parameters:
             kwargs["mm_token_type_ids"] = torch.zeros_like(input_ids)

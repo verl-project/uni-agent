@@ -1,4 +1,4 @@
-"""slime custom generate callback supporting sync and fully-async rollout."""
+"""slime custom generate callback for fully-async rollout (and eval)."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
 _INIT_LOCK = threading.Lock()
 _LOOP_LOCKS: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = WeakKeyDictionary()
+_FULLY_ASYNC_ROLLOUT_PATH = "slime.rollout.fully_async_rollout.generate_rollout_fully_async"
 
 
 def build_adapter(args: Namespace, *, tokenizer, processor=None) -> SlimeRolloutAdapter:
@@ -32,12 +33,12 @@ def build_adapter(args: Namespace, *, tokenizer, processor=None) -> SlimeRollout
     if getattr(args, "mask_offpolicy_in_partial_rollout", False):
         raise NotImplementedError("slime adapter does not support --mask-offpolicy-in-partial-rollout")
     if (
-        getattr(args, "partial_rollout", False)
-        and getattr(args, "rollout_function_path", None) == "slime.rollout.sglang_rollout.generate_rollout"
+        getattr(args, "num_rollout", None) != 0
+        and getattr(args, "rollout_function_path", None) != _FULLY_ASYNC_ROLLOUT_PATH
     ):
         raise NotImplementedError(
-            "partial_rollout requires --rollout-function-path "
-            "slime.rollout.fully_async_rollout.generate_rollout_fully_async"
+            f"slime adapter only supports --rollout-function-path {_FULLY_ASYNC_ROLLOUT_PATH} for training, "
+            f"got {getattr(args, 'rollout_function_path', None)!r}"
         )
 
     use_score_centering = bool(getattr(args, "use_score_centering", False))
@@ -135,7 +136,12 @@ def _ensure_adapter(state: Any) -> SlimeRolloutAdapter:
 async def generate(
     args: Namespace, sample: Sample, sampling_params: dict[str, Any], evaluation: bool = False
 ) -> list[Sample]:
-    """Run one episode for an expanded slime sample; works with both sglang_rollout and fully_async_rollout."""
+    """Run one episode for an expanded slime sample (fully_async_rollout training or eval)."""
+    if not evaluation and getattr(args, "rollout_function_path", None) != _FULLY_ASYNC_ROLLOUT_PATH:
+        raise NotImplementedError(
+            f"slime adapter only supports --rollout-function-path {_FULLY_ASYNC_ROLLOUT_PATH} for training, "
+            f"got {getattr(args, 'rollout_function_path', None)!r}"
+        )
     from slime.rollout.sglang_rollout import GenerateState
 
     state = GenerateState(args)
@@ -148,7 +154,3 @@ async def generate(
             if adapter is None:
                 adapter = await asyncio.to_thread(_ensure_adapter, state)
     return await adapter.generate(sample, sampling_params, evaluation=evaluation)
-
-
-# slime cancels surplus sample tasks; EpisodeExecutor aborts their sessions.
-generate.abort_mode = "request"

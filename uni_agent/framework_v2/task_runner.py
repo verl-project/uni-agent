@@ -8,7 +8,6 @@ from contextlib import nullcontext
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
-from uni_agent.sandbox import Sandbox
 from uni_agent.sandbox.registry import get_sandbox_cls
 from uni_agent.tasks import TaskConfigResolver, TaskResult, get_task
 from uni_agent.tasks.config import _deep_merge
@@ -22,11 +21,6 @@ logger = logging.getLogger(__name__)
 def _rewrite_gateway_url(gateway_url: str, proxy_port: int) -> str:
     """Keep the session path when the sandbox connects via a loopback tunnel."""
     return f"http://127.0.0.1:{proxy_port}{urlparse(gateway_url).path}"
-
-
-def _extract_upstream(gateway_url: str) -> str | None:
-    """Return the default Sandbox upstream format."""
-    return Sandbox.tunnel_upstream(gateway_url)
 
 
 def _inject_gateway_tunnel(task: dict[str, Any], base_url: str) -> dict[str, Any]:
@@ -86,7 +80,8 @@ async def run_task(
     if not isinstance(sample_config, dict):
         raise ValueError("run_task requires agent_input['task'] (the serialized Task Config)")
     sample_config = dict(sample_config)
-    sample_config["prompt"] = agent_input.get("raw_prompt")
+    if "raw_prompt" in agent_input:
+        sample_config["prompt"] = agent_input["raw_prompt"]
 
     resolver = TaskConfigResolver.from_file(task_config_path) if task_config_path else TaskConfigResolver()
     base_url = getattr(session, "base_url", None)

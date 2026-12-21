@@ -56,7 +56,7 @@ class VerlRolloutWorker:
             if OmegaConf.is_config(raw_settings)
             else dict(raw_settings)
         )
-        if not settings.get("log_dir") and os.getenv("UNI_AGENT_LOG_DIR"):
+        if "log_dir" not in settings and os.getenv("UNI_AGENT_LOG_DIR"):
             settings["log_dir"] = os.getenv("UNI_AGENT_LOG_DIR")
         tool_path = settings.pop("tool_config_path", None)
         if tool_path:
@@ -65,7 +65,9 @@ class VerlRolloutWorker:
             tools = initialize_tools_from_config(str(tool_path))
             if not tools:
                 raise ValueError(f"No tools loaded from {tool_path}")
-            settings.setdefault("runner_kwargs", {})["tool_config"] = tools
+            runner_kwargs = dict(settings.get("runner_kwargs") or {})
+            runner_kwargs["tool_config"] = tools
+            settings["runner_kwargs"] = runner_kwargs
 
         custom_reward = OmegaConf.select(config, "reward.custom_reward_function.path") is not None
         processor = omega_conf_to_dataclass(config.actor_rollout_ref.model).processor
@@ -137,8 +139,6 @@ class VerlRolloutWorker:
             # Publish terminal status only after every sibling settles, matching AgentLoopWorkerTQ.
             errors = [r for r in await asyncio.gather(*tasks, return_exceptions=True) if isinstance(r, BaseException)]
             for err in errors:
-                if not isinstance(err, Exception):
-                    raise err
                 logger.error("Rollout failed for uid=%s", uid, exc_info=err)
             status = "failure" if errors else "finished"
         except Exception:

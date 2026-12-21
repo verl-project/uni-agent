@@ -9,8 +9,6 @@ from pathlib import Path
 
 from omegaconf import OmegaConf
 
-import verl
-
 
 def _parse_json_object(value: str) -> dict[str, object]:
     parsed = json.loads(value)
@@ -22,6 +20,8 @@ def _parse_json_object(value: str) -> dict[str, object]:
 def init_config(args: argparse.Namespace):
     """Compose verl's ppo_trainer config with engine and framework_v2 settings."""
     from hydra import compose, initialize_config_dir
+
+    import verl
 
     config_dir = str(Path(verl.__file__).resolve().parent / "trainer" / "config")
     with initialize_config_dir(config_dir=config_dir, version_base=None):
@@ -92,7 +92,7 @@ def init_config(args: argparse.Namespace):
     return config
 
 
-def build_parser(*, description: str, worker_help: str) -> argparse.ArgumentParser:
+def build_parser(*, description: str, worker_help: str, include_verl_args: bool = True) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--data-path", required=True, help="Input dataset parquet path.")
     parser.add_argument("--model-path", "--model", dest="model_path", required=True, help="Local model checkpoint.")
@@ -107,17 +107,20 @@ def build_parser(*, description: str, worker_help: str) -> argparse.ArgumentPars
     parser.add_argument("--temperature", type=float, default=0.8)
     parser.add_argument("--top-p", type=float, default=0.9)
     parser.add_argument("--top-k", type=int, default=-1)
-    parser.add_argument("--engine", default="vllm", choices=["vllm", "sglang"])
+    if include_verl_args:
+        parser.add_argument("--engine", default="vllm", choices=["vllm", "sglang"])
     parser.add_argument("--nnodes", type=int, default=1)
     parser.add_argument("--n-gpus-per-node", type=int, default=8)
     parser.add_argument("--tensor-parallel-size", "--tp", dest="tensor_parallel_size", type=int, default=4)
     parser.add_argument("--gpu-memory-utilization", type=float, default=0.9)
-    parser.add_argument("--kv-cache-dtype", default="auto")
+    if include_verl_args:
+        parser.add_argument("--kv-cache-dtype", default="auto")
     parser.add_argument("--language-model-only", action="store_true")
     parser.add_argument("--engine-kwargs", type=_parse_json_object, default=None, metavar="JSON")
     parser.add_argument("--tool-parser", default=os.getenv("TOOL_PARSER", "qwen3_coder"))
     parser.add_argument("--gateway-count", type=int, default=8)
     parser.add_argument("--num-workers", type=int, default=8, help=worker_help)
     parser.add_argument("--log-dir", default=os.getenv("UNI_AGENT_LOG_DIR", ""))
-    parser.add_argument("--poll-interval", type=float, default=30.0)
+    if include_verl_args:
+        parser.add_argument("--poll-interval", type=float, default=30.0)
     return parser
