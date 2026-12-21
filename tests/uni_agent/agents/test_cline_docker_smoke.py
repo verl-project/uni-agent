@@ -13,13 +13,14 @@ import pytest
 async def test_cline_gui_edit_and_verify():
     import pyarrow.parquet as pq
 
+    from examples.cline_swe_task.custom_reward import compute_score
     from tests.uni_agent.support import FakeTokenizer, SequencedBackend
     from uni_agent.gateway.config import GatewayActorConfig
     from uni_agent.gateway.gateway import _GatewayActor
     from uni_agent.tasks import TaskConfigResolver, get_task
 
     batches = pq.ParquetFile(os.environ["CLINE_SMOKE_PARQUET"]).iter_batches(
-        batch_size=32, columns=["extra_info", "prompt"]
+        batch_size=32, columns=["data_source", "extra_info", "prompt"]
     )
     row = next(
         (
@@ -31,7 +32,7 @@ async def test_cline_gui_edit_and_verify():
         None,
     )
     assert row is not None, "CLINE_SMOKE_PARQUET must contain the NOhs__dkey-18 fixture"
-    recipe = Path(__file__).resolve().parents[3] / "examples/blackbox_recipes/cline_swe_task/task_config_cline.yaml"
+    recipe = Path(__file__).resolve().parents[3] / "examples/cline_swe_task/task_config_cline.yaml"
     backend = SequencedBackend(
         [
             "<replace_in_file>\n<path>dkey/__init__.py</path>\n<diff>\n------- SEARCH\n"
@@ -54,6 +55,17 @@ async def test_cline_gui_edit_and_verify():
         result = await get_task(config).run()
         assert result.finished and result.reward == 1
         assert result.extra_info["eval_report"]["resolved"]
+        score = compute_score(
+            data_source=row["data_source"],
+            extra_info={
+                "runner_reward_info": {
+                    "reward": result.reward,
+                    "metrics": {"acc": result.accuracy},
+                    "reward_context": result.extra_info,
+                }
+            },
+        )
+        assert score == {"score": 1.5, "acc": 1.0}
         assert len(backend.calls) == 2
         trajectories = await gateway.finalize_session(session.session_id)
         assert trajectories and all(t.response_logprobs for t in trajectories)

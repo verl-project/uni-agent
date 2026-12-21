@@ -5,7 +5,7 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
-const driver = require.resolve("../../../examples/blackbox_recipes/cline_swe_task/gui.cjs");
+const driver = require.resolve("../../../examples/cline_swe_task/gui.cjs");
 const {waitForCompletion} = require(driver);
 
 const done = {type: "ask", ask: "completion_result", partial: false};

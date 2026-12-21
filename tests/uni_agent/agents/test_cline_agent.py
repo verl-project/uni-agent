@@ -11,7 +11,7 @@ from uni_agent.agents.cline import ClineAgent, ClineConfig
 from uni_agent.sandbox import ExecResult, Sandbox, SandboxConfig, build_sandbox
 from uni_agent.tasks import TaskConfigResolver, get_task
 
-RECIPE = Path(__file__).resolve().parents[3] / "examples/blackbox_recipes/cline_swe_task/task_config_cline.yaml"
+RECIPE = Path(__file__).resolve().parents[3] / "examples/cline_swe_task/task_config_cline.yaml"
 
 
 @pytest.mark.cpu
