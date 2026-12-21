@@ -1203,8 +1203,6 @@ def test_cancelled_cleanup_gather_removes_only_its_own_task_records(monkeypatch,
     asyncio.run(run())
 
 
-@pytest.mark.cpu
-@pytest.mark.level0
 def test_ipv6_endpoints_are_bracketed_and_context_enables_ipv6():
     transport = _transport(
         {

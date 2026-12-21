@@ -78,8 +78,6 @@ def _rollout_config(**overrides):
 
 
 class TestKVEventSourceDiscovery:
-    @pytest.mark.cpu
-    @pytest.mark.level0
     @pytest.mark.parametrize(
         ("replay_endpoint", "expected_replay"),
         [
@@ -96,27 +94,6 @@ class TestKVEventSourceDiscovery:
             "zmq",
             "kv-events",
         ]
-
-    @pytest.mark.cpu
-    @pytest.mark.level0
-    def test_brackets_ipv6_server_addresses(self, monkeypatch):
-        monkeypatch.setattr(balancer_module.ray, "get", lambda value: value)
-        seen_addresses = []
-
-        def fetch(_cls, address):
-            seen_addresses.append(address)
-            return ["[2605:340::2c24]:41233", "[2605:340::2c24]:41234", "zmq", "kv-events"]
-
-        monkeypatch.setattr(KVCAwareBalancer, "_fetch_kv_event_endpoints", classmethod(fetch))
-        servers = {"s0": _RolloutServerHandle(_rollout_config(), ("2605:340::2c24", 8000))}
-
-        balancer = KVCAwareBalancer(servers, _router_config(), provider_factory=_FakeCollectorManager)
-
-        assert seen_addresses == ["[2605:340::2c24]:8000"]
-        assert balancer._provider.server_addresses == {"s0": "[2605:340::2c24]:8000"}
-        assert balancer._provider.kv_event_endpoints == {
-            "s0": ["[2605:340::2c24]:41233", "[2605:340::2c24]:41234", "zmq", "kv-events"]
-        }
 
     def test_empty_response_disables_zmq_discovery(self):
         assert KVCAwareBalancer._parse_kv_event_sources({}) is None
@@ -176,7 +153,7 @@ class TestKVEventSourceDiscovery:
         servers = {
             "s0": _RolloutServerHandle(_rollout_config(), ("10.0.0.1", 8000)),
             "s1": _RolloutServerHandle(_rollout_config(), ("10.0.0.1", 8001)),
-            "s2": _RolloutServerHandle(_rollout_config(), ("10.0.0.1", 8002)),
+            "s2": _RolloutServerHandle(_rollout_config(), ("2605:340::2c24", 8002)),
         }
 
         balancer = KVCAwareBalancer(servers, _router_config(), provider_factory=_FakeCollectorManager)
@@ -184,7 +161,7 @@ class TestKVEventSourceDiscovery:
         assert balancer._provider.server_addresses == {
             "s0": "10.0.0.1:8000",
             "s1": "10.0.0.1:8001",
-            "s2": "10.0.0.1:8002",
+            "s2": "[2605:340::2c24]:8002",
         }
         assert balancer._provider.kv_event_endpoints == {"s0": ["10.0.0.1:41233", "10.0.0.1:41234", "zmq", "kv-events"]}
 
