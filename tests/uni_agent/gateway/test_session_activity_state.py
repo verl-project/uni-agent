@@ -169,3 +169,63 @@ async def test_later_request_on_another_chain_resets_followup_idle_clock(monkeyp
     assert fresh["awaiting_external_followup_seconds"] < 5.0, "but idle restarts from the latest request"
     assert fresh["session_idle_seconds"] < 5.0
     assert fresh["agent_finished"] is False
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_cancelled_generation_decrements_in_flight_requests():
+    """Cancellation during backend generation must still release the in-flight slot."""
+    session = GatewaySession(
+        SessionHandle(session_id="cancelled-in-flight"),
+        MessageCodec(FakeTokenizer(), tool_parser_name="qwen3_xml"),
+    )
+    backend = _ControlledBackend(["RETRY"])
+    task = asyncio.create_task(
+        session.run_generation(_request([{"role": "user", "content": "inspect"}]), backend)
+    )
+    await backend.wait_for_calls(1)
+    assert session.snapshot_state()["in_flight_requests"] == 1
+
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert session.snapshot_state()["in_flight_requests"] == 0
+
+    # The counter must not go negative or leak on a follow-up request.
+    retry = asyncio.create_task(
+        session.run_generation(_request([{"role": "user", "content": "inspect"}]), backend)
+    )
+    await backend.wait_for_calls(2)
+    assert session.snapshot_state()["in_flight_requests"] == 1
+    backend.release(1)
+    await retry
+    assert session.snapshot_state()["in_flight_requests"] == 0
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_cancelled_coalesced_waiter_decrements_in_flight_requests():
+    """A cancelled coalesced waiter releases its slot while the owner keeps running."""
+    session = GatewaySession(
+        SessionHandle(session_id="cancelled-waiter"),
+        MessageCodec(FakeTokenizer(), tool_parser_name="qwen3_xml"),
+    )
+    backend = _ControlledBackend(["DONE"])
+    messages = [{"role": "user", "content": "inspect"}]
+    owner = asyncio.create_task(session.run_generation(_request(messages), backend))
+    await backend.wait_for_calls(1)
+    waiter = asyncio.create_task(session.run_generation(_request(messages), backend))
+    while session.snapshot_state()["num_coalesced_requests"] == 0:
+        await asyncio.sleep(0)
+    assert session.snapshot_state()["in_flight_requests"] == 2
+
+    waiter.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await waiter
+    assert session.snapshot_state()["in_flight_requests"] == 1
+
+    backend.release(0)
+    await owner
+    assert session.snapshot_state()["in_flight_requests"] == 0

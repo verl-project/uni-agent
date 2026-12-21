@@ -562,6 +562,9 @@ class GatewaySession:
             if reserved_chain_id is not None:
                 await asyncio.shield(self._release_chain_reservation(reserved_chain_id))
             if request_started:
+                # Shielded so the in-flight count still decrements exactly once
+                # when cancellation arrives during cleanup; a later cancellation
+                # only detaches the waiter, the inner decrement keeps running.
                 await asyncio.shield(self._finish_in_flight_request())
 
     async def finalize(self) -> list[Trajectory]:

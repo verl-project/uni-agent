@@ -453,6 +453,10 @@ class GatewayAgentFramework(AgentFramework):
     _RUNNER_CANCEL_GRACE_SECONDS = 30.0
     #: How often the request-idle watchdog samples a live session's activity state.
     _RUNNER_ACTIVITY_POLL_SECONDS = 5.0
+    #: Upper bound on how long cleanup waits for a best-effort Gateway abort.
+    #: The abort stays shielded, so a wedged Gateway RPC cannot hold the
+    #: episode's concurrency slot after this budget expires.
+    _GATEWAY_ABORT_TIMEOUT_SECONDS = 30.0
 
     def __init__(
         self,
@@ -1126,9 +1130,11 @@ class GatewayAgentFramework(AgentFramework):
                 # Parent shutdown/cancellation must not leave the Gateway route
                 # and actor-owned session live after the runner task is gone.
                 try:
-                    await asyncio.shield(self.gateway_manager.abort_session(session_id))
-                except Exception:
-                    logger.exception("session %s: Gateway abort failed during parent cancellation", session_id)
+                    await self._abort_session_best_effort(session_id, context="during parent cancellation")
+                except asyncio.CancelledError:
+                    # Keep the original CancelledError flowing even if another
+                    # cancellation interrupts the bounded cleanup wait.
+                    logger.warning("session %s: Gateway abort was interrupted by another cancellation", session_id)
                 raise
             except Exception:
                 logger.exception("session %s failed (runner=%s); aborting session", session_id, runner_name)
@@ -1210,12 +1216,58 @@ class GatewayAgentFramework(AgentFramework):
             )
             return result_trajectories, sample_fields
 
-    async def _abort_session_best_effort(self, session_id: str) -> None:
-        """Abort a failed session without replacing the original exception."""
+    async def _abort_session_best_effort(self, session_id: str, *, context: str = "after failure") -> None:
+        """Abort a failed session without letting cleanup replace the original failure.
+
+        The abort is shielded so cancelling the caller does not interrupt an
+        in-progress RPC, but ``wait_for`` bounds how long cleanup waits for it:
+        a Gateway that never answers must not hold the episode's concurrency
+        slot forever. Timeouts and RPC errors are logged and swallowed; a
+        cancellation of the caller itself still propagates (except when the
+        abort RPC is the thing that was cancelled).
+        """
+        abort_task = asyncio.ensure_future(self.gateway_manager.abort_session(session_id))
+        abandoned = False
+
+        def _log_abandoned_abort_failure(task: asyncio.Future) -> None:
+            # Once cleanup stops waiting, consume any late exception from the
+            # shielded abort so asyncio does not report it as never retrieved.
+            if not abandoned or task.cancelled():
+                return
+            exc = task.exception()
+            if exc is not None:
+                logger.warning(
+                    "session %s: Gateway abort failed after cleanup stopped waiting %s",
+                    session_id,
+                    context,
+                    exc_info=(type(exc), exc, exc.__traceback__),
+                )
+
+        abort_task.add_done_callback(_log_abandoned_abort_failure)
         try:
-            await asyncio.shield(self.gateway_manager.abort_session(session_id))
+            await asyncio.wait_for(
+                asyncio.shield(abort_task),
+                timeout=self._GATEWAY_ABORT_TIMEOUT_SECONDS,
+            )
+        except TimeoutError:
+            abandoned = True
+            logger.warning(
+                "session %s: Gateway abort timed out after %.1fs %s; abandoning cleanup wait",
+                session_id,
+                self._GATEWAY_ABORT_TIMEOUT_SECONDS,
+                context,
+            )
+        except asyncio.CancelledError:
+            if abort_task.cancelled():
+                # The abort RPC itself was cancelled; keep the caller's failure.
+                logger.warning("session %s: Gateway abort was cancelled %s", session_id, context)
+                return
+            raise
         except Exception:
-            logger.exception("session %s: Gateway abort failed after failure", session_id)
+            logger.exception("session %s: Gateway abort failed %s", session_id, context)
+        finally:
+            if not abort_task.done():
+                abandoned = True
 
     async def _wait_for_runner_task(
         self,
@@ -1225,21 +1277,54 @@ class GatewayAgentFramework(AgentFramework):
         session_timeout_seconds: float | None,
         request_idle_timeout_seconds: float | None,
     ) -> object:
-        """Wait for a Ray runner with separate wall and external-request idle budgets."""
+        """Wait for a Ray runner with separate wall and external-request idle budgets.
+
+        The wall budget is owned by this coroutine, not by the latency or
+        success of the Gateway state RPCs used for idle detection: a runner
+        that completes inside the wall budget is accepted even while a state
+        poll is slow or failing, and a runner that misses the wall deadline
+        raises the wall timeout promptly even if a poll never returns.
+        """
         if session_timeout_seconds is None and request_idle_timeout_seconds is None:
             return await object_ref
 
-        runner_wait_task = asyncio.ensure_future(asyncio.shield(object_ref))
         started_at = time.monotonic()
+        wall_deadline = started_at + session_timeout_seconds if session_timeout_seconds is not None else None
+        wall_timeout_message = (
+            f"session exceeded wall timeout of {session_timeout_seconds:.1f}s"
+            if session_timeout_seconds is not None
+            else None
+        )
+        runner_wait_task = asyncio.ensure_future(asyncio.shield(object_ref))
+        runner_finished_at: float | None = None
+
+        def _record_runner_completion(_task: asyncio.Future) -> None:
+            nonlocal runner_finished_at
+            runner_finished_at = time.monotonic()
+
+        runner_wait_task.add_done_callback(_record_runner_completion)
+
+        def _runner_result_within_wall() -> object:
+            """Return the settled runner result only if it landed inside the wall budget.
+
+            Completion time comes from the done callback rather than from the
+            clock when a stale state RPC finishes, so a runner that landed
+            after the deadline is never accepted as a late success.
+            """
+            if wall_deadline is not None:
+                finished_at = runner_finished_at if runner_finished_at is not None else time.monotonic()
+                if finished_at > wall_deadline:
+                    raise asyncio.TimeoutError(wall_timeout_message)
+            return runner_wait_task.result()
+
         try:
-            while not runner_wait_task.done():
-                remaining_wall = (
-                    session_timeout_seconds - (time.monotonic() - started_at)
-                    if session_timeout_seconds is not None
-                    else None
-                )
+            while True:
+                if runner_wait_task.done():
+                    return _runner_result_within_wall()
+
+                remaining_wall = None if wall_deadline is None else wall_deadline - time.monotonic()
                 if remaining_wall is not None and remaining_wall <= 0:
-                    raise asyncio.TimeoutError(f"session exceeded wall timeout of {session_timeout_seconds:.1f}s")
+                    raise asyncio.TimeoutError(wall_timeout_message)
 
                 wait_seconds = self._RUNNER_ACTIVITY_POLL_SECONDS
                 if remaining_wall is not None:
@@ -1248,7 +1333,7 @@ class GatewayAgentFramework(AgentFramework):
                     wait_seconds = min(wait_seconds, request_idle_timeout_seconds)
                 done, _ = await asyncio.wait({runner_wait_task}, timeout=wait_seconds)
                 if done:
-                    break
+                    return _runner_result_within_wall()
 
                 if request_idle_timeout_seconds is None:
                     continue
@@ -1257,27 +1342,76 @@ class GatewayAgentFramework(AgentFramework):
                     # Managers without live-session routing (for example
                     # multi-policy or test doubles) still keep the wall timeout.
                     continue
+
+                # Recompute the budget after the poll sleep: it may have
+                # consumed the rest of the wall budget. Do not start a state
+                # RPC once the deadline has passed, and never let a state RPC
+                # extend the wall outcome.
+                if runner_wait_task.done():
+                    return _runner_result_within_wall()
+                remaining_wall = None if wall_deadline is None else wall_deadline - time.monotonic()
+                if remaining_wall is not None and remaining_wall <= 0:
+                    raise asyncio.TimeoutError(wall_timeout_message)
+
+                state_timeout = self._RUNNER_ACTIVITY_POLL_SECONDS
+                if remaining_wall is not None:
+                    state_timeout = min(state_timeout, remaining_wall)
                 try:
-                    state_timeout = self._RUNNER_ACTIVITY_POLL_SECONDS
-                    if remaining_wall is not None:
-                        state_timeout = max(0.0, min(state_timeout, remaining_wall))
-                    state = await asyncio.wait_for(get_session_state(session_id), timeout=state_timeout)
+                    state_task = asyncio.ensure_future(get_session_state(session_id))
+                except Exception:
+                    logger.warning("session %s: failed to inspect request-idle state", session_id, exc_info=True)
+                    continue
+                try:
+                    # Keep runner completion observable while the state RPC is
+                    # pending: race it against the poll and cancel/discard the
+                    # poll as soon as the runner settles.
+                    done, _ = await asyncio.wait(
+                        {runner_wait_task, state_task},
+                        timeout=max(0.0, state_timeout),
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                finally:
+                    if not state_task.done():
+                        state_task.cancel()
+                        with contextlib.suppress(asyncio.CancelledError, Exception):
+                            await state_task
+
+                if runner_wait_task.done():
+                    # Runner completion wins over a pending or stale poll, but
+                    # only if it was recorded inside the wall budget.
+                    return _runner_result_within_wall()
+                if state_task not in done:
+                    # State RPC hit its bound, or the wall deadline elapsed
+                    # while it was pending. Loop back to re-check runner
+                    # completion and the wall deadline before polling again.
+                    continue
+
+                if wall_deadline is not None and time.monotonic() >= wall_deadline:
+                    # A reply landing at/after the deadline cannot rescue a
+                    # runner that was not done within budget.
+                    if runner_wait_task.done():
+                        return _runner_result_within_wall()
+                    raise asyncio.TimeoutError(wall_timeout_message)
+
+                try:
+                    state = state_task.result()
                 except asyncio.TimeoutError:
-                    # Bound a wedged state RPC so the wall deadline still fires.
                     continue
                 except Exception:
                     logger.warning("session %s: failed to inspect request-idle state", session_id, exc_info=True)
                     continue
-                if session_timeout_seconds is not None:
-                    remaining_wall = session_timeout_seconds - (time.monotonic() - started_at)
-                    if remaining_wall <= 0:
-                        raise asyncio.TimeoutError(f"session exceeded wall timeout of {session_timeout_seconds:.1f}s")
+
+                if runner_wait_task.done():
+                    return _runner_result_within_wall()
+                if not isinstance(state, dict):
+                    logger.warning("session %s: ignoring non-mapping request-idle state", session_id)
+                    continue
                 if "in_flight_requests" not in state:
                     # Tree/non-linear sessions do not publish activity state;
                     # stop polling and let the wall timeout bound the wait.
                     request_idle_timeout_seconds = None
                     continue
-                if runner_wait_task.done() or int(state.get("in_flight_requests", 0)) > 0:
+                if int(state.get("in_flight_requests", 0)) > 0:
                     continue
                 if state.get("agent_finished"):
                     continue
@@ -1286,12 +1420,20 @@ class GatewayAgentFramework(AgentFramework):
                     continue
                 idle_seconds = float(idle_seconds)
                 if idle_seconds >= request_idle_timeout_seconds:
+                    # Runner completion inside the wall budget wins over the
+                    # stale snapshot. Residual race: a follow-up request that
+                    # the Gateway accepts after this snapshot but before the
+                    # runner is cancelled can still be cut off by this idle
+                    # timeout; closing it atomically needs a Gateway-side
+                    # compare-and-abort under the session lock.
+                    if runner_wait_task.done():
+                        return _runner_result_within_wall()
+                    if wall_deadline is not None and time.monotonic() >= wall_deadline:
+                        raise asyncio.TimeoutError(wall_timeout_message)
                     raise AgentRequestTimeout(
                         idle_seconds=idle_seconds,
                         pending_tool_call_ids=[str(value) for value in state.get("pending_tool_call_ids", [])],
                     )
-
-            return await runner_wait_task
         finally:
             if not runner_wait_task.done():
                 runner_wait_task.cancel()

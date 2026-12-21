@@ -56,8 +56,33 @@ evaluation is now in progress, so grading is not misclassified as an agent that
 stopped calling the model. The standard `run_task` runner does not post this
 marker automatically; deployments that need the grading exemption should POST
 it from the runner when the agent phase ends. Tree sessions do not expose
-activity reporting. Activity reporting is optional; the default wall timeout
-still bounds every session.
+activity reporting. Activity reporting is optional.
+
+A *configured* `session_timeout_seconds` remains the wall-clock backstop for
+the session. `session_timeout_seconds` defaults to unset (`None`), and a
+`0` or `null` value in `trajectory_timeout_by_dataset` disables the wall
+timeout for that dataset; without a configured wall timeout the session has no
+wall-clock bound.
+
+Trust boundary: the `activity` endpoint, like the model-facing session routes,
+has no separate authentication or authorization and is scoped only by knowing
+the session ID. Treat session IDs and `activity_url` as secrets, and expose the
+Gateway only on a trusted network or behind an authenticating proxy. Anyone who
+can POST to a live session's `activity_url` can set `agent_finished: true` to
+suppress request-idle timeouts for that session (any configured wall timeout
+still applies), or set it back to `false` to re-arm idle detection and cause a
+premature idle failure. The flag is in-memory, per session, and does not change
+trajectories or other sessions.
+
+Idle-timeout snapshot race: the Framework decides an idle timeout from a
+Gateway state snapshot and then cancels the runner and aborts the session. A
+follow-up or grading request that the Gateway accepts after that snapshot but
+before the abort can still be cut off by the idle timeout, producing a
+false-positive idle failure. Closing that window atomically would require a
+Gateway-side compare-and-abort under the session lock. Until then, leave a
+margin between the agent's real idle budget and
+`agent_request_idle_timeout_seconds`, or report `agent_finished: true` for long
+post-agent grading.
 
 Sessions are held in Gateway memory until they are finalized or aborted.
 
