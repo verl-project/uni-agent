@@ -2,9 +2,7 @@
 
 It parses every tool call and turns malformed calls / tool failures into a result
 the policy sees (skipped, never raised), classified via :attr:`ToolResult.status`.
-These pin down those returns plus :meth:`ToolResult.to_observation` rendering. No
-sandbox / network -- the tools are tiny fakes, so it runs fast under ``pytest`` (or
-``python`` on this file).
+The tools are small fakes that run without a sandbox or network.
 """
 
 from __future__ import annotations
@@ -25,7 +23,7 @@ class _Echo(Tool):
     name = "echo"
 
     async def run(self, args, *, timeout=None):
-        return ToolResult(text=f"args={args} timeout={timeout}")
+        return ToolResult.from_text(f"args={args} timeout={timeout}")
 
 
 class _Boom(Tool):
@@ -43,7 +41,7 @@ class _Slow(Tool):
     name = "slow"
 
     async def run(self, args, *, timeout=None):
-        return ToolResult(text="partial output", status="timeout")
+        return ToolResult.from_text("partial output", status="timeout")
 
 
 class _Kaboom(Tool):
@@ -73,7 +71,7 @@ class _Validated(Tool):
     args_model = _ValidatedArguments
 
     async def run(self, args, *, timeout=None):
-        return ToolResult(text=json.dumps(args, sort_keys=True))
+        return ToolResult.from_text(json.dumps(args, sort_keys=True))
 
 
 def _toolbox() -> Toolbox:
@@ -193,29 +191,6 @@ def test_timeout_is_forwarded_to_the_tool():
 def test_call_status(name, raw, expected_status):
     result = asyncio.run(_toolbox().call(name, raw, timeout=30.0))
     assert result.status == expected_status
-
-
-# --------------------------- to_observation() ---------------------------
-
-
-@pytest.mark.cpu
-@pytest.mark.level0
-def test_to_observation_prepends_the_label():
-    assert ToolResult(text="hello").to_observation() == "Observation:\nhello"
-    assert ToolResult().to_observation() == "Observation:\n"  # no text channel -> just the label
-
-
-@pytest.mark.cpu
-@pytest.mark.level0
-def test_to_observation_clips_over_max_length():
-    text = "x" * 50
-    clipped = ToolResult(text=text).to_observation(max_length=10)
-    assert clipped.startswith("Observation:\n" + "x" * 10)
-    assert "<response clipped>" in clipped
-    assert "40" in clipped  # the elided-character count is reported
-    assert (
-        ToolResult(text=text).to_observation(max_length=1000) == f"Observation:\n{text}"
-    )  # under cap -> verbatim body
 
 
 if __name__ == "__main__":

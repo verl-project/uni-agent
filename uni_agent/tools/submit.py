@@ -33,4 +33,4 @@ class SubmitTool(Tool):
     args_model = SubmitArguments
 
     async def run(self, args: dict[str, Any], *, timeout: float | None = None) -> ToolResult:
-        return ToolResult(text="Submitted.")
+        return ToolResult.from_text("Submitted.")
