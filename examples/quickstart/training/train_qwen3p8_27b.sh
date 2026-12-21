@@ -67,6 +67,7 @@ if [[ "$HARNESS" == toy ]]; then
     n_resp_per_prompt=8
     num_warmup_batches=0
     total_training_steps=1
+    LR_WARMUP_STEPS=0  # Megatron requires warmup shorter than the one-step schedule.
     max_prompt_length=1024
     max_response_length=1024
     toy_args=(

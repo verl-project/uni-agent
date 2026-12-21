@@ -149,6 +149,7 @@ def test_qwen38_27b_prefix_recipe(tmp_path, mode, harness, sandbox, recipe):
         assert ar.rollout.custom.agent_framework.rollout_dispatch_size == 8
         assert cfg.data.apply_chat_template_kwargs.enable_thinking is False
         assert cfg.trainer.total_training_steps == 1 and cfg.trainer.save_freq == -1
+        assert ar.actor.optim.lr_warmup_steps == 0
         assert cfg.trainer.resume_mode == "disable"
         assert cfg.trainer.v1.sampler.custom_sampler.name == (
             "BudgetSyncBuffer" if mode == "sync" else "BudgetAsyncBuffer"
