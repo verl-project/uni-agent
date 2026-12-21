@@ -106,19 +106,16 @@ See [`slime_agent_framework.yaml`](slime_agent_framework.yaml) for all supported
 - [`SlimeSGLangClient`](../../uni_agent/framework_v2/slime_adapter/client.py) sends token-level requests to the SGLang Router `/generate` endpoint with consistent hashing, `/abort_request` on cancellation/errors, and transparent single-turn continuation when `--partial-rollout` pauses generation for weight updates (keeping sandboxes and agents alive).
 - Supports single-policy text and image multimodal episodes, `--use-rollout-routing-replay` (R3), and `--use-score-centering` (with training `top_p == 1.0`; evaluation `top_p` is unrestricted). Video inputs, `--mask-offpolicy-in-partial-rollout`, `group_rm`, and dict rewards are not yet supported.
 
-### Parallel Inference
+### Evaluation
 
-[`parallel_infer_slime.py`](parallel_infer_slime.py) runs native `slime` evaluation through `create_rollout_manager` (`sglang_router` + `SGLangEngine`) and `uni_agent.framework_v2.slime_adapter.generate`:
+[`eval_slime.sh`](eval_slime.sh) runs native `slime` eval-only mode (`train.py --debug-rollout-only --num-rollout 0 --eval-interval 1`) with `uni_agent.framework_v2.slime_adapter.generate`. Copy [`slime_agent_framework.yaml`](slime_agent_framework.yaml) and set `tool_parser_name` and `runner_kwargs.task_config_path` for your task:
 
 ```bash
-python examples/framework_v2/parallel_infer_slime.py \
-    --data-path ~/data/swe_agent/swe_bench_verified.parquet \
-    --model-path ~/models/Qwen3.5-4B \
-    --task-config examples/quickstart/training/task_config_react.yaml \
-    --tool-parser qwen3_coder --tp 1 --n-gpus-per-node 1 \
-    --prompt-length 8192 --response-length 32768 \
-    --temperature 1.0 --top-p 0.95 \
-    --limit 4 --n 1 --num-workers 4 --gateway-count 2
+SLIME_DIR=/path/to/slime \
+MODEL_PATH=~/models/Qwen3.5-4B \
+DATA_PATH=~/data/swe_agent/swe_bench_verified.parquet \
+SLIME_AGENT_CONFIG=/path/to/slime_agent_framework.yaml \
+bash examples/framework_v2/eval_slime.sh
 ```
 
-Use `--external-engine-addrs host:port ...` to attach to already running SGLang engines.
+Append any native Slime flags (for example `--rollout-external-engine-addrs host:port ...`, `--eval-config ...`, or `--save-debug-rollout-data ...`) as trailing arguments.
