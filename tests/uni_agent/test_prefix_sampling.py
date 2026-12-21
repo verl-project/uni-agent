@@ -181,6 +181,59 @@ class TestPrefixSampling(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("_ps_metadata", call.kwargs["sample_fields"])
         return rows
 
+    async def test_three_turn_toy(self):
+        import json
+        from functools import partial
+        from pathlib import Path
+
+        import httpx
+
+        from uni_agent.prefix_toy import run_toy
+
+        data = Path(__file__).resolve().parents[2] / "examples/prefix_sampling/toy.jsonl"
+        prompts = [
+            {"uid": str(i), "raw_prompt": json.loads(line)["prompt"]}
+            for i, line in enumerate(data.read_text().splitlines())
+        ]
+        self.assertEqual(len(prompts), 16)
+        self.agent._dispatch_size = 8
+        self.agent._inline_runners["task"] = partial(run_toy, model_name="test", successes=2)
+        calls = []
+
+        async def gateway(request):
+            session = self.h.sessions[request.url.path.split("/")[2]]
+            body = json.loads(request.content)
+            calls.append((session.plan is not None, len(body["messages"])))
+            internal = openai_to_internal(
+                body, base_sampling_params={"logprobs": True}, allowed_sampling_keys=frozenset({"max_tokens"})
+            )
+            action = await session.run_generation(internal, self.h)
+            return httpx.Response(200, json=openai_build_response(action, model="test"))
+
+        # Use the real HTTP client and protocol, replacing the transport and model only.
+        client = partial(httpx.AsyncClient, transport=httpx.MockTransport(gateway))
+        decode = AsyncMock(return_value=({"role": "assistant", "content": "OK"}, "stop"))
+        with (
+            patch.object(httpx, "AsyncClient", client),
+            patch.object(FakeCodec, "decode_response", decode),
+            patch.object(fw, "tq", NS(async_kv_put=AsyncMock())),
+        ):
+            stats = await self.agent._run_batch_rollouts(prompts, global_steps=1, partition_id="train", num_sessions=8)
+        self.assertEqual(stats["num_failed_sessions"], 0)
+        self.assertEqual(stats["num_rerollout_groups"], 8)
+        self.assertEqual(stats["num_filtered_groups"], 0)
+        self.assertEqual(self.h.generations, 64 * 3 + 64 * 2)
+        self.assertCountEqual(calls, [(replay, n) for replay in (False, True) for n in (1, 3, 5)] * 64)
+        groups = {}
+        for call in self.agent._write_session_trajectories_to_tq.await_args_list:
+            traj = call.kwargs["trajectories"][0]
+            uid = int(call.kwargs["uid"])
+            groups.setdefault(uid, []).append(traj.reward_score)
+            self.assertEqual(sum(traj.response_mask), 3 if uid < 8 else 2)
+        self.assertEqual(len(groups), 16)
+        for rewards in groups.values():
+            self.assertEqual(rewards, [1, 1, 0, 0, 0, 0, 0, 0])
+
     async def check_prefix(self):
         self.agent._dispatch_size = 1
         rows = await self.batch("first-and-only-visit", size=2)

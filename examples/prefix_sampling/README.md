@@ -24,6 +24,28 @@ TRAINER_MODE=separate_async bash examples/mini_swe_agent/run_train.sh "$ps_flag"
 
 The Qwen GPU quickstarts default to the locked uv environment. On a preconfigured ROCm cluster, set `TRAIN_PYTHON` to the same absolute Python path on every node to bypass uv for the Ray driver and workers. Install the pinned verl, Uni-Agent, backend and task dependencies there first. When using uv, `UV_TASK_EXTRA` selects the task extra. Existing example data, device and parallelism defaults still belong to each recipe. Check them before submitting.
 
+## Three-turn replay smoke test
+
+Run from this checkout on an existing Ray cluster. Keep the normal model, node settings and ROCm interpreter. No external dataset, task YAML, sandbox or provider key is needed. Use a runtime environment accessible to Ray.
+
+```bash
+HARNESS=toy TOY_K=2 TRAINER_MODE=sync \
+  bash examples/quickstart/training/train_qwen3p8_27b.sh \
+  ++actor_rollout_ref.rollout.custom.agent_framework.prefix_sampling=true
+```
+
+The usual prefix flag is required for replay. For the matched control replace it with `++actor_rollout_ref.rollout.custom.agent_framework.fixed_rollout_budget=true`. Both async trainer modes use the same toy settings.
+
+- The launcher uses the bundled [16-row JSONL](toy.jsonl) for both splits, ignoring `TRAIN_FILE`, `TEST_FILE`, `TASK_CONFIG` and `SANDBOX`. It runs one training step, with no warmup, validation, checkpoint loading or saving. Leave the batch and step settings unchanged for this check.
+- Each episode sends three chat requests through the real Gateway. The runner simulates a terminal with two deterministic observations. The first `TOY_K` rollout slots in every group receive 1, all others receive 0 regardless of their answer. Set `TOY_K` to 1, 2, 6 or 7 out of 8. The first two values select a successful trace and the last two a failed trace. This synthetic reward checks execution only. Do not use it for model evaluation or resume training from this run.
+- With valid generations the first eight groups enqueue one prefix each. The next eight groups replay the first assistant response and generate turns two and three. Inspect the **framework worker** logs for `prefix_sampling replay bucket=2 turns=1 k=2` (default) and the following submission counters:
+
+```text
+fresh_groups=8 rerollout_groups=8 requested_sessions=128 filtered_groups=0 training_rows=128
+```
+
+The matched control should show 16 fresh and zero replay groups. Both make 384 chat requests. The replay run needs 320 fresh model calls, versus 384 in the control. Confirm the trainer completes the update. A different count, failed request or truncated response means the check did not pass. This test does not exercise real sandbox state restoration or tool execution.
+
 ## Qwen3.8-27B on 32 GPUs
 
 The [standalone 27B launch script](../quickstart/training/train_qwen3p8_27b.sh) submits directly to Ray. The [model config](https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/config.json) specifies the Qwen3.5 architecture. Its [chat template](https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/chat_template.jinja) uses XML tool calls compatible with the existing `qwen3_coder` parser.

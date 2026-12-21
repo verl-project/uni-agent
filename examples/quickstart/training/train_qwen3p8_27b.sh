@@ -11,7 +11,8 @@ TRAIN_FILE=${TRAIN_FILE:-"$DATA_DIR/data/uni_agent/swe_rebench_filtered_1150.par
 TEST_FILE=${TEST_FILE:-"$DATA_DIR/data/uni_agent/swe_bench_verified.parquet"}
 
 # ---- Harness, sandbox and runtime ------------------------------------------
-HARNESS=${HARNESS:-react}       # react | claude_code | mini_swe_agent
+HARNESS=${HARNESS:-react}       # react | claude_code | mini_swe_agent | toy
+TOY_K=${TOY_K:-2}                # Synthetic successes per 8 sessions: 1, 2, 6 or 7.
 SANDBOX=${SANDBOX:-auto}        # auto (YAML/sample), docker, e2b, modal, vefaas, openyuanrong, ...
 TASK_CONFIG=${TASK_CONFIG:-}    # Optional custom YAML takes precedence over HARNESS.
 RUNTIME_ENV=${RUNTIME_ENV:-examples/quickstart/training/runtime_env_uv.yaml}  # Ray env and credentials
@@ -47,7 +48,34 @@ AGENT_LOG_DIR=${AGENT_LOG_DIR:-"$RUNTIME_DIR/logs/$project_name/$exp_name"}
 
 # ---- Resolve the task recipe without modifying YAML on disk ---------------
 provider=$SANDBOX
-if [[ -z "$TASK_CONFIG" ]]; then
+runner_fqn=uni_agent.framework.task_runner.run_task
+dispatch_mode=ray_task
+toy_args=()
+if [[ "$HARNESS" == toy ]]; then
+    case "$TOY_K" in
+        1|2|6|7) ;;
+        *) echo "TOY_K must be 1, 2, 6 or 7 to trigger replay at n=8." >&2; exit 2 ;;
+    esac
+    echo "TOY ONLY: synthetic rewards ($TOY_K/8), no sandbox, no checkpoint. Ignoring task and dataset paths." >&2
+    TRAIN_FILE=examples/prefix_sampling/toy.jsonl
+    TEST_FILE=$TRAIN_FILE
+    runner_fqn=uni_agent.prefix_toy.run_toy
+    dispatch_mode=inline_async
+    provider=none
+    train_prompt_bsz=16
+    train_prompt_mini_bsz=4
+    n_resp_per_prompt=8
+    num_warmup_batches=0
+    total_training_steps=1
+    max_prompt_length=1024
+    max_response_length=1024
+    toy_args=(
+        ++data.apply_chat_template_kwargs.enable_thinking=False
+        ++actor_rollout_ref.rollout.custom.agent_framework.rollout_dispatch_size=8
+        trainer.resume_mode=disable trainer.save_freq=-1 trainer.test_freq=-1
+        "trainer.logger=['console']"
+    )
+elif [[ -z "$TASK_CONFIG" ]]; then
     case "$HARNESS" in
         react)
             TASK_CONFIG=examples/quickstart/training/task_config_react.yaml
@@ -75,9 +103,13 @@ if [[ -z "$TASK_CONFIG" ]]; then
 fi
 
 runner=++actor_rollout_ref.rollout.custom.agent_framework.agent_runners.task
-sandbox_args=()
-if [[ "$SANDBOX" != auto ]]; then
-    sandbox_args=("$runner.runner_kwargs.sandbox_provider=$SANDBOX")
+if [[ "$HARNESS" == toy ]]; then
+    runner_args=("$runner.runner_kwargs.successes=$TOY_K")
+else
+    runner_args=("$runner.runner_kwargs.task_config_path=$TASK_CONFIG")
+    if [[ "$SANDBOX" != auto ]]; then
+        runner_args+=("$runner.runner_kwargs.sandbox_provider=$SANDBOX")
+    fi
 fi
 
 pool_args=()
@@ -305,13 +337,12 @@ ray job submit --no-wait --working-dir . --runtime-env "${RUNTIME_ENV}" \
     ++actor_rollout_ref.rollout.agent.agent_loop_manager_class=uni_agent.framework.entry.AgentFrameworkRolloutAdapter \
     ++actor_rollout_ref.rollout.custom.agent_framework.gateway_count=${GATEWAY_COUNT} \
     ++actor_rollout_ref.rollout.custom.agent_framework.log_dir=${AGENT_LOG_DIR} \
-    $runner.runner_fqn=uni_agent.framework.task_runner.run_task \
+    "$runner.runner_fqn=$runner_fqn" \
     ++actor_rollout_ref.rollout.custom.agent_framework.allowed_request_sampling_param_keys="[temperature,top_p,top_k]" \
-    $runner.dispatch_mode=ray_task \
+    "$runner.dispatch_mode=$dispatch_mode" \
     $runner.max_concurrent_sessions=${CONCURRENCY} \
     $runner.trajectory_selection=longest \
-    "$runner.runner_kwargs.task_config_path=$TASK_CONFIG" \
-    "${sandbox_args[@]}" \
+    "${runner_args[@]}" \
     "$runner.runner_kwargs.model_name=$SERVED_MODEL_NAME" \
     ++actor_rollout_ref.rollout.custom.agent_framework.mask_unfinished_episode=${MASK_UNFINISHED_EPISODE} \
     actor_rollout_ref.rollout.gpu_memory_utilization=${gpu_memory_utilization} \
@@ -364,4 +395,5 @@ ray job submit --no-wait --working-dir . --runtime-env "${RUNTIME_ENV}" \
     trainer.nnodes="${NNODES}" \
     trainer.n_gpus_per_node="${NGPUS_PER_NODE}" \
     trainer.test_freq="${test_freq}" \
+    "${toy_args[@]}" \
     "$@"

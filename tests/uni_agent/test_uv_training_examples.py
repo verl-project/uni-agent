@@ -80,6 +80,9 @@ def test_training_runtime_uses_project_dependencies():
 @pytest.mark.parametrize(
     "mode,harness,sandbox,recipe",
     [
+        ("sync", "toy", "auto", None),
+        ("colocate_async", "toy", "auto", None),
+        ("separate_async", "toy", "auto", None),
         ("sync", "react", "auto", "quickstart/training/task_config_react.yaml"),
         ("colocate_async", "react", "e2b", "quickstart/training/task_config_react.yaml"),
         ("separate_async", "mini_swe_agent", "openyuanrong", "mini_swe_agent/task_config_mini_swe_agent.yaml"),
@@ -107,6 +110,8 @@ def test_qwen38_27b_prefix_recipe(tmp_path, mode, harness, sandbox, recipe):
     env.update(
         HARNESS=harness, SANDBOX=sandbox, TRAIN_FILE="/datasets/train.parquet", TEST_FILE="/datasets/val.parquet"
     )
+    if harness == "toy":
+        env.update(TOY_K="6", TASK_CONFIG="ignore.yaml", SANDBOX="e2b")
     if recipe == "custom.yaml":
         env["TASK_CONFIG"] = "examples/custom.yaml"
     # Copy only the 27B script to catch any dependency on a sibling launch script.
@@ -117,7 +122,7 @@ def test_qwen38_27b_prefix_recipe(tmp_path, mode, harness, sandbox, recipe):
             "bash",
             script.name,
             "++actor_rollout_ref.rollout.custom.agent_framework.prefix_sampling=true",
-            "trainer.total_training_steps=3",
+            *([] if harness == "toy" else ["trainer.total_training_steps=3"]),
         ],
         env=env,
         cwd=tmp_path,
@@ -131,6 +136,24 @@ def test_qwen38_27b_prefix_recipe(tmp_path, mode, harness, sandbox, recipe):
         cfg = compose(config_name=args[entry + 1].split("=")[1], overrides=args[entry + 2 :])
     configure_prefix_sampling(cfg)
     ar = cfg.actor_rollout_ref
+    if harness == "toy":
+        task = ar.rollout.custom.agent_framework.agent_runners.task
+        assert task.runner_fqn == "uni_agent.prefix_toy.run_toy"
+        assert task.dispatch_mode == "inline_async"
+        assert task.runner_kwargs.successes == 6
+        assert "task_config_path" not in task.runner_kwargs
+        assert "sandbox_provider" not in task.runner_kwargs
+        assert cfg.data.train_files == cfg.data.val_files == "examples/prefix_sampling/toy.jsonl"
+        assert (ROOT / cfg.data.train_files).is_file()
+        assert cfg.data.train_batch_size == 16 and ar.rollout.n == 8
+        assert ar.rollout.custom.agent_framework.rollout_dispatch_size == 8
+        assert cfg.data.apply_chat_template_kwargs.enable_thinking is False
+        assert cfg.trainer.total_training_steps == 1 and cfg.trainer.save_freq == -1
+        assert cfg.trainer.resume_mode == "disable"
+        assert cfg.trainer.v1.sampler.custom_sampler.name == (
+            "BudgetSyncBuffer" if mode == "sync" else "BudgetAsyncBuffer"
+        )
+        return
     assert cfg.data.train_files == env["TRAIN_FILE"]
     assert cfg.data.val_files == env["TEST_FILE"]
     runner = ar.rollout.custom.agent_framework.agent_runners.task.runner_kwargs
