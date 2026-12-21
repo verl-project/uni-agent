@@ -85,6 +85,14 @@ class ClaudeCodeConfig(AgentConfig):
     )
     extra_args: list[str] = Field(default_factory=list, description="Extra flags appended to the claude argv.")
     extra_env: dict[str, str] = Field(default_factory=dict, description="Extra env for the claude process.")
+    forward_system_prompt: bool = Field(
+        default=False,
+        description=(
+            "Forward the dataset 'system' message to claude as --system-prompt (opt-in). "
+            "Default False matches the v1 blackbox runner and keeps Claude Code's built-in "
+            "agentic system prompt intact."
+        ),
+    )
 
 
 @register_agent("claude_code")
@@ -120,7 +128,14 @@ class ClaudeCodeAgent(Agent):
         if not user_prompt:
             raise ValueError("claude_code requires a non-empty user prompt")
         system_prompt = prompts.get("system", "")
-        if system_prompt and any(
+        if not cfg.forward_system_prompt:
+            if system_prompt:
+                logger.info(
+                    "claude_code: ignoring dataset system message (forward_system_prompt=False); "
+                    "Claude Code keeps its built-in agentic system prompt"
+                )
+            system_prompt = ""
+        elif system_prompt and any(
             arg.split("=", 1)[0] in {"--system-prompt", "--system-prompt-file"} for arg in cfg.extra_args
         ):
             raise ValueError("claude_code system messages conflict with system prompt overrides in extra_args")
@@ -223,7 +238,6 @@ class ClaudeCodeAgent(Agent):
             "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1",
             "API_TIMEOUT_MS": "86400000",  # 24 hours
             "API_FORCE_IDLE_TIMEOUT": "0",
-            "CLAUDE_CODE_MAX_RETRIES": "0",
             "NO_PROXY": "*",
             "no_proxy": "*",
             "HTTP_PROXY": "",
