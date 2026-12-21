@@ -628,7 +628,10 @@ class GatewayAgentFramework(AgentFramework):
             "logprobs": config.calculate_log_probs,
         }
         stop_token_ids = _eos_stop_token_ids(tokenizer)
-        if stop_token_ids:
+        # An explicit ignore_eos rollout must not be turned back into an EOS
+        # stop through the trusted session default: backends that honor
+        # ignore_eos still stop on explicitly supplied stop_token_ids.
+        if stop_token_ids and not bool(getattr(config, "ignore_eos", False)):
             sampling_params["stop_token_ids"] = stop_token_ids
         topk_log_probs = int(getattr(config, "topk_log_probs", 0) or 0)
         if topk_log_probs and partition_id != "val":

@@ -603,7 +603,10 @@ When the Agent Framework is built with the model tokenizer (the standard
 also adds the tokenizer's `eos_token_id` (or every id in an EOS id list) to each
 session's `stop_token_ids` default. This makes the model's turn terminator an
 explicit stop condition for every generation, including continuation turns; it
-is a trusted session default and is not request-overridable by default. Adding
+is a trusted session default and is not request-overridable by default. When
+`actor_rollout_ref.rollout.ignore_eos` is true, the automatic tokenizer EOS ids
+are not injected, so an explicit ignore-EOS rollout is not turned back into an
+EOS stop by the default `stop_token_ids`. Adding
 `stop_token_ids` to `allowed_request_sampling_param_keys` permits request-level
 overrides on request adapters that forward that field (the OpenAI Chat and
 Responses paths); the Anthropic Messages adapter does not accept

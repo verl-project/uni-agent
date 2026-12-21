@@ -7,7 +7,7 @@ from uni_agent.framework import entry as entry_module
 from uni_agent.framework.framework import GatewayAgentFramework
 
 
-def _rollout_config():
+def _rollout_config(**overrides):
     return SimpleNamespace(
         temperature=1.0,
         top_p=0.95,
@@ -15,6 +15,7 @@ def _rollout_config():
         calculate_log_probs=False,
         topk_log_probs=0,
         val_kwargs=SimpleNamespace(temperature=0, top_p=0.95, top_k=-1),
+        **overrides,
     )
 
 
@@ -107,6 +108,21 @@ def test_sampling_params_include_normalized_tokenizer_eos():
     for tokenizer in (None, _Tokenizer(None), _Tokenizer(())):
         params = _framework(tokenizer)._build_session_sampling_params(partition_id="train", sample_fields={})
         assert "stop_token_ids" not in params
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_ignore_eos_config_suppresses_default_tokenizer_stop_ids():
+    tokenizer = _Tokenizer(248046)
+    framework = object.__new__(GatewayAgentFramework)
+    framework._tokenizer = tokenizer
+    for partition_id in ("train", "val"):
+        framework._rollout_config = _rollout_config(ignore_eos=True)
+        params = framework._build_session_sampling_params(partition_id=partition_id, sample_fields={})
+        assert "stop_token_ids" not in params
+
+    framework._rollout_config = _rollout_config(ignore_eos=False)
+    assert framework._build_session_sampling_params(partition_id="train", sample_fields={})["stop_token_ids"] == [248046]
 
 
 @pytest.mark.cpu
