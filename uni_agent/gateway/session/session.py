@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 from fastapi import HTTPException
 
-from uni_agent.gateway.session.codec import _UNCLOSED_REASONING_FIELD, MessageCodec
+from uni_agent.gateway.session.codec import MessageCodec
 from uni_agent.gateway.session.topk import (
     align_response_topk,
     extract_assistant_topk,
@@ -217,7 +217,7 @@ def _merge_routed_experts(previous: Any | None, latest: Any) -> Any:
 
 def _without_internal_message_metadata(message: dict[str, Any]) -> dict[str, Any]:
     """Return a shallow copy without the trace-only unclosed-thinking marker."""
-    return {key: value for key, value in message.items() if key != _UNCLOSED_REASONING_FIELD}
+    return {key: value for key, value in message.items() if key != "_reasoning_unclosed"}
 
 
 class GatewaySession:

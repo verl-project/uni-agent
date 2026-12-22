@@ -221,10 +221,6 @@ def _tool_arguments_text(tool_call: dict[str, Any]) -> str:
 
 _THINK_OPEN = "<think>"
 _THINK_CLOSE = "</think>"
-# Set by the gateway codec when a template-opened think block never closed and
-# its text was kept as visible content (fail open). Mirrors
-# ``uni_agent.gateway.session.codec._UNCLOSED_REASONING_FIELD``.
-_REASONING_UNCLOSED_KEY = "_reasoning_unclosed"
 
 
 def _split_reasoning(content: str) -> tuple[str, str]:
@@ -289,7 +285,7 @@ class GenerationSpan:
         if isinstance(reasoning_content, str) and reasoning_content:
             self.reasoning = reasoning_content[:_SPAN_TEXT_LIMIT]
             self.content = content[:_SPAN_TEXT_LIMIT]
-        elif assistant_msg.get(_REASONING_UNCLOSED_KEY) is True or _THINK_OPEN in content or _THINK_CLOSE in content:
+        elif assistant_msg.get("_reasoning_unclosed") is True or _THINK_OPEN in content or _THINK_CLOSE in content:
             # Prompt-opened completions normally carry no think markers, so the
             # codec marks an unclosed block explicitly; raw completions from
             # older/direct callers may still contain the tags. A completion

@@ -47,7 +47,6 @@ _VLLM_TOOL_PARSER_ALIASES = {
 # text stays visible (fail open), but observers such as the rl-insight adapter
 # need to know it is unfinished reasoning rather than a plain answer. It is
 # excluded from prefix hashing, stored history, and wire serialization.
-_UNCLOSED_REASONING_FIELD = "_reasoning_unclosed"
 
 
 def _normalize_url_value(value: Any, *, field: str) -> str:
@@ -643,7 +642,7 @@ class MessageCodec:
                 if reasoning:
                     message["reasoning_content"] = reasoning
                 elif unclosed_thinking:
-                    message[_UNCLOSED_REASONING_FIELD] = True
+                    message["_reasoning_unclosed"] = True
                 return message, "tool_calls"
         raw_text = self._tokenizer.decode(response_ids, skip_special_tokens=False)
         if (
@@ -666,7 +665,7 @@ class MessageCodec:
         if reasoning:
             message["reasoning_content"] = reasoning
         elif unclosed_thinking:
-            message[_UNCLOSED_REASONING_FIELD] = True
+            message["_reasoning_unclosed"] = True
         return message, finish_reason
 
     def _split_raw_thinking(self, response_ids: list[int]) -> tuple[str | None, str]:
@@ -732,7 +731,7 @@ class MessageCodec:
         # previous generation's training mask.
         normalized.pop("reasoning_content", None)
         # Trace-only decode metadata is likewise not part of the visible turn.
-        normalized.pop(_UNCLOSED_REASONING_FIELD, None)
+        normalized.pop("_reasoning_unclosed", None)
         tool_calls = normalized.get("tool_calls")
         if not isinstance(tool_calls, list):
             return normalized
