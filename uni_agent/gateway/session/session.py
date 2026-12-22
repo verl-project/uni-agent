@@ -15,6 +15,7 @@ import numpy as np
 from fastapi import HTTPException
 
 from uni_agent.gateway.session.codec import MessageCodec
+from uni_agent.gateway.session.tool_echo import ToolEchoDefaults, copy_defaults, matches_tool_echo
 from uni_agent.gateway.session.topk import (
     align_response_topk,
     extract_assistant_topk,
@@ -233,6 +234,7 @@ class GatewaySession:
         response_length: int | None = None,
         sampling_params: dict[str, Any] | None = None,
         enable_last_assistant_rollback: bool = True,
+        tool_echo_defaults: ToolEchoDefaults | None = None,
         coalesce_reserved_exact_requests: bool = True,
         pass_through_message_history: bool = False,
         metadata: dict[str, Any] | None = None,
@@ -253,6 +255,7 @@ class GatewaySession:
         )
         self._sampling_params = dict(sampling_params or {})
         self._enable_last_assistant_rollback = enable_last_assistant_rollback
+        self._tool_echo_defaults = copy_defaults(tool_echo_defaults)
         self._coalesce_reserved_exact_requests = coalesce_reserved_exact_requests
         if type(pass_through_message_history) is not bool:
             raise ValueError(
@@ -639,6 +642,18 @@ class GatewaySession:
             capacity_exhausted = self._trajectory_capacity is not None and len(prompt_ids) >= self._trajectory_capacity
         else:
             selected_chain, rollback_to_last_assistant = selection
+            # Only relax an already selected, unambiguous rollback. The usual
+            # commit records the incoming history and its updated prefix hashes.
+            if (
+                rollback_to_last_assistant
+                and self._tool_echo_defaults
+                and matches_tool_echo(
+                    selected_chain.message_history[-1],
+                    messages[selected_chain.last_assistant_start.message_history_len :],
+                    self._tool_echo_defaults,
+                )
+            ):
+                rollback_to_last_assistant = False
             buffer = self._copy_trajectory_buffer(selected_chain.buffer)
             self._assert_response_logprob_alignment(buffer)
             image_data, video_data = self._copy_chain_media(selected_chain)

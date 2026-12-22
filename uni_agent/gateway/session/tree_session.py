@@ -23,6 +23,7 @@ from uni_agent.gateway.session.session import (
     SessionPhase,
     _merge_routed_experts,
 )
+from uni_agent.gateway.session.tool_echo import ToolEchoDefaults, matches_tool_echo
 from uni_agent.gateway.session.topk import (
     extract_assistant_topk,
     linearize_tree_topk,
@@ -124,6 +125,7 @@ class TreeGatewaySession(GatewaySession):
         response_length: int | None = None,
         sampling_params: dict[str, Any] | None = None,
         enable_last_assistant_rollback: bool = True,
+        tool_echo_defaults: ToolEchoDefaults | None = None,
         coalesce_reserved_exact_requests: bool = True,
         pass_through_message_history: bool = False,
         metadata: dict[str, Any] | None = None,
@@ -136,6 +138,7 @@ class TreeGatewaySession(GatewaySession):
             response_length=response_length,
             sampling_params=sampling_params,
             enable_last_assistant_rollback=enable_last_assistant_rollback,
+            tool_echo_defaults=tool_echo_defaults,
             coalesce_reserved_exact_requests=coalesce_reserved_exact_requests,
             pass_through_message_history=pass_through_message_history,
             metadata=metadata,
@@ -641,6 +644,20 @@ class TreeGatewaySession(GatewaySession):
                         assistant_candidates = [child]
                     elif len(child.messages) == len(assistant_candidates[0].messages):
                         assistant_candidates.append(child)
+            # Prefer ordinary matches. Follow the stored node without rewriting
+            # it: another branch may still refer to the original sampled turn.
+            if (
+                self._enable_last_assistant_rollback
+                and self._tool_echo_defaults
+                and not matching_full
+                and len(assistant_candidates) == 1
+            ):
+                candidate = assistant_candidates[0]
+                if matches_tool_echo(
+                    candidate.messages[-1], incoming[len(candidate.messages) - 1 :], self._tool_echo_defaults
+                ):
+                    matching_full.append(candidate)
+                    assistant_candidates.clear()
             stack.extend((child, offset + len(child.messages)) for child in reversed(matching_full))
             if assistant_candidates or not matching_full:
                 matches.append((parent, offset, assistant_candidates))

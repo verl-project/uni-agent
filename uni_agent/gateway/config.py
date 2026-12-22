@@ -38,6 +38,7 @@ class GatewayActorConfig:
         prompt_length: Optional prompt component of the total trajectory capacity.
         response_length: Optional response component of the total trajectory capacity.
             The gateway enforces their sum when both values are set.
+        tool_echo_defaults: Opt-in boolean defaults accepted on tool call echoes.
         enable_last_assistant_rollback: Whether latest-assistant rewrites may
             rollback and reuse an existing chain. Enabled by default.
         coalesce_reserved_exact_requests: Whether exact provider-normalized
@@ -68,6 +69,7 @@ class GatewayActorConfig:
     coalesce_reserved_exact_requests: bool = True
     use_tree_trajectory_manager: bool = False
     generation_tracer: Callable | None = None
+    tool_echo_defaults: dict[str, dict[str, bool]] | None = None
 
     def __post_init__(self) -> None:
         if type(self.use_tree_trajectory_manager) is not bool:

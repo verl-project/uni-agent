@@ -673,3 +673,24 @@ This context is independent of final reward-worker scores and training masks.
 For SWE-bench, the context includes `eval_exit_code`, per-test
 `eval_report.status_map`, and an `agent_error` when the agent reports one.
 These diagnostics do not change the task's resolution criteria.
+
+## Replay a tool result with an explicit boolean default
+
+Some harnesses echo an executed call with an omitted default filled in.
+If your tool contract guarantees that omission and the explicit boolean
+are equivalent, you can opt in for that tool on a dedicated policy:
+
+```yaml
+tool_echo_defaults:
+  Edit:
+    replace_all: false
+```
+
+Set this in the agent framework configuration or on `GatewayActorConfig`.
+Leave it unset for mixed tools with different semantics. Only an added
+boolean on a single matching call followed by its own tool result qualifies.
+A changed argument, changed assistant text, missing result or mismatched ID
+retains the existing behavior. The setting only applies with last-assistant
+rollback enabled. It does not infer shell equivalence or change tool execution.
+The training sequence retains the sampled tokens. The tree keeps the original
+node so existing branches stay intact.

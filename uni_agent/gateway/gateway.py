@@ -417,6 +417,7 @@ class _GatewayActor:
             pass_through_message_history=pass_through_message_history,
             metadata=metadata,
             generation_tracer=config.generation_tracer,
+            tool_echo_defaults=config.tool_echo_defaults,
         )
         self._session_policies[session_id] = policy_name
         return handle

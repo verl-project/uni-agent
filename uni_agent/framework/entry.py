@@ -82,6 +82,11 @@ def build_gateway_manager(*, config, llm_client) -> GatewayManager:
         prompt_length=rollout_config.prompt_length,
         response_length=rollout_config.response_length,
         enable_last_assistant_rollback=af_cfg.get("enable_last_assistant_rollback", True),
+        tool_echo_defaults=(
+            {name: dict(fields) for name, fields in af_cfg["tool_echo_defaults"].items()}
+            if af_cfg.get("tool_echo_defaults") is not None
+            else None
+        ),
         allowed_request_sampling_param_keys=allowed_sampling_keys,
         coalesce_reserved_exact_requests=af_cfg.get("coalesce_reserved_exact_requests", True),
         use_tree_trajectory_manager=af_cfg.get("use_tree_trajectory_manager", False),
