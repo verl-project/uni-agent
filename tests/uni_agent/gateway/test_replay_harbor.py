@@ -1,5 +1,6 @@
 import json
 import sys
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -36,7 +37,10 @@ def test_record(trial, tmp_path, monkeypatch):
     record = json.loads(dst.read_text())
     trajectory = record["trajectory"]
     assert record["session_id"] == "offline"
-    assert record["created_at"].endswith("Z")
+    created_at = record["created_at"]
+    assert created_at.endswith("Z")
+    # Python 3.10's fromisoformat requires the numeric UTC offset.
+    assert datetime.fromisoformat(created_at[:-1] + "+00:00").utcoffset() == timedelta(0)
     assert trajectory["reward_score"] == 0
     assert trajectory["finished"] is None
     assert trajectory["prompt_ids"] == [10]
