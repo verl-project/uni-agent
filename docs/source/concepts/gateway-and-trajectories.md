@@ -581,6 +581,29 @@ Important knobs include:
 - `rollout.multi_turn.format`: model-specific Tool parser.
 - `transfer_queue.enable`: enables asynchronous trajectory storage.
 
+## Session chat template settings
+
+A trusted session creator can specialize a policy's template when creating
+a session. For example, a runner can select thinking mode for one episode:
+
+```python
+await gateway_manager.create_session(
+    "short-answer",
+    sampling_params={"temperature": 0.2, "chat_template_kwargs": {"enable_thinking": False}},
+)
+```
+
+The gateway snapshots the overrides and replaces matching top-level keys in
+the policy's `apply_chat_template_kwargs`. It builds a session-local codec so
+generation prefixes and separators stay consistent. Sessions without overrides
+continue to share the policy codec. Nonempty overrides incur codec initialization
+and parser-cache costs for the lifetime of that session.
+
+The nested `chat_template_kwargs` key is reserved for template rendering and
+is no longer passed to the sampling backend. A request body cannot change the
+template mid-session, even if the key appears in the request sampling allowlist.
+Use only trusted template options supported by the target tokenizer.
+
 ## Sampling Configuration
 
 OpenAI Chat Completions accepts `max_completion_tokens` as an alias for

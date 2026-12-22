@@ -11,6 +11,8 @@ import asyncio
 import logging
 import os
 from collections.abc import Mapping
+from copy import deepcopy
+from dataclasses import replace
 from typing import Any
 
 import ray
@@ -131,7 +133,12 @@ class _GatewayActor:
         ``SINGLE_POLICY_NAME``; mappings must contain identical policy names.
         The normalized mappings are retained as actor configuration.
         """
-        self._policy_configs, self._policy_clients = _normalize_gateway_inputs(config, backend)
+        configs, self._policy_clients = _normalize_gateway_inputs(config, backend)
+        # Keep policy defaults stable even when the caller reuses its config dictionaries.
+        self._policy_configs = {
+            name: replace(cfg, apply_chat_template_kwargs=deepcopy(cfg.apply_chat_template_kwargs))
+            for name, cfg in configs.items()
+        }
         self._policy_codecs: dict[str, MessageCodec] = {
             policy_name: _build_codec(policy_config) for policy_name, policy_config in self._policy_configs.items()
         }
@@ -139,6 +146,7 @@ class _GatewayActor:
             policy_name: frozenset(DEFAULT_ALLOWED_REQUEST_SAMPLING_KEYS).union(
                 config.allowed_request_sampling_param_keys or ()
             )
+            - {"chat_template_kwargs"}
             for policy_name, config in self._policy_configs.items()
         }
         self._warned_discarded_request_sampling_param_keys: set[tuple[str, str]] = set()
@@ -401,6 +409,17 @@ class _GatewayActor:
             raise ValueError(f"Unknown policy: {policy_name}")
 
         config = self._policy_configs[policy_name]
+        params = dict(sampling_params or {})
+        codec = self._policy_codecs[policy_name]
+        if "chat_template_kwargs" in params:
+            overrides = params.pop("chat_template_kwargs")
+            if not isinstance(overrides, dict) or not all(isinstance(key, str) for key in overrides):
+                raise ValueError("chat_template_kwargs must be a dictionary with string keys")
+            if overrides:
+                # Generation delimiters are computed at codec construction. Mutating
+                # the builder alone would mix templates across turns and sessions.
+                merged = {**(config.apply_chat_template_kwargs or {}), **overrides}
+                codec = _build_codec(replace(config, apply_chat_template_kwargs=deepcopy(merged)))
         handle = SessionHandle(
             session_id=session_id,
             base_url=f"{self._server_base_url}/sessions/{session_id}/v1",
@@ -408,10 +427,10 @@ class _GatewayActor:
         session_cls = TreeGatewaySession if config.use_tree_trajectory_manager else GatewaySession
         self._sessions[session_id] = session_cls(
             handle=handle,
-            codec=self._policy_codecs[policy_name],
+            codec=codec,
             prompt_length=config.prompt_length,
             response_length=config.response_length,
-            sampling_params=sampling_params,
+            sampling_params=params,
             enable_last_assistant_rollback=config.enable_last_assistant_rollback,
             coalesce_reserved_exact_requests=config.coalesce_reserved_exact_requests,
             pass_through_message_history=pass_through_message_history,

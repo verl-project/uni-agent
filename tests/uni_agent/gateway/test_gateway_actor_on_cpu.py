@@ -1942,3 +1942,75 @@ async def test_media_extractor_value_error_remains_http_500(endpoint, stream):
         assert backend.calls == []
     finally:
         await actor.shutdown()
+
+
+class _ThinkingTokenizer(FakeTokenizer):
+    def apply_chat_template(self, messages, tokenize=True, add_generation_prompt=True, tools=None, **kwargs):
+        text = super().apply_chat_template(messages, False, add_generation_prompt, tools, **kwargs)
+        if add_generation_prompt:
+            text += "[on]" if kwargs["enable_thinking"] else "[off]"
+            text += kwargs["options"]["suffix"]
+        return self.encode(text) if tokenize else text
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tree", [False, True])
+async def test_session_template_overrides_are_isolated(tree):
+    from uni_agent.gateway.config import GatewayActorConfig
+    from uni_agent.gateway.gateway import _GatewayActor
+
+    defaults = {"enable_thinking": True, "options": {"suffix": "!"}}
+    tok = _ThinkingTokenizer()
+    backend = InspectingBackend()
+    actor = _GatewayActor(
+        GatewayActorConfig(
+            tokenizer=tok,
+            apply_chat_template_kwargs=defaults,
+            use_tree_trajectory_manager=tree,
+            allowed_request_sampling_param_keys=["chat_template_kwargs"],
+        ),
+        backend,
+    )
+    actor._server_base_url = "http://test"
+    params = {"temperature": 0.2, "chat_template_kwargs": {"enable_thinking": False}}
+    await actor.create_session("default")
+    defaults["options"]["suffix"] = "changed"
+    await actor.create_session("custom", sampling_params=params)
+    assert params["chat_template_kwargs"]["enable_thinking"] is False
+    params["chat_template_kwargs"]["enable_thinking"] = True
+    for sid, marker in [("custom", "[off]!"), ("default", "[on]!")]:
+        await actor._handle_openai_chat_completions(
+            sid,
+            {
+                "messages": [{"role": "user", "content": "one"}],
+                "chat_template_kwargs": {"enable_thinking": sid == "custom"},
+            },
+        )
+        call = backend.calls[-1]
+        assert tok.decode(call["prompt_ids"]).endswith(marker)
+        assert "chat_template_kwargs" not in call["sampling_params"]
+        if sid == "custom":
+            assert call["sampling_params"]["temperature"] == 0.2
+    await actor._handle_openai_responses("custom", {"input": "two"})
+    assert tok.decode(backend.calls[-1]["prompt_ids"]).endswith("[off]!")
+    await actor.abort_session("custom")
+    await actor.create_session("custom")
+    await actor._handle_openai_responses("custom", {"input": "three"})
+    assert tok.decode(backend.calls[-1]["prompt_ids"]).endswith("[on]!")
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad", [None, [], {1: "bad"}])
+async def test_bad_template_options_leave_session_id_available(bad):
+    from uni_agent.gateway.config import GatewayActorConfig
+    from uni_agent.gateway.gateway import _GatewayActor
+
+    actor = _GatewayActor(GatewayActorConfig(tokenizer=FakeTokenizer()), InspectingBackend())
+    actor._server_base_url = "http://test"
+    with pytest.raises(ValueError, match="chat_template_kwargs"):
+        await actor.create_session("reuse", sampling_params={"chat_template_kwargs": bad})
+    await actor.create_session("reuse")
