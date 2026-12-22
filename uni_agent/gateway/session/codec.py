@@ -46,12 +46,8 @@ _VLLM_TOOL_PARSER_ALIASES = {
 # Trace-only marker for a template-opened think block that never closed. The
 # text stays visible (fail open), but observers such as the rl-insight adapter
 # need to know it is unfinished reasoning rather than a plain answer. It is
-# excluded from prefix hashing and wire serialization.
+# excluded from prefix hashing, stored history, and wire serialization.
 _UNCLOSED_REASONING_FIELD = "_reasoning_unclosed"
-# Known gateway-internal message metadata keys. Only these are stripped from
-# stored history and wire output; other message keys keep the historical
-# pass-through behavior rather than being dropped by an underscore heuristic.
-_GATEWAY_INTERNAL_MESSAGE_KEYS = frozenset({_UNCLOSED_REASONING_FIELD})
 
 
 def _normalize_url_value(value: Any, *, field: str) -> str:

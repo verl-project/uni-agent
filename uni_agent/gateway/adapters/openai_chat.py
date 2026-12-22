@@ -13,7 +13,7 @@ from uuid import uuid4
 
 from fastapi.responses import StreamingResponse
 
-from uni_agent.gateway.session.codec import _GATEWAY_INTERNAL_MESSAGE_KEYS
+from uni_agent.gateway.session.codec import _UNCLOSED_REASONING_FIELD
 from uni_agent.gateway.session.session import GenerationOutcome
 from uni_agent.gateway.session.types import InternalGenerationRequest
 from uni_agent.gateway.utils import normalize_tool_arguments
@@ -53,9 +53,8 @@ def openai_error_body(status_code: int, message: str) -> dict[str, Any]:
 
 def _message_to_openai_wire(message: dict[str, Any]) -> dict[str, Any]:
     """Serialize canonical internal tool arguments to OpenAI JSON strings."""
-    # Drop only known gateway-internal decode metadata (currently the trace-only
-    # unclosed-thinking marker); unrecognized keys keep the pass-through behavior.
-    wire_message = {key: value for key, value in message.items() if key not in _GATEWAY_INTERNAL_MESSAGE_KEYS}
+    # Drop the trace-only unclosed-thinking marker; other fields pass through.
+    wire_message = {key: value for key, value in message.items() if key != _UNCLOSED_REASONING_FIELD}
     tool_calls = message.get("tool_calls")
     if not isinstance(tool_calls, list):
         return wire_message
