@@ -266,3 +266,25 @@ If `trajectories.jsonl` is empty:
 
 Never print or commit real API keys. Use `dummy-local-key` for local gateway
 debugging.
+
+## Replay a saved Harbor trial
+
+To inspect token alignment without rerunning an agent or launching a sandbox,
+use a single-step Harbor v1 `result.json` captured with rollout details enabled.
+
+```bash
+python -m examples.gateway.replay_harbor result.json --num-turns 4 --output replay.jsonl
+```
+
+Supply the original chat turn count, including user messages. A list of
+generations alone does not tell us how many messages were in the chat.
+The command writes one new gateway debug record using the trial ID as the
+session ID. Keep this file private because token IDs can reveal the input.
+
+Use a single linear text transcript with full cumulative prompts. Completion
+IDs must contain only sampled tokens. Tokens added between completions receive
+mask 0 and, when present, a log probability placeholder of 0. The converter
+rejects rewritten prefixes, branches, failed trials and incomplete usage.
+It preserves the verifier reward and leaves agent completion status unknown.
+It cannot reconstruct sampling metadata, routing or weight versions for
+on-policy training.
