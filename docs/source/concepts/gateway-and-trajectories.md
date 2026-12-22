@@ -59,10 +59,8 @@ it from the runner when the agent phase ends. Tree sessions do not expose
 activity reporting. Activity reporting is optional.
 
 A *configured* `session_timeout_seconds` remains the wall-clock backstop for
-the session. `session_timeout_seconds` defaults to unset (`None`), and a
-`0` or `null` value in `trajectory_timeout_by_dataset` disables the wall
-timeout for that dataset; without a configured wall timeout the session has no
-wall-clock bound.
+the session. `session_timeout_seconds` defaults to unset (`None`); without a
+configured wall timeout the session has no wall-clock bound.
 
 Trust boundary: the `activity` endpoint, like the model-facing session routes,
 has no separate authentication or authorization and is scoped only by knowing

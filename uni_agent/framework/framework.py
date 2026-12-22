@@ -60,7 +60,6 @@ class _RunnerConfig:
     custom_select_function: _CustomSelectFunction | None = None
     session_timeout_seconds: float | None = None
     agent_request_idle_timeout_seconds: float | None = None
-    trajectory_timeout_by_dataset: dict[str, float | None] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.runner_fqn:
@@ -85,13 +84,6 @@ class _RunnerConfig:
             raise ValueError(
                 f"agent_request_idle_timeout_seconds must be positive, got {self.agent_request_idle_timeout_seconds}"
             )
-        for dataset_type, timeout in self.trajectory_timeout_by_dataset.items():
-            if not isinstance(dataset_type, str) or not dataset_type:
-                raise ValueError(f"trajectory_timeout_by_dataset keys must be non-empty strings, got {dataset_type!r}")
-            if timeout is not None and (not math.isfinite(timeout) or timeout <= 0):
-                raise ValueError(
-                    f"trajectory_timeout_by_dataset[{dataset_type!r}] must be positive or null, got {timeout}"
-                )
 
     @classmethod
     def from_config(cls, runner_name: object, runner_cfg) -> _RunnerConfig:
@@ -114,13 +106,6 @@ class _RunnerConfig:
         session_timeout_seconds = None if raw_timeout is None else float(raw_timeout)
         raw_idle_timeout = runner_cfg.get("agent_request_idle_timeout_seconds")
         agent_request_idle_timeout_seconds = None if raw_idle_timeout is None else float(raw_idle_timeout)
-        raw_dataset_timeouts = runner_cfg.get("trajectory_timeout_by_dataset") or {}
-        trajectory_timeout_by_dataset: dict[str, float | None] = {}
-        for dataset_type, timeout in dict(raw_dataset_timeouts).items():
-            parsed_timeout = None if timeout is None else float(timeout)
-            # Only explicit 0 (or null) disables the override; negative/NaN values
-            # reach __post_init__ and are rejected instead of silently disabling it.
-            trajectory_timeout_by_dataset[str(dataset_type)] = None if parsed_timeout == 0 else parsed_timeout
         try:
             return cls(
                 runner_fqn="" if runner_fqn is None else str(runner_fqn),
@@ -131,7 +116,6 @@ class _RunnerConfig:
                 custom_select_function=custom_select_function,
                 session_timeout_seconds=session_timeout_seconds,
                 agent_request_idle_timeout_seconds=agent_request_idle_timeout_seconds,
-                trajectory_timeout_by_dataset=trajectory_timeout_by_dataset,
             )
         except ValueError as exc:
             raise ValueError(f"agent_runners.{runner_name}: {exc}") from exc
@@ -181,26 +165,6 @@ def _short_failure_reason(error: BaseException) -> str:
     if not message:
         message = error.__class__.__name__
     return f"{error.__class__.__name__}:{message}"[:512]
-
-
-def _session_timeout_for_sample(
-    runner_config: _RunnerConfig,
-    sample_fields: dict[str, object],
-) -> float | None:
-    """Select the runner wall timeout, allowing mixed validation datasets."""
-    if not runner_config.trajectory_timeout_by_dataset:
-        return runner_config.session_timeout_seconds
-
-    extra_info = sample_fields.get("extra_info")
-    dataset_type = extra_info.get("dataset_type") if isinstance(extra_info, dict) else None
-    if dataset_type is None:
-        tools_kwargs = sample_fields.get("tools_kwargs")
-        if isinstance(tools_kwargs, dict):
-            dataset_type = tools_kwargs.get("dataset_type")
-    return runner_config.trajectory_timeout_by_dataset.get(
-        str(dataset_type),
-        runner_config.session_timeout_seconds,
-    )
 
 
 class AgentRequestTimeout(asyncio.TimeoutError):
@@ -1084,11 +1048,10 @@ class GatewayAgentFramework(AgentFramework):
                     # unwinds and its sandbox context manager tears down cleanly;
                     # force-kill only if it ignores the cancel.
                     try:
-                        session_timeout = _session_timeout_for_sample(runner_config, sample_fields)
                         task_result = await self._wait_for_runner_task(
                             object_ref,
                             session_id=session_id,
-                            session_timeout_seconds=session_timeout,
+                            session_timeout_seconds=runner_config.session_timeout_seconds,
                             request_idle_timeout_seconds=runner_config.agent_request_idle_timeout_seconds,
                         )
                     except (asyncio.TimeoutError, asyncio.CancelledError):
