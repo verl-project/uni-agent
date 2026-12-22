@@ -48,6 +48,10 @@ _VLLM_TOOL_PARSER_ALIASES = {
 # need to know it is unfinished reasoning rather than a plain answer. It is
 # excluded from prefix hashing and wire serialization.
 _UNCLOSED_REASONING_FIELD = "_reasoning_unclosed"
+# Known gateway-internal message metadata keys. Only these are stripped from
+# stored history and wire output; other message keys keep the historical
+# pass-through behavior rather than being dropped by an underscore heuristic.
+_GATEWAY_INTERNAL_MESSAGE_KEYS = frozenset({_UNCLOSED_REASONING_FIELD})
 
 
 def _normalize_url_value(value: Any, *, field: str) -> str:
