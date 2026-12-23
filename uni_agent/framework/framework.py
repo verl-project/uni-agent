@@ -305,19 +305,23 @@ def _list_of_tq_fields_to_tensordict(fields: list[dict[str, object]]) -> TensorD
     return td
 
 
+def _runner_reward_info(task_result: TaskResult) -> dict[str, object]:
+    return {
+        "reward": task_result.reward,
+        "reward_valid": task_result.reward_valid,
+        "metrics": {} if task_result.accuracy is None else {"acc": task_result.accuracy},
+        "reward_context": dict(task_result.extra_info),
+    }
+
+
 def _attach_runner_reward_info(trajectories: list[Trajectory], task_result: TaskResult) -> list[Trajectory]:
     """Preserve runner scoring context separately from final reward metrics."""
-    task_metrics = {} if task_result.accuracy is None else {"acc": task_result.accuracy}
     return [
         replace(
             traj,
             extra_fields={
                 **traj.extra_fields,
-                "runner_reward_info": {
-                    "reward": task_result.reward,
-                    "metrics": dict(task_metrics),
-                    "reward_context": dict(task_result.extra_info),
-                },
+                "runner_reward_info": _runner_reward_info(task_result),
             },
         )
         for traj in trajectories
@@ -361,11 +365,7 @@ def _trajectory_to_reward_dataproto(trajectory, sample_fields, task_result: Task
         [
             {
                 **dict(sample_fields.get("extra_info") or {}),
-                "runner_reward_info": {
-                    "reward": task_result.reward,
-                    "metrics": {} if task_result.accuracy is None else {"acc": task_result.accuracy},
-                    "reward_context": dict(task_result.extra_info),
-                },
+                "runner_reward_info": _runner_reward_info(task_result),
             }
         ],
         dtype=object,
@@ -399,6 +399,7 @@ class GatewayAgentFramework(AgentFramework):
         runner_registry: dict[str, _RunnerConfig],
         reward_loop_worker_handles=None,
         custom_reward_function_configured: bool = False,
+        worker_forwards_runner_reward: bool = False,
         processor=None,
         rollout_config=None,
         log_dir: str | None = None,
@@ -419,7 +420,7 @@ class GatewayAgentFramework(AgentFramework):
         self.reward_loop_worker_handles = list(reward_loop_worker_handles) if reward_loop_worker_handles else None
         self._custom_reward_function_configured = custom_reward_function_configured
         self._colocated_reward_model = False
-        self._worker_forwards_runner_reward = False
+        self._worker_forwards_runner_reward = worker_forwards_runner_reward
         if self.reward_loop_worker_handles is None:
             logger.info("No streaming reward worker handles; using the non-streaming reward path")
         self._processor = processor

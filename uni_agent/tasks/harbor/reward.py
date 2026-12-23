@@ -82,13 +82,12 @@ def task_result_from_harbor_trial(
     score, reward_error = _primary_reward(rewards)
     exception = _exception_summary(payload.get("exception_info"))
 
+    agent_timed_out = exception is not None and exception.get("exception_type") == "AgentTimeoutError"
     error: str | None = None
     if cli_exit_code != 0:
         detail = (stderr or stdout).strip()[-2000:]
         error = f"Harbor CLI exited with code {cli_exit_code}" + (f": {detail}" if detail else "")
-    elif exception is not None and not (
-        accept_scored_timeouts and exception.get("exception_type") == "AgentTimeoutError"
-    ):
+    elif exception is not None and not (accept_scored_timeouts and agent_timed_out):
         exception_type = exception.get("exception_type", "HarborTrialError")
         exception_message = exception.get("exception_message", "trial failed")
         error = f"{exception_type}: {exception_message}"
@@ -136,7 +135,7 @@ def task_result_from_harbor_trial(
     return TaskResult(
         reward=scalar_reward,
         accuracy=scalar_reward,
-        finished=None,
+        finished=False if agent_timed_out else None,
         reward_valid=completed,
         extra_info=extra_info,
     )

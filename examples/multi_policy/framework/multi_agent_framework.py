@@ -19,7 +19,7 @@ from typing import Any
 
 from omegaconf import DictConfig, OmegaConf
 
-from uni_agent.framework.framework import GatewayAgentFramework, TrajectoryPostprocessor
+from uni_agent.framework.framework import GatewayAgentFramework, TrajectoryPostprocessor, _runner_reward_info
 from uni_agent.framework.trajectory_selection import TrajectorySelectFunction
 from uni_agent.gateway.session import Trajectory
 from uni_agent.tasks import TaskResult
@@ -49,6 +49,7 @@ class MultiAgentGatewayFramework(GatewayAgentFramework):
         policy_rollout_configs: Mapping[str, DictConfig] | None = None,
         reward_loop_worker_handles=None,
         custom_reward_function_configured: bool = False,
+        worker_forwards_runner_reward: bool = False,
         rollout_config=None,
         log_dir: str | None = None,
         mask_unfinished_episode: bool = False,
@@ -68,6 +69,7 @@ class MultiAgentGatewayFramework(GatewayAgentFramework):
             runner_registry=runner_registry,
             reward_loop_worker_handles=reward_loop_worker_handles,
             custom_reward_function_configured=custom_reward_function_configured,
+            worker_forwards_runner_reward=worker_forwards_runner_reward,
             rollout_config=rollout_config,
             log_dir=log_dir,
             mask_unfinished_episode=mask_unfinished_episode,
@@ -186,11 +188,7 @@ class MultiAgentGatewayFramework(GatewayAgentFramework):
         task_result: TaskResult,
     ) -> tuple[list[tuple[float, dict[str, object]]] | None, str | None]:
         """Prefer the runner's team reward, including zero, over worker scoring."""
-        runner_reward_info = {
-            "reward": task_result.reward,
-            "metrics": ({} if task_result.accuracy is None else {"acc": task_result.accuracy}),
-            "reward_context": copy.deepcopy(task_result.extra_info),
-        }
+        runner_reward_info = _runner_reward_info(task_result)
         for index, trajectory in enumerate(session_trajectories):
             session_trajectories[index] = replace(
                 trajectory,

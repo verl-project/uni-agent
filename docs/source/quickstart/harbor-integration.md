@@ -275,7 +275,9 @@ custom scorers and colocated reward models retain their scoring paths.
 A finite, valid zero still counts as a training example. Tasks that grade the workspace
 after timeout can set `accept_scored_timeouts: true` in the Harbor task config.
 This accepts only `AgentTimeoutError` with a successful CLI exit and a valid verifier
-score. The exception remains in `eval_report`. Other errors and non-finite scores
+score. The agent still has `finished=False`, so `mask_unfinished_episode: true`
+masks training tokens without discarding the score. The exception remains in
+`eval_report`. Other errors and non-finite scores
 remain ineligible.
 
 For multi-step tasks, Harbor first computes the configured top-level aggregate
