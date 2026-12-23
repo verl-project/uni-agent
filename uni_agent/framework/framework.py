@@ -418,6 +418,7 @@ class GatewayAgentFramework(AgentFramework):
         }
         self.reward_loop_worker_handles = list(reward_loop_worker_handles) if reward_loop_worker_handles else None
         self._custom_reward_function_configured = custom_reward_function_configured
+        self._colocated_reward_model = False
         if self.reward_loop_worker_handles is None:
             logger.info("No streaming reward worker handles; using the non-streaming reward path")
         self._processor = processor
@@ -450,12 +451,17 @@ class GatewayAgentFramework(AgentFramework):
         reward_loop_worker_handles=None,
     ) -> GatewayAgentFramework:
         framework_kwargs = cls._parse_framework_config(config)
-        return cls(
+        framework = cls(
             gateway_manager=gateway_manager,
             processor=processor,
             reward_loop_worker_handles=reward_loop_worker_handles,
             **framework_kwargs,
         )
+        framework._colocated_reward_model = bool(
+            OmegaConf.select(config, "reward.reward_model.enable", default=False)
+            and not OmegaConf.select(config, "reward.reward_model.enable_resource_pool", default=True)
+        )
+        return framework
 
     @classmethod
     def _parse_framework_config(cls, config) -> dict[str, object]:
@@ -850,6 +856,7 @@ class GatewayAgentFramework(AgentFramework):
                 session_index=session_index,
                 global_steps=global_steps,
                 sampling_params=sampling_params,
+                partition_id=partition_id,
             )
             if not trajectories:
                 raise RuntimeError(f"empty trajectories for uid={uid} session_index={session_index}")
@@ -887,6 +894,7 @@ class GatewayAgentFramework(AgentFramework):
         session_index: int,
         global_steps: int | None,
         sampling_params: dict[str, object],
+        partition_id: str = "train",
     ) -> tuple[list[Trajectory], dict[str, object]]:
         # Lazy-init semaphores on first use and rebind if the running loop
         # changed: asyncio.Semaphore binds to the loop at construction, but
@@ -920,6 +928,7 @@ class GatewayAgentFramework(AgentFramework):
                 runner_name=runner_name,
                 runner_config=runner_config,
                 sampling_params=sampling_params,
+                partition_id=partition_id,
             )
 
         runner_semaphore = self._runner_semaphores.get(runner_name)
@@ -936,6 +945,7 @@ class GatewayAgentFramework(AgentFramework):
                 runner_name=runner_name,
                 runner_config=runner_config,
                 sampling_params=sampling_params,
+                partition_id=partition_id,
             )
 
     async def _run_agent_episode(
@@ -948,6 +958,7 @@ class GatewayAgentFramework(AgentFramework):
         runner_name: str,
         runner_config: _RunnerConfig,
         sampling_params: dict[str, object],
+        partition_id: str = "train",
     ) -> tuple[list[Trajectory], dict[str, object]]:
         """Run one AgentRunner episode inside a Framework-created Gateway session."""
         session_id = f"session-sample-{sample_index}-rollout-{session_index}-{uuid4().hex}"
@@ -1086,7 +1097,17 @@ class GatewayAgentFramework(AgentFramework):
                     for trajectory in session_trajectories
                 ]
 
-            if self._trajectory_postprocessor is not None:
+            if (
+                partition_id == "train"
+                and not task_result.reward_valid
+                and not self._colocated_reward_model
+                and not self._uses_reward_worker(task_result)
+            ):
+                logger.info("session %s: excluding invalid runner reward from training", session_id)
+                if run_dir is not None:
+                    dropped_trajectories.extend(session_trajectories)
+                session_trajectories = []
+            elif self._trajectory_postprocessor is not None:
                 session_trajectories = await self._apply_trajectory_postprocessor(session_trajectories, task_result)
 
             if not session_trajectories:
@@ -1178,6 +1199,11 @@ class GatewayAgentFramework(AgentFramework):
             # that is the expected outcome.
             pass
 
+    def _uses_reward_worker(self, task_result: TaskResult) -> bool:
+        return bool(self.reward_loop_worker_handles) and (
+            self._custom_reward_function_configured or task_result.reward is None
+        )
+
     async def _select_reward_source(
         self,
         session_trajectories: list[Trajectory],
@@ -1190,7 +1216,7 @@ class GatewayAgentFramework(AgentFramework):
         reward and then RewardLoopWorker scoring. Returns ``(annotations,
         source)``; both are ``None`` when no reward source is available.
         """
-        if self.reward_loop_worker_handles and self._custom_reward_function_configured:
+        if self._uses_reward_worker(task_result):
             annotations = await self._score_trajectories(
                 session_trajectories,
                 sample_fields,
@@ -1200,9 +1226,6 @@ class GatewayAgentFramework(AgentFramework):
         elif task_result.reward is not None:
             annotations = [(float(task_result.reward), {}) for _ in session_trajectories]
             reward_source = "agent_runner"
-        elif self.reward_loop_worker_handles:
-            annotations = await self._score_trajectories(session_trajectories, sample_fields, task_result)
-            reward_source = "reward_loop_worker"
         else:
             annotations = None
             reward_source = None

@@ -265,6 +265,17 @@ For scalar reporting, it follows Harbor's primary reward convention:
 3. Mark evaluation incomplete when multiple keys exist without `reward`, when
    no verifier reward exists, or when the trial records an exception.
 
+Incomplete trials keep a zero fallback for evaluation. When Harbor supplies
+the training reward, the Framework excludes these sessions. Valid siblings
+remain eligible even if only one survives. Group filtering is unchanged.
+If every session fails, the existing all-rollouts-failed error still applies.
+Custom reward workers and colocated reward models retain their scoring paths.
+A finite, valid zero still counts as a training example. Tasks that grade the workspace
+after timeout can set `accept_scored_timeouts: true` in the Harbor task config.
+This accepts only `AgentTimeoutError` with a successful CLI exit and a valid verifier
+score. The exception remains in `eval_report`. Other errors and non-finite scores
+remain ineligible.
+
 For multi-step tasks, Harbor first computes the configured top-level aggregate
 reward. Uni-Agent reads that top-level result and includes per-step summaries in
 `eval_report`.

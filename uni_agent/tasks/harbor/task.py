@@ -64,6 +64,9 @@ class HarborTaskConfig(TaskConfig):
         description="Whether to add the model endpoint host to the Harbor agent-phase allowlist.",
     )
     timeout_multiplier: float = Field(default=1.0, gt=0)
+    accept_scored_timeouts: bool = Field(
+        default=False, description="Use a valid verifier score after an agent timeout if the CLI succeeded."
+    )
     override_cpus: int | None = Field(default=None, gt=0)
     override_memory_mb: int | None = Field(default=None, gt=0)
 
@@ -300,6 +303,7 @@ class HarborTask(Task):
             payload,
             trial_dir=trial_dir,
             cli_exit_code=response.exit_code,
+            accept_scored_timeouts=config.accept_scored_timeouts,
             stdout=response.stdout,
             stderr=response.stderr,
             elapsed=elapsed,

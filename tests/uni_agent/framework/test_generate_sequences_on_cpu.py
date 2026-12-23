@@ -2186,3 +2186,149 @@ async def test_prompt_failure_counts_requested_sessions(fake_tq, monkeypatch):
     stats = await framework._run_batch_rollouts(prompts, global_steps=7, partition_id="train", num_sessions=8)
     assert stats["num_failed_sessions"] == 4
     assert stats["num_failed_uids"] == 2
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize("validate", [False, True])
+async def test_harbor_invalid_trial_is_not_a_training_zero(tmp_path, fake_tq, validate):
+    from uni_agent.tasks.harbor.reward import task_result_from_harbor_trial
+
+    async def runner(**kwargs):
+        return task_result_from_harbor_trial(
+            {"exception_info": {"exception_type": "VerifierExecutionError"}},
+            trial_dir=tmp_path,
+            cli_exit_code=0,
+            stdout="",
+            stderr="",
+            elapsed=0.1,
+        )
+
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(runner)},
+        gateway_manager=_FakeGatewayManager({"session-sample-0-rollout-0": [_trajectory()]}),
+        log_dir=str(tmp_path),
+        n=1,
+        val_n=1,
+    )
+    prompts = _build_prompts(count=1, global_steps=7, validate=validate)
+    if validate:
+        await framework.generate_sequences(prompts)
+        assert len(fake_tq.batch_puts) == 1
+    else:
+        with pytest.raises(RuntimeError, match="All rollouts failed"):
+            await framework.generate_sequences(prompts)
+        assert fake_tq.batch_puts == []
+        assert fake_tq.puts[-1]["tag"]["status"] == "failure"
+        assert list(tmp_path.rglob("dropped_trajectory.json"))
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize("score", [0, 1])
+async def test_harbor_keeps_valid_sibling(tmp_path, fake_tq, score):
+    from uni_agent.tasks.harbor.reward import task_result_from_harbor_trial
+
+    async def runner(*, session, **kwargs):
+        payload = {"verifier_result": {"rewards": {"reward": score}}}
+        if session.session_id.startswith("session-sample-0-rollout-1-"):
+            payload = {}
+        return task_result_from_harbor_trial(
+            payload,
+            trial_dir=tmp_path,
+            cli_exit_code=0,
+            stdout="",
+            stderr="",
+            elapsed=0.1,
+        )
+
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(runner)},
+        gateway_manager=_FakeGatewayManager({f"session-sample-0-rollout-{i}": [_trajectory()] for i in range(2)}),
+        n=2,
+    )
+    await framework.generate_sequences(_build_prompts(count=1, global_steps=7, validate=False))
+    assert [put["keys"] for put in fake_tq.batch_puts] == [["uid-0_0_0"]]
+    assert fake_tq.batch_puts[0]["fields"]["rm_scores"][0].sum().item() == score
+    assert fake_tq.puts[-1]["tag"]["status"] == "finished"
+
+
+@pytest.mark.parametrize(
+    ("exception", "score", "exit_code", "allow", "eligible"),
+    [
+        ("AgentTimeoutError", 1, 0, False, False),
+        ("AgentTimeoutError", 1, 0, True, True),
+        ("AgentTimeoutError", 0, 0, True, True),
+        ("AgentTimeoutError", None, 0, True, False),
+        ("AgentTimeoutError", 1, 1, True, False),
+        ("VerifierExecutionError", 1, 0, True, False),
+        (None, float("nan"), 0, False, False),
+        (None, float("inf"), 0, False, False),
+        (None, float.fromhex("0x1.fffffep+127"), 0, False, True),
+        (None, 1e40, 0, False, False),
+        (None, -1e40, 0, False, False),
+        (None, 10**400, 0, False, False),
+        (None, None, 0, False, False),
+    ],
+)
+def test_harbor_reward_validity(tmp_path, exception, score, exit_code, allow, eligible):
+    from uni_agent.tasks.harbor.reward import task_result_from_harbor_trial
+
+    payload = {"verifier_result": {"rewards": {"reward": score}}}
+    if exception:
+        payload["exception_info"] = {"exception_type": exception}
+    result = task_result_from_harbor_trial(
+        payload,
+        trial_dir=tmp_path,
+        cli_exit_code=exit_code,
+        stdout="",
+        stderr="",
+        elapsed=1,
+        accept_scored_timeouts=allow,
+    )
+    assert result.reward_valid is eligible
+    assert result.reward == (score if eligible else 0.0)
+    if exception:
+        assert result.extra_info["eval_report"]["exception"]["exception_type"] == exception
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize("validate", [False, True])
+@pytest.mark.parametrize("source", ["custom", "colocated", "fallback"])
+async def test_invalid_runner_reward_preserves_external_scoring(tmp_path, fake_tq, validate, source):
+    from uni_agent.tasks.harbor.reward import task_result_from_harbor_trial
+
+    class Score:
+        async def remote(self, data):
+            return {"reward_score": 0.75}
+
+    class Worker:
+        compute_score = Score()
+
+    async def runner(**kwargs):
+        if source == "fallback":
+            return TaskResult(reward=None, reward_valid=False)
+        return task_result_from_harbor_trial({}, trial_dir=tmp_path, cli_exit_code=0, stdout="", stderr="", elapsed=0.1)
+
+    colocated = source == "colocated"
+    config = (
+        {"reward_model": {"enable": True, "enable_resource_pool": False}}
+        if colocated
+        else {"custom_reward_function": {"path": "pkg://custom_reward.py"}}
+    )
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(runner)},
+        gateway_manager=_FakeGatewayManager({"session-sample-0-rollout-0": [_trajectory()]}),
+        reward_loop_worker_handles=None if colocated else [Worker()],
+        reward_config={} if source == "fallback" else config,
+        n=1,
+        val_n=1,
+    )
+    await framework.generate_sequences(_build_prompts(count=1, global_steps=7, validate=validate))
+    assert len(fake_tq.batch_puts) == 1
+    # Colocated scoring replaces the placeholder later in the trainer.
+    assert fake_tq.batch_puts[0]["fields"]["rm_scores"][0].sum().item() == (0.0 if colocated else 0.75)
