@@ -175,7 +175,9 @@ becomes the validation metric `acc`; `extra_info` becomes the structured
 Set `TaskResult.reward_valid=False` if the runner provides only an evaluation
 fallback. When the runner would supply the training reward, the Framework
 drops that session before postprocessing and trajectory writes. Validation,
-custom reward workers and colocated reward models retain their scoring paths.
+workers that compute independent scores and colocated reward models retain their scoring paths.
+The built-in `uni_agent.framework.task_runner.score_from_runner_result` adapter
+(and its `compute_score` alias) still uses the runner reward, so the same validity check applies.
 The flag defaults to `True` and is independent of `finished`.
 
 A trajectory postprocessor receives a deep copy of `TaskResult` as the

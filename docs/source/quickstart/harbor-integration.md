@@ -269,7 +269,9 @@ Incomplete trials keep a zero fallback for evaluation. When Harbor supplies
 the training reward, the Framework excludes these sessions. Valid siblings
 remain eligible even if only one survives. Group filtering is unchanged.
 If every session fails, the existing all-rollouts-failed error still applies.
-Custom reward workers and colocated reward models retain their scoring paths.
+The built-in `task_runner.score_from_runner_result` and `task_runner.compute_score`
+adapters forward Harbor scores and follow the same exclusion rule. Independent
+custom scorers and colocated reward models retain their scoring paths.
 A finite, valid zero still counts as a training example. Tasks that grade the workspace
 after timeout can set `accept_scored_timeouts: true` in the Harbor task config.
 This accepts only `AgentTimeoutError` with a successful CLI exit and a valid verifier

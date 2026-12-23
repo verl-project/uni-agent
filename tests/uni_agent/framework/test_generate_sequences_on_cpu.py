@@ -2255,6 +2255,8 @@ async def test_harbor_keeps_valid_sibling(tmp_path, fake_tq, score):
     assert fake_tq.puts[-1]["tag"]["status"] == "finished"
 
 
+@pytest.mark.cpu
+@pytest.mark.level0
 @pytest.mark.parametrize(
     ("exception", "score", "exit_code", "allow", "eligible"),
     [
@@ -2332,3 +2334,48 @@ async def test_invalid_runner_reward_preserves_external_scoring(tmp_path, fake_t
     assert len(fake_tq.batch_puts) == 1
     # Colocated scoring replaces the placeholder later in the trainer.
     assert fake_tq.batch_puts[0]["fields"]["rm_scores"][0].sum().item() == (0.0 if colocated else 0.75)
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "path,name",
+    [
+        ("pkg://uni_agent.framework.task_runner", "score_from_runner_result"),
+        ("pkg://uni_agent.framework.task_runner", "compute_score"),
+        ("pkg://uni_agent/framework/task_runner", "compute_score"),
+        ("file://uni_agent/framework/task_runner.py", "compute_score"),
+    ],
+)
+@pytest.mark.parametrize("validate,valid", [(False, False), (True, False), (False, True)])
+async def test_runner_reward_adapter_respects_validity(fake_tq, path, name, validate, valid):
+    from uni_agent.framework import task_runner
+
+    class Score:
+        async def remote(self, data):
+            result = getattr(task_runner, name)(
+                data_source="harbor",
+                solution_str="",
+                ground_truth=None,
+                extra_info=data.non_tensor_batch["extra_info"][0],
+            )
+            return {"reward_score": result["score"]}
+
+    async def runner(**kwargs):
+        return TaskResult(reward=0.0, reward_valid=valid)
+
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(runner)},
+        gateway_manager=_FakeGatewayManager({"session-sample-0-rollout-0": [_trajectory()]}),
+        reward_loop_worker_handles=[types.SimpleNamespace(compute_score=Score())],
+        reward_config={"custom_reward_function": {"path": path, "name": name}},
+    )
+    prompts = _build_prompts(count=1, global_steps=7, validate=validate)
+    if valid or validate:
+        await framework.generate_sequences(prompts)
+        assert fake_tq.batch_puts[0]["fields"]["rm_scores"][0].sum().item() == 0.0
+    else:
+        with pytest.raises(RuntimeError, match="All rollouts failed"):
+            await framework.generate_sequences(prompts)
+        assert fake_tq.batch_puts == []

@@ -119,7 +119,7 @@ class MultiAgentGatewayFramework(GatewayAgentFramework):
             )
         framework_kwargs = cls._parse_framework_config(config)
         af_cfg = OmegaConf.select(config, "actor_rollout_ref.rollout.custom.agent_framework")
-        return cls(
+        framework = cls(
             gateway_manager=gateway_manager,
             role_policy_mapping=dict(af_cfg.role_policy_mapping),
             policy_rollout_configs=policy_rollout_configs,
@@ -127,6 +127,8 @@ class MultiAgentGatewayFramework(GatewayAgentFramework):
             policy_processors=policy_processors,
             **framework_kwargs,
         )
+        framework._configure_reward_source(config)
+        return framework
 
     def _wrap_select_fn_per_role(
         self,

@@ -419,6 +419,7 @@ class GatewayAgentFramework(AgentFramework):
         self.reward_loop_worker_handles = list(reward_loop_worker_handles) if reward_loop_worker_handles else None
         self._custom_reward_function_configured = custom_reward_function_configured
         self._colocated_reward_model = False
+        self._worker_forwards_runner_reward = False
         if self.reward_loop_worker_handles is None:
             logger.info("No streaming reward worker handles; using the non-streaming reward path")
         self._processor = processor
@@ -457,11 +458,27 @@ class GatewayAgentFramework(AgentFramework):
             reward_loop_worker_handles=reward_loop_worker_handles,
             **framework_kwargs,
         )
-        framework._colocated_reward_model = bool(
+        framework._configure_reward_source(config)
+        return framework
+
+    def _configure_reward_source(self, config) -> None:
+        self._colocated_reward_model = bool(
             OmegaConf.select(config, "reward.reward_model.enable", default=False)
             and not OmegaConf.select(config, "reward.reward_model.enable_resource_pool", default=True)
         )
-        return framework
+        # The built-in worker adapter postprocesses the runner score rather than replacing it.
+        path = OmegaConf.select(config, "reward.custom_reward_function.path")
+        name = OmegaConf.select(config, "reward.custom_reward_function.name", default="compute_score")
+        if not path or name not in ("score_from_runner_result", "compute_score"):
+            return
+        if path.startswith("pkg://"):
+            self._worker_forwards_runner_reward = (
+                path.removeprefix("pkg://").replace("/", ".") == "uni_agent.framework.task_runner"
+            )
+        else:
+            self._worker_forwards_runner_reward = (
+                Path(path.removeprefix("file://")).resolve() == Path(__file__).with_name("task_runner.py").resolve()
+            )
 
     @classmethod
     def _parse_framework_config(cls, config) -> dict[str, object]:
@@ -1101,7 +1118,7 @@ class GatewayAgentFramework(AgentFramework):
                 partition_id == "train"
                 and not task_result.reward_valid
                 and not self._colocated_reward_model
-                and not self._uses_reward_worker(task_result)
+                and (self._worker_forwards_runner_reward or not self._uses_reward_worker(task_result))
             ):
                 logger.info("session %s: excluding invalid runner reward from training", session_id)
                 if run_dir is not None:
