@@ -50,6 +50,11 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: 'pip'
 
+      - name: Set up Node.js for Cline GUI tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       # 3. install dependencies
       - name: Install dependencies
         run: |

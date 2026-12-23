@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")" && pwd)
+profile=$(mktemp -d)
+trap 'rm -rf -- "$profile"' EXIT
+export TMPDIR="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+# Give the browser and editor a chance to exit before the outer sandbox exec expires.
+timeout --kill-after=5 "${CLINE_TIMEOUT:?}" "$root/editor/lib/node" "$root/gui.cjs" "$1"
