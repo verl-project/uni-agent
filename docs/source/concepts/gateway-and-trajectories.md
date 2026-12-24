@@ -173,7 +173,11 @@ the template leaves the tags to the model or owns only the opening tag in its
 generation prompt. The text before the closing tag becomes
 `assistant_msg.reasoning_content`; the remainder becomes the visible
 `content`, so it does not leak into the client-visible reply or the next
-assistant history turn. Templates without think tags pass through unchanged.
+assistant history turn. Completions without thinking markup keep the historical
+decode path for visible content, including special-token removal and trailing
+whitespace. Tool-call decoding strips trailing tokenizer EOS text from the
+parser-reported `content`; when an EOS suffix is removed, whitespace immediately
+before it is removed as well.
 Adapters that expose reasoning (OpenAI `reasoning_content` and Anthropic
 `thinking` blocks) serialize this field; Anthropic clients can replay
 `thinking` blocks in history and the adapter maps them back to

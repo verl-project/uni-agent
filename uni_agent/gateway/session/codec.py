@@ -645,17 +645,23 @@ class MessageCodec:
                     message["_reasoning_unclosed"] = True
                 return message, "tool_calls"
         raw_text = self._tokenizer.decode(response_ids, skip_special_tokens=False)
-        if (
-            self._generation_prompt_opens_thinking
-            or "<think>" in raw_text
-            or "</think>" in raw_text
-        ):
-            # Keep think/EOS markers visible for splitting even when the
-            # tokenizer registers them as special tokens (for example
-            # DeepSeek-V4), then strip the closing EOS from the result.
-            response_text = self._strip_trailing_stop_token(raw_text, include_token_ids=True)
-        else:
-            response_text = self._tokenizer.decode(response_ids, skip_special_tokens=True)
+        if "<think>" not in raw_text and "</think>" not in raw_text:
+            # No thinking markup: keep the historical decode path so special
+            # tokens and trailing whitespace behave exactly as before. A
+            # template-opened block that never closes is still reported to
+            # observers through the trace-only marker.
+            finish_reason = _FINISH_REASON_MAP.get(stop_reason, stop_reason) if stop_reason else "stop"
+            message: dict[str, Any] = {
+                "role": "assistant",
+                "content": self._tokenizer.decode(response_ids, skip_special_tokens=True),
+            }
+            if self._generation_prompt_opens_thinking:
+                message["_reasoning_unclosed"] = True
+            return message, finish_reason
+        # Keep think/EOS markers visible for splitting even when the
+        # tokenizer registers them as special tokens (for example
+        # DeepSeek-V4), then strip the closing EOS from the result.
+        response_text = self._strip_trailing_stop_token(raw_text)
         reasoning, visible_content, unclosed_thinking = _split_generation_thinking_parts(
             response_text,
             prompt_opens_thinking=self._generation_prompt_opens_thinking,
@@ -671,17 +677,15 @@ class MessageCodec:
     def _split_raw_thinking(self, response_ids: list[int]) -> tuple[str | None, str]:
         raw_text = self._tokenizer.decode(response_ids, skip_special_tokens=False)
         return _split_generation_thinking(
-            self._strip_trailing_stop_token(raw_text, include_token_ids=True),
+            self._strip_trailing_stop_token(raw_text),
             prompt_opens_thinking=self._generation_prompt_opens_thinking,
         )
 
-    def _eos_texts(self, *, include_token_ids: bool = False) -> list[str]:
+    def _eos_texts(self) -> list[str]:
         texts: list[str] = []
         eos = getattr(self._tokenizer, "eos_token", None)
         if isinstance(eos, str) and eos.strip():
             texts.append(eos)
-        if not include_token_ids:
-            return texts
         eos_ids = getattr(self._tokenizer, "eos_token_id", None)
         if isinstance(eos_ids, list | tuple | set):
             ids = list(eos_ids)
@@ -698,16 +702,19 @@ class MessageCodec:
                 texts.append(decoded)
         return texts
 
-    def _strip_trailing_stop_token(self, content: str, *, include_token_ids: bool = False) -> str:
+    def _strip_trailing_stop_token(self, content: str) -> str:
         """Drop the EOS/stop-token text that closes a generation.
 
         Raw decoding keeps template-owned think tags for
         ``_split_generation_thinking``, but also keeps the closing EOS text.
-        Strip every trailing EOS spelling; ``include_token_ids`` lets callers
-        with EOS ids but no ``eos_token`` string (for example standalone
-        DeepSeek-V4 tokenizers) recover the same boundary from the tokenizer.
+        Strip every trailing EOS spelling, recovering the spelling from EOS
+        token ids when the tokenizer exposes no ``eos_token`` string (for
+        example standalone DeepSeek-V4 tokenizers).
+        When an EOS spelling is removed, whitespace immediately before it is
+        removed as well; callers without a trailing EOS spelling keep their
+        original text unchanged.
         """
-        eos_texts = sorted(self._eos_texts(include_token_ids=include_token_ids), key=len, reverse=True)
+        eos_texts = sorted(self._eos_texts(), key=len, reverse=True)
         if not eos_texts:
             return content
         stripped = content.rstrip()
