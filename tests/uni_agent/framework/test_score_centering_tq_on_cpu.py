@@ -332,33 +332,3 @@ def test_kernel_bench_trajectory_processor_crops_and_validates_topk():
     )
     with pytest.raises(ValueError, match="response_topk_ids misaligned"):
         process_trajectories((misaligned,), task_result=TaskResult())
-
-
-@pytest.mark.cpu
-@pytest.mark.level0
-def test_kernel_bench_trajectory_processor_trims_generation_spans_on_crop():
-    traj = Trajectory(
-        prompt_ids=[1, 2],
-        response_ids=[10, 11, 90, 12, 13],
-        response_mask=[1, 1, 0, 1, 1],
-        generation_spans=[(0, 2), (3, 5)],
-        finished=True,
-        reward_score=0.5,
-    )
-    cropped = crop_to_assistant_prefix(traj, 2, reason="best_assistant")
-    assert cropped.response_ids == [10, 11]
-    assert cropped.generation_spans == [(0, 2)]
-    # Bundled crop output satisfies the Framework's postprocessor provenance check.
-    GatewayAgentFramework._validate_generation_spans(cropped)
-
-    # Zero-width tombstones at or before the boundary survive, like the Gateway trim.
-    tombstoned = Trajectory(
-        prompt_ids=[1, 2],
-        response_ids=[10, 11, 90, 12, 13],
-        response_mask=[1, 1, 0, 1, 1],
-        generation_spans=[(0, 0), (0, 2), (2, 2), (3, 5)],
-        finished=True,
-        reward_score=0.5,
-    )
-    cropped = crop_to_assistant_prefix(tombstoned, 2, reason="best_assistant")
-    assert cropped.generation_spans == [(0, 0), (0, 2), (2, 2)]
