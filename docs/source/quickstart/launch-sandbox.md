@@ -254,6 +254,41 @@ Uni-Agent supports multiple sandbox backends. Choose the backend that matches yo
     finish without a separate HTTP deadline; `runtime_timeout` still limits
     the session lifetime.
 
+=== "OpenSandbox"
+
+    **Remote or self-hosted service.** [OpenSandbox](https://github.com/alibaba/opensandbox)
+    provides OS-level isolated sandboxes with a managed control plane.
+
+    Install the SDK and configure the service endpoint and API key:
+
+    ```bash
+    pip install "opensandbox>=1.2"
+    export OPEN_SANDBOX_DOMAIN="https://<management-endpoint>"
+    export OPEN_SANDBOX_API_KEY="<api-key>"
+    ```
+
+    ```python
+    from uni_agent.sandbox import SandboxConfig
+
+    config = SandboxConfig(
+        provider="opensandbox",
+        image="python:3.12",
+        runtime_timeout=3600,
+        sandbox_kwargs={
+            "ready_timeout": 120,
+            "cpu": 2,
+            "memory_gb": 4,
+        },
+    )
+    ```
+
+    Pass `sandbox_kwargs.snapshot_id` (instead of `image`) to restore from a
+    snapshot, or `sandbox_kwargs.network_policy` to restrict outbound egress.
+    To customize connection settings (such as `protocol="https"` for encrypted
+    sandbox traffic), pass an `opensandbox.config.ConnectionConfig` via
+    `sandbox_kwargs.connection_config`. Runtime `image_mounts` are not
+    supported.
+
 === "OpenYuanrong"
 
     **Remote or self-hosted service.** [OpenYuanrong](https://docs.openyuanrong.org/zh-cn/latest/index.html) provides elastic sandbox management for distributed agent workloads.
