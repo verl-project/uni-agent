@@ -63,6 +63,10 @@ class MultiPolicyTrainer:
     multi-policy rollout adapter for multi-agent rollout collection.
     """
 
+    # Class-level default so partially constructed trainers (e.g. tests using
+    # ``__new__``) behave as if dynamic inference scheduling is disabled.
+    _dynamic_inference = None
+
     def __init__(
         self,
         config: DictConfig,
@@ -94,6 +98,10 @@ class MultiPolicyTrainer:
         self.timing_raw: dict[str, Any] = {}
 
         self._create_policy_trainers()
+        # Dynamic inference scheduling (cross-policy replica borrowing); None
+        # unless config.dynamic_inference_scheduling.enable is true. The
+        # controller is prepared before policy runtimes and activated after.
+        self._dynamic_inference = None
         # Different policies use disjoint GPU sets, so their training phases
         # run concurrently in this pool.
         self._policy_pool = ThreadPoolExecutor(max_workers=max(1, len(self.policy_trainers)))
@@ -267,18 +275,27 @@ class MultiPolicyTrainer:
     def init(self) -> None:
         """Initialize all components of the multi-agent trainer.
 
-        1. Initialize every policy's trainer/FSDP runtime concurrently before
+        1. Prepare dynamic-inference placement-group layout when enabled.
+        2. Initialize every policy's trainer/FSDP runtime concurrently before
            any standalone rollout placement group is created.
-        2. Shared outer dataloader: single prompt stream for all policies.
-        3. Shared outer replay buffer over the TransferQueue.
+        3. Shared outer dataloader and replay buffer over the TransferQueue.
         4. Outer checkpoint phase; the outer trainer owns the shared checkpoint
            lifecycle and establishes actor/critic state and ``global_steps``.
         5. Initialize standalone rollout runtimes in descending per-replica
            node GPU footprint waves; policies in the same wave run concurrently.
-        6. Invoke every policy's ``on_init_end()`` concurrently after the outer
+        6. Activate dynamic inference after every rollout wave is ready.
+        7. Invoke every policy's ``on_init_end()`` concurrently after the outer
            initialization phase to synchronize current actor weights to that
            policy's rollout replicas.
         """
+        # Keep this optional subsystem lazy: importing it pulls in runtime
+        # components that are unnecessary when scheduling is disabled.
+        from examples.multi_policy.dynamic_inference.controller import DynamicInferenceController
+
+        dynamic_inference = DynamicInferenceController.maybe_create(self)
+        if dynamic_inference is not None:
+            dynamic_inference.prepare_runtime_layout()
+
         self._validate_stage_resources("training")
         futures = [
             self._policy_pool.submit(policy_trainer.init_training_runtime)
@@ -308,12 +325,36 @@ class MultiPolicyTrainer:
                 for future in futures:
                     future.result()
 
+        self._init_dynamic_inference(dynamic_inference)
         futures = [
             self._policy_pool.submit(policy_trainer.on_init_end) for policy_trainer in self.policy_trainers.values()
         ]
         wait(futures)
         for future in futures:
             future.result()
+
+    def _init_dynamic_inference(self, controller) -> None:
+        """Set up a prepared dynamic inference controller when enabled.
+
+        All policy runtimes (standalone replicas holding initial weights) must
+        already exist: setup pre-creates the guest replicas and probes the
+        worker-side sleep patch before training starts.
+        """
+        if controller is not None:
+            controller.setup()
+            self._dynamic_inference = controller
+
+    def _shutdown_dynamic_inference(self) -> None:
+        """Return every active lend, stop the poll loop, kill guest replicas."""
+        controller = getattr(self, "_dynamic_inference", None)
+        if controller is None:
+            return
+        try:
+            controller.shutdown()
+        except Exception as exc:
+            logger.warning("dynamic inference shutdown failed: %s", exc)
+        finally:
+            self._dynamic_inference = None
 
     def _get_stage_resource_requests(self, stage: str) -> list[tuple[str, str, int]]:
         """Return ``(policy, pool, GPUs-per-node)`` for every stage placement group."""
@@ -571,6 +612,9 @@ class MultiPolicyTrainer:
                 self._sync_policy_runtime_context()
             succeeded = True
         finally:
+            # Return active lends and stop the dynamic scheduler before Ray
+            # resources are reclaimed.
+            self._shutdown_dynamic_inference()
             self.on_train_end()
             self.logger.finish(exit_code=0 if succeeded else 1)
 
@@ -581,12 +625,27 @@ class MultiPolicyTrainer:
             self._sync_policy_runtime_context()
             self.on_step_begin()
             batch = self.step(metrics=metrics, timing_raw=self.timing_raw)
-            if self._should_save_checkpoint():
-                with marked_timer("save_checkpoint", self.timing_raw, color="green"):
-                    self._save_checkpoint()
-            self.on_step_end()
+
+            def _finish_step():
+                if self._should_save_checkpoint():
+                    with marked_timer("save_checkpoint", self.timing_raw, color="green"):
+                        self._save_checkpoint()
+                self.on_step_end()
+
+            # Saving uses the same actor group as dynamic weight transfer. One
+            # outer transaction owns the sole topology lock; callees do not
+            # reacquire it.
+            if self._dynamic_inference is not None:
+                self._dynamic_inference.gate.run_exclusive(
+                    _finish_step,
+                    blocking=True,
+                )
+            else:
+                _finish_step()
             # Collect separate_async weight-sync metrics from the policy trainers.
             metrics.update(self._consume_sync_metrics())
+            if self._dynamic_inference is not None:
+                metrics.update(self._dynamic_inference.last_metrics or {})
         self._add_data_metrics(batch, metrics, timing_raw=self.timing_raw)
         # Mirror verl v1 trainer.fit(): evict the sampled trajectory records
         # from TransferQueue at the end of each step. ReplayBuffer.sample()
@@ -876,6 +935,19 @@ class MultiPolicyTrainer:
                 dtype=bool,
             )
             policy_masks[policy_name] = mask
+
+        # A MAS rollout yields one trajectory record per processing turn. Log
+        # both records and unique (prompt uid, rollout sample) groups so reports
+        # can distinguish generated trajectories from top-level MAS rollouts.
+        metrics["training/trajectory_count"] = int(non_padding_mask.sum())
+        rollout_ids = {
+            (str(tag.get("uid", "")), int(tag.get("sample_idx", 0)))
+            for tag, keep in zip(batch.tags, non_padding_mask, strict=True)
+            if keep
+        }
+        metrics["training/mas_rollout_count"] = len(rollout_ids)
+        for policy_name, mask in policy_masks.items():
+            metrics[f"{policy_name}/trajectory_count"] = int(mask.sum())
 
         if all(
             tag.get("is_padding", False) or ("min_global_steps" in tag and "max_global_steps" in tag)
@@ -1692,6 +1764,11 @@ class MultiPolicyTrainer:
             return
         # separate_async: delegate to verl's per-policy on_step_end (standalone
         # checkpoint manager; update_weights contains abort/resume internally).
+        # Dynamic inference borrows on fresh metrics; the step boundary only
+        # retries returns, updates home weights, and refreshes active guests.
+        if self._dynamic_inference is not None:
+            self._dynamic_inference.run_boundary(self)
+            return
         self._dispatch_policy_hook("on_step_end", collect_timing=True)
 
     def _update_weights_one_policy(self, policy_name: str) -> tuple[None, dict[str, Any]]:
