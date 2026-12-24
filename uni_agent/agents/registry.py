@@ -24,6 +24,8 @@ AGENT_MODULES: dict[str, str] = {
     "mini_swe_agent": "uni_agent.agents.mini_swe_agent.agent",
     "codex": "uni_agent.agents.codex.agent",
     "openclaw": "uni_agent.agents.openclaw.agent",
+    "opencode2": "uni_agent.agents.opencode2.agent",
+    "opencode": "uni_agent.agents.opencode.agent",
     "jiuwenswarm": "uni_agent.agents.jiuwenswarm.agent",
     "mem_agent": "uni_agent.agents.mem_agent.agent",
     "cline": "uni_agent.agents.cline.agent",
