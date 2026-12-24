@@ -15,14 +15,6 @@ provider-independent `sandbox.executable_paths` setting.
 
 ## Build the tool image
 
-The Dockerfile uses `node:22-bookworm-slim` to install Claude Code. When adapting
-this recipe to another dataset, check the base release and architecture of the
-task images selected by `sandbox.image_map` before reusing that builder.
-After mounting the sidecar, run `/opt/claude-code/bin/claude --version` in a
-representative sandbox from each target base. See the
-[sidecar build guide](../../docs/source/quickstart/launch-sandbox.md#build-a-tool-image-sidecar)
-for the compatibility checks.
-
 ```bash
 bash examples/claude_code_swe_task/build_tool.sh \
     --registry swr.cn-east-3.myhuaweicloud.com/openyuanrong
@@ -30,6 +22,11 @@ bash examples/claude_code_swe_task/build_tool.sh \
 
 Keep the pushed image tag synchronized with
 `sandbox.image_mounts[].image` in the task configuration.
+After mounting the image, run `/opt/claude-code/bin/claude --version` inside
+the sandbox. The Dockerfile runs this check in the builder, where different
+runtime libraries may be available. See the
+[sidecar build guide](../../docs/source/quickstart/launch-sandbox.md#build-a-tool-image-sidecar)
+for the runtime compatibility checks.
 
 ## Launch training
 
