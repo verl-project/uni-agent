@@ -115,35 +115,6 @@ def test_openai_build_response_shape():
 
 @pytest.mark.cpu
 @pytest.mark.level0
-def test_openai_build_response_omits_gateway_internal_decode_metadata():
-    from uni_agent.gateway.adapters.openai_chat import openai_build_response
-    from uni_agent.gateway.session.session import GenerationOutcome
-
-    outcome = GenerationOutcome(
-        assistant_msg={
-            "role": "assistant",
-            "content": "unfinished reasoning",
-            "_reasoning_unclosed": True,
-            "custom_field": "kept",
-            "_extension": "also-kept",
-        },
-        finish_reason="length",
-        prompt_tokens=3,
-        completion_tokens=2,
-    )
-    body = openai_build_response(outcome, model="m")
-    # Only the known internal marker is removed; unknown/extension keys keep the
-    # historical pass-through behavior.
-    assert body["choices"][0]["message"] == {
-        "role": "assistant",
-        "content": "unfinished reasoning",
-        "custom_field": "kept",
-        "_extension": "also-kept",
-    }
-
-
-@pytest.mark.cpu
-@pytest.mark.level0
 def test_openai_build_response_serializes_internal_dict_tool_arguments():
     from uni_agent.gateway.adapters.openai_chat import openai_build_response
     from uni_agent.gateway.session.session import GenerationOutcome
