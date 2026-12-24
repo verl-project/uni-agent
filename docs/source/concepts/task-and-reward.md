@@ -177,7 +177,10 @@ fallback. When the runner would supply the training reward, the Framework
 drops that session before postprocessing and trajectory writes. Validation,
 workers that compute independent scores and colocated reward models retain their scoring paths.
 The built-in `uni_agent.framework.task_runner.score_from_runner_result` adapter
-(and its `compute_score` alias) still uses the runner reward, so the same validity check applies.
+(and its `compute_score` alias) normally uses the runner reward, so the same validity check applies.
+If `reward.custom_reward_function.reward_kwargs.extra_info` is configured, VERL
+replaces the entire input to the adapter. The worker then scores the configured
+`runner_reward_info` independently of the runner's result.
 The flag defaults to `True` and is independent of `finished`.
 
 A trajectory postprocessor receives a deep copy of `TaskResult` as the

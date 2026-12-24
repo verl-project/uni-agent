@@ -277,8 +277,11 @@ after timeout can set `accept_scored_timeouts: true` in the Harbor task config.
 This accepts only `AgentTimeoutError` with a successful CLI exit and a valid verifier
 score. The agent still has `finished=False`, so `mask_unfinished_episode: true`
 masks training tokens without discarding the score. The exception remains in
-`eval_report`. Other errors and non-finite scores
-remain ineligible.
+`eval_report`. Other errors and non-finite scores remain ineligible.
+
+API inference reports finite scores even when they exceed the float32 range.
+The Framework cannot store those scores in TransferQueue's `rm_scores`, so it
+excludes them from runner-supervised training and uses zero for validation.
 
 For multi-step tasks, Harbor first computes the configured top-level aggregate
 reward. Uni-Agent reads that top-level result and includes per-step summaries in

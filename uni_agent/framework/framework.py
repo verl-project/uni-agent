@@ -472,6 +472,10 @@ class GatewayAgentFramework(AgentFramework):
         name = OmegaConf.select(config, "reward.custom_reward_function.name", default="compute_score")
         if not path or name not in ("score_from_runner_result", "compute_score"):
             return
+        # VERL's configured kwargs replace call-time arguments, including the entire runner payload.
+        reward_kwargs = OmegaConf.select(config, "reward.custom_reward_function.reward_kwargs") or {}
+        if "extra_info" in reward_kwargs:
+            return
         if path.startswith("pkg://"):
             self._worker_forwards_runner_reward = (
                 path.removeprefix("pkg://").replace("/", ".") == "uni_agent.framework.task_runner"
@@ -1099,6 +1103,16 @@ class GatewayAgentFramework(AgentFramework):
                 await self.gateway_manager.abort_session(session_id)
                 raise
 
+            uses_runner_reward = self._worker_forwards_runner_reward or not self._uses_reward_worker(task_result)
+            # Only runner scores written to float32 rm_scores need this fallback.
+            # API reporting and independent workers can consume the original scalar.
+            if (
+                uses_runner_reward
+                and task_result.reward is not None
+                and abs(task_result.reward) > torch.finfo(torch.float32).max
+            ):
+                task_result = replace(task_result, reward=0.0, accuracy=None, reward_valid=False)
+
             # Make the Runner's canonical result visible to postprocessors before
             # they filter or reorder trajectories.  These fields are the
             # Framework-owned trajectory representation of the session result;
@@ -1119,7 +1133,7 @@ class GatewayAgentFramework(AgentFramework):
                 partition_id == "train"
                 and not task_result.reward_valid
                 and not self._colocated_reward_model
-                and (self._worker_forwards_runner_reward or not self._uses_reward_worker(task_result))
+                and uses_runner_reward
             ):
                 logger.info("session %s: excluding invalid runner reward from training", session_id)
                 if run_dir is not None:

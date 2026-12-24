@@ -31,9 +31,6 @@ def _primary_reward(rewards: Any) -> tuple[float | None, str | None]:
         return None, f"Harbor verifier reward {key!r} is out of range"
     if not math.isfinite(score):
         return None, f"Harbor verifier reward {key!r} is not finite"
-    # The framework stores the terminal score in a float32 rm_scores tensor.
-    if abs(score) > float.fromhex("0x1.fffffep+127"):
-        return None, f"Harbor verifier reward {key!r} exceeds float32 range"
     return score, None
 
 
