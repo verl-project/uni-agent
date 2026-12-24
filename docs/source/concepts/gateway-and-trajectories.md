@@ -309,14 +309,19 @@ constructing transformed trajectories so unrelated fields remain intact.
 
 Trajectories also carry `generation_spans`, half-open `[start, end)` offsets
 into `response_ids` for each model generation (zero-width entries are rollback
-tombstones). A processor that returns trajectories with unchanged tokens may
-leave the spans untouched. A processor that changes `response_ids` must remap
-or trim `generation_spans` to the new response length, or explicitly clear them
-(set `generation_spans=[]`) when provenance cannot be preserved. The Framework validates every returned
-trajectory immediately after the postprocessor: each span must be a two-item
-integer pair satisfying `0 <= start <= end <= len(response_ids)`. Stale
-out-of-bounds spans fail the session with `ValueError`; they are not silently
-ignored by repetition detection or written into dumps. The bundled
+tombstones). The Gateway tracks them in memory regardless, but the Framework
+only consumes and validates them when the repetition guard is enabled. With the
+guard disabled, spans are ignored and postprocessors keep the historical
+contract: a legacy transform may rewrite `response_ids` without touching
+`generation_spans`. When the guard is enabled, a processor that returns
+trajectories with unchanged tokens may leave the spans untouched, while a
+processor that changes `response_ids` must remap or trim `generation_spans` to
+the new response length, or explicitly clear them (set `generation_spans=[]`)
+when provenance cannot be preserved. The Framework then validates every
+returned trajectory immediately after the postprocessor: each span must be a
+two-item integer pair satisfying `0 <= start <= end <= len(response_ids)`.
+Stale out-of-bounds spans fail the session with `ValueError`; they are not
+silently ignored by repetition detection or written into dumps. The bundled
 `examples/claude_code_kernel_task` crop processor trims spans as it crops. See
 [Repetition Guard](framework.md#repetition-guard).
 
@@ -329,8 +334,9 @@ arguments; do not include `task_result` in this configuration.
 A processor may define additional keyword arguments or just accept `task_result`.
 `max_total_tokens` above is defined by the example processor.
 This compact example drops oversized trajectories; a processor that
-crops them must preserve token-array alignment, valid turn boundaries, and
-`generation_spans` provenance.
+crops them must preserve token-array alignment and valid turn boundaries, and
+must also preserve `generation_spans` provenance when the repetition guard is
+enabled.
 
 The hook is disabled when `trajectory_postprocessor_fqn` is omitted or `null`.
 In that case no extension is imported or called, and finalized trajectories

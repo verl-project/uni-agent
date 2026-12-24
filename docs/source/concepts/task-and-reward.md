@@ -173,9 +173,11 @@ becomes the validation metric `acc`; `extra_info` becomes the structured
 A trajectory postprocessor receives a deep copy of `TaskResult` as the
 `task_result` keyword argument. It can inspect or modify this copy without
 affecting subsequent scoring. Returned trajectories must preserve their
-`finished`, `reward_score`, and `reward_metrics` fields. A postprocessor that
-changes `response_ids` must also remap or trim `generation_spans` (or explicitly
-clear them with `generation_spans=[]`); stale spans are rejected. See
+`finished`, `reward_score`, and `reward_metrics` fields. When the repetition
+guard is enabled, a postprocessor that changes `response_ids` must also remap
+or trim `generation_spans` (or explicitly clear them with
+`generation_spans=[]`); stale spans are rejected. With the guard disabled,
+spans are ignored and postprocessors keep the historical contract. See
 [Repetition Guard](framework.md#repetition-guard).
 When streaming Reward Loop Worker handles are available, the Framework passes
 the complete Runner result under `extra_info["runner_reward_info"]` to a

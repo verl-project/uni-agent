@@ -20,7 +20,11 @@ from tests.uni_agent.framework.support import (
     _trajectory,
 )
 from tests.uni_agent.support import logging_runner
-from uni_agent.framework.framework import GatewayAgentFramework, _align_routed_experts
+from uni_agent.framework.framework import (
+    GatewayAgentFramework,
+    _align_routed_experts,
+    _normalize_repetition_detect_config,
+)
 from uni_agent.gateway.session import Trajectory
 from uni_agent.tasks import TaskResult
 from verl.utils import tensordict_utils as tu
@@ -65,6 +69,18 @@ def _invalid_item_trajectory_postprocessor(trajectories, *, task_result):
 def _dropping_finalized_field_postprocessor(trajectories, *, task_result, field):
     replacement = {} if field == "reward_metrics" else None
     return [replace(trajectories[-1], **{field: replacement})]
+
+
+def _crop_without_span_update_postprocessor(trajectories, *, task_result):
+    """Legacy postprocessor: rewrites response tokens without touching generation_spans."""
+    trajectory = trajectories[-1]
+    return [
+        replace(
+            trajectory,
+            response_ids=trajectory.response_ids[:1],
+            response_mask=trajectory.response_mask[:1],
+        )
+    ]
 
 
 async def _config_recording_runner(*, raw_prompt, session, sample_index, marker=None, **kwargs):
@@ -1552,6 +1568,34 @@ async def test_trajectory_postprocessor_rejects_dropped_finalized_fields(field):
         await framework._apply_trajectory_postprocessor(
             [_trajectory(reward_score=0.5, reward_metrics={"acc": 1.0}, finished=False)], TaskResult()
         )
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize("guard_enabled", [False, True])
+async def test_postprocessor_span_validation_is_gated_by_repetition_guard(guard_enabled):
+    """Disabled guard keeps the legacy postprocessor contract; enabled guard rejects stale spans."""
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(_async_noop_runner)},
+        gateway_manager=_FakeGatewayManager({}),
+        trajectory_postprocessor_fqn=f"{__name__}._crop_without_span_update_postprocessor",
+    )
+    if guard_enabled:
+        framework._repetition_detect = _normalize_repetition_detect_config({"enable": True})
+    stale = _trajectory(
+        response_ids=[20, 21, 22],
+        response_mask=[1, 1, 1],
+        generation_spans=[(0, 3)],
+    )
+
+    if guard_enabled:
+        with pytest.raises(ValueError, match="outside response_ids length 1"):
+            await framework._apply_trajectory_postprocessor([stale], TaskResult())
+    else:
+        (cropped,) = await framework._apply_trajectory_postprocessor([stale], TaskResult())
+        assert cropped.response_ids == [20]
+        assert cropped.generation_spans == [(0, 3)]
 
 
 @pytest.mark.cpu

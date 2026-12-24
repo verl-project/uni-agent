@@ -727,7 +727,9 @@ class GatewayAgentFramework(AgentFramework):
         offsets into ``response_ids``. A postprocessor that changes token
         ownership must remap or trim them (or explicitly clear them); stale
         offsets are rejected rather than silently ignored by repetition
-        detection or written into dumps.
+        detection or written into dumps. This validation is gated by the
+        repetition guard at the postprocessor boundary: disabled runs ignore
+        spans entirely and keep the legacy postprocessor contract.
         """
         spans = trajectory.generation_spans
         response_len = len(trajectory.response_ids)
@@ -784,8 +786,14 @@ class GatewayAgentFramework(AgentFramework):
             for trajectory in result
         ):
             raise ValueError("trajectory postprocessor must preserve finalized reward fields")
-        for trajectory in result:
-            self._validate_generation_spans(trajectory)
+        # generation_spans is always tracked by the Gateway for internal use,
+        # but only participates in Framework validation/detection when the
+        # repetition guard is enabled. Keep disabled runs on the historical
+        # postprocessor contract so legacy transforms that rewrite response_ids
+        # without touching spans do not start failing by default.
+        if (getattr(self, "_repetition_detect", None) or {}).get("enable"):
+            for trajectory in result:
+                self._validate_generation_spans(trajectory)
         return result
 
     @staticmethod
