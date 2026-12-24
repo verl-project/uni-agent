@@ -205,6 +205,9 @@ def openai_to_internal(
     allowed_sampling_keys: frozenset[str],
 ) -> InternalGenerationRequest:
     """Lower an OpenAI chat-completions request into the internal request shape."""
+    if not isinstance(payload, dict):
+        raise MalformedRequestError("Request body must be a JSON object")
+
     # Capability gates: these OpenAI request features have no gateway/session
     # equivalent yet, so reject them before building the internal request.
     n_value = payload.get("n", 1)

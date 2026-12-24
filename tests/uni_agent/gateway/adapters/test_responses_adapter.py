@@ -920,6 +920,20 @@ async def _assert_responses_request_fails_before_generation(payload):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "overrides,field",
+    [
+        ({"input": [{"type": {}}]}, "input[0].type"),
+        ({"tools": [{"type": []}]}, "tool type"),
+        ({"input": [{"role": "user", "content": [{"type": []}]}]}, "input[0].content[0].type"),
+    ],
+)
+async def test_responses_malformed_type_fields_fail_before_generation(overrides, field):
+    message = await _assert_responses_request_fails_before_generation(_request(**overrides))
+    assert field in message
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("stream", [False, True])
 @pytest.mark.parametrize("item_type", ["compaction", "compaction_summary"])
 @pytest.mark.parametrize("encrypted", [False, True])

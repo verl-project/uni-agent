@@ -255,33 +255,26 @@ async def test_ignored_sampling_parameter_warning_is_emitted_once(caplog):
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.asyncio
-async def test_invalid_json_shapes_return_bad_request():
-    actor, _ = make_actor()
+@pytest.mark.parametrize(
+    "payload, message",
+    [
+        (["not", "an", "object"], "Request body must be a JSON object"),
+        # The session selects the policy. These requests fail because messages is empty.
+        ({"model": ["planner"], "messages": []}, "messages must be non-empty"),
+        ({"model": 3, "messages": []}, "messages must be non-empty"),
+    ],
+)
+async def test_invalid_json_shapes_return_bad_request(payload, message):
+    actor, backends = make_actor()
     handle = await actor.create_session("r:planner", policy_name="p1")
-    async with httpx.AsyncClient(
-        # The non-object body raises inside the handler and is converted by
-        # the app's exception handler; let the transport read that response.
-        transport=httpx.ASGITransport(app=actor._app, raise_app_exceptions=False),
-        base_url="http://test",
-    ) as client:
-        non_object = await client.post(f"{handle.base_url}/chat/completions", json=["not", "an", "object"])
-        unhashable_role = await client.post(
-            f"{handle.base_url}/chat/completions",
-            json={"model": ["planner"], "messages": []},
-        )
-        non_string_role = await client.post(
-            f"{handle.base_url}/chat/completions",
-            json={"model": 3, "messages": []},
-        )
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=actor._app), base_url="http://test") as client:
+        response = await client.post(f"{handle.base_url}/chat/completions", json=payload)
 
-    # A non-object body surfaces as an internal error, matching the
-    # pre-refactor actor. ``model`` is no longer a routing key, so the two
-    # remaining 400s come from protocol validation (empty ``messages``).
-    assert [
-        non_object.status_code,
-        unhashable_role.status_code,
-        non_string_role.status_code,
-    ] == [500, 400, 400]
+    assert response.status_code == 400
+    error = response.json()["error"]
+    assert error["type"] == "invalid_request_error"
+    assert error["message"] == message
+    assert all(not backend.calls for backend in backends.values())
 
 
 @pytest.mark.cpu
