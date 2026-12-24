@@ -94,6 +94,11 @@ class Trajectory:
         response_support_complete: Optional per-token boolean coverage receipts
             aligned with ``response_ids`` indicating whether the recorded top-k
             head covers the sampler's truncated support.
+        generation_spans: Half-open ``[start, end)`` offsets into
+            ``response_ids`` for each model generation, excluding continuation
+            context tokens. Zero-width entries are rollback tombstones. Kept
+            last so positional construction preserves the historical field
+            order.
     """
 
     prompt_ids: list[int]
@@ -111,3 +116,4 @@ class Trajectory:
     response_topk_ids: torch.Tensor | np.ndarray | None = None
     response_topk_log_probs: torch.Tensor | np.ndarray | None = None
     response_support_complete: torch.Tensor | np.ndarray | None = None
+    generation_spans: list[tuple[int, int]] = field(default_factory=list)
