@@ -2,7 +2,7 @@
 
 [`EpisodeExecutor`](../../uni_agent/framework_v2/executor.py) is a lightweight, trainer-agnostic runtime for executing a single agent episode. Given an [`EpisodeRequest`](../../uni_agent/framework_v2/base.py), it manages the Gateway session lifecycle, runs the configured async runner, applies trajectory selection/postprocessing/masking, and returns an [`EpisodeResult`](../../uni_agent/framework_v2/base.py) with all retained and dropped `Trajectory` chains.
 
-Batching, `n`-sampling, concurrency control, filtering, and weight synchronization stay in each RL backend's native scheduler. `uni_agent/framework_v2` coexists alongside `uni_agent/framework` (v1), so existing training recipes remain unchanged.
+Batching, `n`-sampling, filtering, and weight synchronization stay in each RL backend's native scheduler. Global session concurrency is controlled via `agent_framework.max_concurrent_sessions` on `verl` and via native `--sglang-server-concurrency` on `slime`. `uni_agent/framework_v2` coexists alongside `uni_agent/framework` (v1), so existing training recipes remain unchanged.
 
 ## Module Layout
 
@@ -67,12 +67,13 @@ To migrate an existing `verl` V1 + TransferQueue recipe to `framework_v2`, repla
 ++actor_rollout_ref.rollout.agent.agent_loop_manager_class=uni_agent.framework_v2.verl_adapter.VerlRolloutAdapter \
 actor_rollout_ref.rollout.agent.num_workers=2 \
 +agent_framework.gateway_count=2 \
++agent_framework.max_concurrent_sessions=128 \
 +agent_framework.runner_fqn=uni_agent.framework_v2.task_runner.run_task \
 reward.custom_reward_function.path=pkg://uni_agent.framework_v2.task_runner \
 reward.custom_reward_function.name=score_from_runner_result
 ```
 
-[`VerlRolloutAdapter`](../../uni_agent/framework_v2/verl_adapter/adapter.py) spawns one shared `GatewayManager` Ray Actor and `rollout.agent.num_workers` persistent [`VerlRolloutWorker`](../../uni_agent/framework_v2/verl_adapter/worker.py) actors, matching upstream `AgentLoopManagerTQ` / `AgentLoopWorkerTQ` semantics (non-blocking prompt sharding, per-prompt `__rollout_n__` / `__do_sample__`, `RewardClient` score broadcasting, `TQEncoder` ragged nested tensors with multimodal/M-RoPE, top-k score centering, and R3 routing).
+[`VerlRolloutAdapter`](../../uni_agent/framework_v2/verl_adapter/adapter.py) spawns one shared `GatewayManager` Ray Actor and `rollout.agent.num_workers` persistent [`VerlRolloutWorker`](../../uni_agent/framework_v2/verl_adapter/worker.py) actors, matching upstream `AgentLoopManagerTQ` / `AgentLoopWorkerTQ` semantics (non-blocking prompt sharding, per-prompt `__rollout_n__` / `__do_sample__`, `RewardClient` score broadcasting, `TQEncoder` ragged nested tensors with multimodal/M-RoPE, top-k score centering, and R3 routing). When `agent_framework.max_concurrent_sessions` is positive, `VerlRolloutAdapter` splits the concurrency budget across workers so total in-flight sessions stay within the cap (`0` or unset disables the limit).
 
 ### Parallel Inference
 
@@ -84,7 +85,7 @@ python examples/framework_v2/parallel_infer_verl.py \
     --model-path ~/models/Qwen3.5-4B \
     --task-config examples/quickstart/training/task_config_react.yaml \
     --tool-parser qwen3_coder --tp 1 --n-gpus-per-node 1 \
-    --limit 4 --n 2
+    --concurrency 8 --limit 4 --n 2
 ```
 
 ## `slime` Integration
@@ -105,6 +106,7 @@ Add the custom generate callback and config file to your `slime` training comman
 See [`slime_agent_framework.yaml`](slime_agent_framework.yaml) for all supported `agent_framework` keys.
 
 - On the first call, [`rollout.py`](../../uni_agent/framework_v2/slime_adapter/rollout.py) lazily builds a shared `GatewayManager` pool and [`SlimeRolloutAdapter`](../../uni_agent/framework_v2/slime_adapter/adapter.py) on `slime`'s process-level `GenerateState` (reusing `slime`'s tokenizer and processor).
+- Concurrency on `slime` is governed natively by `--sglang-server-concurrency` (scaled by the number of SGLang engines via `GenerateState.semaphore`); `slime_adapter` rejects `agent_framework.max_concurrent_sessions` when set to avoid double-gating against Slime's scheduler.
 - [`SlimeSGLangClient`](../../uni_agent/framework_v2/slime_adapter/client.py) sends token-level requests to the SGLang Router `/generate` endpoint with consistent hashing, `/abort_request` on cancellation/errors, and transparent single-turn continuation when `--partial-rollout` pauses generation for weight updates (keeping sandboxes and agents alive).
 - Supports single-policy text and image multimodal episodes, `--use-rollout-routing-replay` (R3), and `--use-score-centering` (with training `top_p == 1.0`; evaluation `top_p` is unrestricted). Video inputs, `--mask-offpolicy-in-partial-rollout`, `group_rm`, and dict rewards are not yet supported.
 

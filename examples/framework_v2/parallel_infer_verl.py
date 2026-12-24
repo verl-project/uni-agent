@@ -43,6 +43,7 @@ from verl.workers.rollout.llm_server import LLMServerManager
 logger = logging.getLogger(__name__)
 
 PARTITION_ID = "val"
+GLOBAL_CONCURRENCY = int(v) if (v := os.getenv("GLOBAL_CONCURRENCY")) else None
 
 
 def _parse_json_object(value: str) -> dict[str, object]:
@@ -78,22 +79,15 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--tool-parser", default=os.getenv("TOOL_PARSER", "qwen3_coder"))
     parser.add_argument("--gateway-count", type=int, default=8)
     parser.add_argument("--num-workers", type=int, default=8, help="Number of VerlRolloutWorker actors.")
+    parser.add_argument(
+        "--concurrency",
+        type=int,
+        default=GLOBAL_CONCURRENCY,
+        help="Max in-flight sessions across all workers (default: unlimited; env GLOBAL_CONCURRENCY).",
+    )
     parser.add_argument("--log-dir", default=os.getenv("UNI_AGENT_LOG_DIR", ""))
     parser.add_argument("--poll-interval", type=float, default=30.0)
     return parser
-
-
-def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> argparse.Namespace:
-    if min(args.n, args.num_workers, args.gateway_count, args.tensor_parallel_size) <= 0:
-        parser.error("--n, --num-workers, --gateway-count and --tp must be positive")
-    gpus = args.nnodes * args.n_gpus_per_node
-    if gpus <= 0 or gpus % args.tensor_parallel_size:
-        parser.error("GPU count must be a positive multiple of --tp")
-    if args.limit is not None and args.limit <= 0:
-        parser.error("--limit must be positive")
-    args.model_path = str(Path(args.model_path).expanduser())
-    args.data_path = str(Path(args.data_path).expanduser())
-    return args
 
 
 def init_config(args: argparse.Namespace):
@@ -158,6 +152,8 @@ def init_config(args: argparse.Namespace):
             "model_name": Path(args.model_path.rstrip("/")).name,
         },
     }
+    if args.concurrency is not None:
+        agent_framework_cfg["max_concurrent_sessions"] = args.concurrency
     if args.runner_fqn:
         agent_framework_cfg["runner_fqn"] = args.runner_fqn
     if args.session_timeout_seconds is not None:
@@ -259,8 +255,9 @@ def _report(
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s", force=True)
-    parser = _build_parser()
-    args = _validate_args(parser, parser.parse_args())
+    args = _build_parser().parse_args()
+    args.model_path = str(Path(args.model_path).expanduser())
+    args.data_path = str(Path(args.data_path).expanduser())
 
     TaskConfigResolver.from_file(args.task_config)
 

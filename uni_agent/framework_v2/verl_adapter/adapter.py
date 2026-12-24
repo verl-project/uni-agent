@@ -29,6 +29,10 @@ class VerlRolloutAdapter:
         self.gateway_manager = None
         self.agent_loop_workers = []
         self._next_worker = 0
+        settings = self.config.get("agent_framework") or {}
+        self.max_concurrent_sessions = int(settings.get("max_concurrent_sessions") or 0)
+        if self.max_concurrent_sessions < 0:
+            raise ValueError(f"max_concurrent_sessions must be non-negative, got {self.max_concurrent_sessions}")
 
     @classmethod
     def create(cls, *args, **kwargs) -> VerlRolloutAdapter:
@@ -85,6 +89,12 @@ class VerlRolloutAdapter:
         self.agent_loop_workers = []
         self._next_worker = 0
         num_workers = int(self.rollout_config.agent.num_workers)
+        if self.max_concurrent_sessions > 0:
+            num_workers = min(num_workers, self.max_concurrent_sessions)
+            base, rem = divmod(self.max_concurrent_sessions, num_workers)
+            worker_caps = [base + (1 if i < rem else 0) for i in range(num_workers)]
+        else:
+            worker_caps = [0] * num_workers
 
         node_ids = [node["NodeID"] for node in ray.nodes() if node["Alive"] and node["Resources"].get("CPU", 0) > 0]
         if not node_ids:
@@ -101,6 +111,7 @@ class VerlRolloutAdapter:
                     config=self.config,
                     gateway_manager=self.gateway_manager,
                     reward_loop_worker_handles=self.reward_loop_worker_handles,
+                    max_concurrent_sessions=worker_caps[i],
                 )
             )
         actors = (self.gateway_manager, *self.agent_loop_workers)

@@ -24,6 +24,23 @@ _LOOP_LOCKS: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = WeakKe
 _FULLY_ASYNC_ROLLOUT_PATH = "slime.rollout.fully_async_rollout.generate_rollout_fully_async"
 
 
+def _resolve_image_token_id(processor: Any, tokenizer: Any = None) -> int | None:
+    """Resolve the image placeholder token id from a Hugging Face processor."""
+    if processor is None:
+        return None
+    token_id = getattr(processor, "image_token_id", None)
+    if token_id is not None:
+        return int(token_id)
+    token = getattr(processor, "image_token", None)
+    tok = getattr(processor, "tokenizer", None) or tokenizer
+    if isinstance(token, str) and tok is not None:
+        converted = tok.convert_tokens_to_ids(token)
+        unk_token_id = getattr(tok, "unk_token_id", None)
+        if converted is not None and (unk_token_id is None or int(converted) != unk_token_id):
+            return int(converted)
+    return None
+
+
 def build_adapter(args: Namespace, *, tokenizer, processor=None) -> SlimeRolloutAdapter:
     """Bind slime's model and router to a shared executor before scheduling samples."""
     if getattr(args, "group_rm", False):
@@ -54,14 +71,15 @@ def build_adapter(args: Namespace, *, tokenizer, processor=None) -> SlimeRollout
         routed_experts_shape = (int(num_layers), int(moe_router_topk))
 
     settings = getattr(args, "agent_framework", None) or {}
+    if settings.get("max_concurrent_sessions") is not None:
+        raise ValueError(
+            "agent_framework.max_concurrent_sessions is not supported by slime_adapter; "
+            "configure Slime's native --sglang-server-concurrency instead"
+        )
     host = args.sglang_router_ip
     if ":" in host and not host.startswith("["):
         host = f"[{host}]"
-    image_token_id = None
-    if processor is not None:
-        from verl.utils.tokenizer import get_processor_token_id
-
-        image_token_id = get_processor_token_id(processor, "image")
+    image_token_id = _resolve_image_token_id(processor, tokenizer)
 
     client = SlimeSGLangClient(
         router_url=f"http://{host}:{args.sglang_router_port}",
