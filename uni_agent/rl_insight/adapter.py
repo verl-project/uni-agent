@@ -219,6 +219,7 @@ def _tool_arguments_text(tool_call: dict[str, Any]) -> str:
     return arguments[:_SPAN_TEXT_LIMIT]
 
 
+_THINK_OPEN = "<think>"
 _THINK_CLOSE = "</think>"
 
 
@@ -279,7 +280,21 @@ class GenerationSpan:
         self.type = "tool" if tool_calls else "llm"
         self.tools = [tool_call.get("function", {}).get("name", "") for tool_call in tool_calls]
         self.tool_args = [_tool_arguments_text(tool_call) for tool_call in tool_calls]
-        self.reasoning, self.content = _split_reasoning(str(assistant_msg.get("content") or ""))
+        reasoning_content = assistant_msg.get("reasoning_content")
+        content = str(assistant_msg.get("content") or "")
+        if isinstance(reasoning_content, str) and reasoning_content:
+            self.reasoning = reasoning_content[:_SPAN_TEXT_LIMIT]
+            self.content = content[:_SPAN_TEXT_LIMIT]
+        elif assistant_msg.get("_reasoning_unclosed") is True or _THINK_OPEN in content or _THINK_CLOSE in content:
+            # Prompt-opened completions normally carry no think markers, so the
+            # codec marks an unclosed block explicitly; raw completions from
+            # older/direct callers may still contain the tags. A completion
+            # without a closing tag never left the think block (see
+            # ``_split_reasoning``), whereas plain content is visible output.
+            self.reasoning, self.content = _split_reasoning(content)
+        else:
+            self.reasoning = ""
+            self.content = content[:_SPAN_TEXT_LIMIT]
         self.finish_reason = finish_reason
 
     def failure(self, exc: BaseException) -> None:

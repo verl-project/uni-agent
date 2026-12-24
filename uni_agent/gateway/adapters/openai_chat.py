@@ -52,7 +52,8 @@ def openai_error_body(status_code: int, message: str) -> dict[str, Any]:
 
 def _message_to_openai_wire(message: dict[str, Any]) -> dict[str, Any]:
     """Serialize canonical internal tool arguments to OpenAI JSON strings."""
-    wire_message = dict(message)
+    # Drop the trace-only unclosed-thinking marker; other fields pass through.
+    wire_message = {key: value for key, value in message.items() if key != "_reasoning_unclosed"}
     tool_calls = message.get("tool_calls")
     if not isinstance(tool_calls, list):
         return wire_message
