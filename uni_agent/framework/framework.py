@@ -305,19 +305,23 @@ def _list_of_tq_fields_to_tensordict(fields: list[dict[str, object]]) -> TensorD
     return td
 
 
+def _runner_reward_info(task_result: TaskResult) -> dict[str, object]:
+    return {
+        "reward": task_result.reward,
+        "reward_valid": task_result.reward_valid,
+        "metrics": {} if task_result.accuracy is None else {"acc": task_result.accuracy},
+        "reward_context": dict(task_result.extra_info),
+    }
+
+
 def _attach_runner_reward_info(trajectories: list[Trajectory], task_result: TaskResult) -> list[Trajectory]:
     """Preserve runner scoring context separately from final reward metrics."""
-    task_metrics = {} if task_result.accuracy is None else {"acc": task_result.accuracy}
     return [
         replace(
             traj,
             extra_fields={
                 **traj.extra_fields,
-                "runner_reward_info": {
-                    "reward": task_result.reward,
-                    "metrics": dict(task_metrics),
-                    "reward_context": dict(task_result.extra_info),
-                },
+                "runner_reward_info": _runner_reward_info(task_result),
             },
         )
         for traj in trajectories
@@ -361,11 +365,7 @@ def _trajectory_to_reward_dataproto(trajectory, sample_fields, task_result: Task
         [
             {
                 **dict(sample_fields.get("extra_info") or {}),
-                "runner_reward_info": {
-                    "reward": task_result.reward,
-                    "metrics": {} if task_result.accuracy is None else {"acc": task_result.accuracy},
-                    "reward_context": dict(task_result.extra_info),
-                },
+                "runner_reward_info": _runner_reward_info(task_result),
             }
         ],
         dtype=object,
@@ -399,6 +399,7 @@ class GatewayAgentFramework(AgentFramework):
         runner_registry: dict[str, _RunnerConfig],
         reward_loop_worker_handles=None,
         custom_reward_function_configured: bool = False,
+        worker_forwards_runner_reward: bool = False,
         processor=None,
         rollout_config=None,
         log_dir: str | None = None,
@@ -418,6 +419,8 @@ class GatewayAgentFramework(AgentFramework):
         }
         self.reward_loop_worker_handles = list(reward_loop_worker_handles) if reward_loop_worker_handles else None
         self._custom_reward_function_configured = custom_reward_function_configured
+        self._colocated_reward_model = False
+        self._worker_forwards_runner_reward = worker_forwards_runner_reward
         if self.reward_loop_worker_handles is None:
             logger.info("No streaming reward worker handles; using the non-streaming reward path")
         self._processor = processor
@@ -450,12 +453,37 @@ class GatewayAgentFramework(AgentFramework):
         reward_loop_worker_handles=None,
     ) -> GatewayAgentFramework:
         framework_kwargs = cls._parse_framework_config(config)
-        return cls(
+        framework = cls(
             gateway_manager=gateway_manager,
             processor=processor,
             reward_loop_worker_handles=reward_loop_worker_handles,
             **framework_kwargs,
         )
+        framework._configure_reward_source(config)
+        return framework
+
+    def _configure_reward_source(self, config) -> None:
+        self._colocated_reward_model = bool(
+            OmegaConf.select(config, "reward.reward_model.enable", default=False)
+            and not OmegaConf.select(config, "reward.reward_model.enable_resource_pool", default=True)
+        )
+        # The built-in worker adapter postprocesses the runner score rather than replacing it.
+        path = OmegaConf.select(config, "reward.custom_reward_function.path")
+        name = OmegaConf.select(config, "reward.custom_reward_function.name", default="compute_score")
+        if not path or name not in ("score_from_runner_result", "compute_score"):
+            return
+        # VERL's configured kwargs replace call-time arguments, including the entire runner payload.
+        reward_kwargs = OmegaConf.select(config, "reward.custom_reward_function.reward_kwargs") or {}
+        if "extra_info" in reward_kwargs:
+            return
+        if path.startswith("pkg://"):
+            self._worker_forwards_runner_reward = (
+                path.removeprefix("pkg://").replace("/", ".") == "uni_agent.framework.task_runner"
+            )
+        else:
+            self._worker_forwards_runner_reward = (
+                Path(path.removeprefix("file://")).resolve() == Path(__file__).with_name("task_runner.py").resolve()
+            )
 
     @classmethod
     def _parse_framework_config(cls, config) -> dict[str, object]:
@@ -850,6 +878,7 @@ class GatewayAgentFramework(AgentFramework):
                 session_index=session_index,
                 global_steps=global_steps,
                 sampling_params=sampling_params,
+                partition_id=partition_id,
             )
             if not trajectories:
                 raise RuntimeError(f"empty trajectories for uid={uid} session_index={session_index}")
@@ -887,6 +916,7 @@ class GatewayAgentFramework(AgentFramework):
         session_index: int,
         global_steps: int | None,
         sampling_params: dict[str, object],
+        partition_id: str = "train",
     ) -> tuple[list[Trajectory], dict[str, object]]:
         # Lazy-init semaphores on first use and rebind if the running loop
         # changed: asyncio.Semaphore binds to the loop at construction, but
@@ -920,6 +950,7 @@ class GatewayAgentFramework(AgentFramework):
                 runner_name=runner_name,
                 runner_config=runner_config,
                 sampling_params=sampling_params,
+                partition_id=partition_id,
             )
 
         runner_semaphore = self._runner_semaphores.get(runner_name)
@@ -936,6 +967,7 @@ class GatewayAgentFramework(AgentFramework):
                 runner_name=runner_name,
                 runner_config=runner_config,
                 sampling_params=sampling_params,
+                partition_id=partition_id,
             )
 
     async def _run_agent_episode(
@@ -948,6 +980,7 @@ class GatewayAgentFramework(AgentFramework):
         runner_name: str,
         runner_config: _RunnerConfig,
         sampling_params: dict[str, object],
+        partition_id: str = "train",
     ) -> tuple[list[Trajectory], dict[str, object]]:
         """Run one AgentRunner episode inside a Framework-created Gateway session."""
         session_id = f"session-sample-{sample_index}-rollout-{session_index}-{uuid4().hex}"
@@ -1070,6 +1103,16 @@ class GatewayAgentFramework(AgentFramework):
                 await self.gateway_manager.abort_session(session_id)
                 raise
 
+            uses_runner_reward = self._worker_forwards_runner_reward or not self._uses_reward_worker(task_result)
+            # Only runner scores written to float32 rm_scores need this fallback.
+            # API reporting and independent workers can consume the original scalar.
+            if (
+                uses_runner_reward
+                and task_result.reward is not None
+                and abs(task_result.reward) > torch.finfo(torch.float32).max
+            ):
+                task_result = replace(task_result, reward=0.0, accuracy=None, reward_valid=False)
+
             # Make the Runner's canonical result visible to postprocessors before
             # they filter or reorder trajectories.  These fields are the
             # Framework-owned trajectory representation of the session result;
@@ -1086,7 +1129,17 @@ class GatewayAgentFramework(AgentFramework):
                     for trajectory in session_trajectories
                 ]
 
-            if self._trajectory_postprocessor is not None:
+            if (
+                partition_id == "train"
+                and not task_result.reward_valid
+                and not self._colocated_reward_model
+                and uses_runner_reward
+            ):
+                logger.info("session %s: excluding invalid runner reward from training", session_id)
+                if run_dir is not None:
+                    dropped_trajectories.extend(session_trajectories)
+                session_trajectories = []
+            elif self._trajectory_postprocessor is not None:
                 session_trajectories = await self._apply_trajectory_postprocessor(session_trajectories, task_result)
 
             if not session_trajectories:
@@ -1178,6 +1231,11 @@ class GatewayAgentFramework(AgentFramework):
             # that is the expected outcome.
             pass
 
+    def _uses_reward_worker(self, task_result: TaskResult) -> bool:
+        return bool(self.reward_loop_worker_handles) and (
+            self._custom_reward_function_configured or task_result.reward is None
+        )
+
     async def _select_reward_source(
         self,
         session_trajectories: list[Trajectory],
@@ -1190,7 +1248,7 @@ class GatewayAgentFramework(AgentFramework):
         reward and then RewardLoopWorker scoring. Returns ``(annotations,
         source)``; both are ``None`` when no reward source is available.
         """
-        if self.reward_loop_worker_handles and self._custom_reward_function_configured:
+        if self._uses_reward_worker(task_result):
             annotations = await self._score_trajectories(
                 session_trajectories,
                 sample_fields,
@@ -1200,9 +1258,6 @@ class GatewayAgentFramework(AgentFramework):
         elif task_result.reward is not None:
             annotations = [(float(task_result.reward), {}) for _ in session_trajectories]
             reward_source = "agent_runner"
-        elif self.reward_loop_worker_handles:
-            annotations = await self._score_trajectories(session_trajectories, sample_fields, task_result)
-            reward_source = "reward_loop_worker"
         else:
             annotations = None
             reward_source = None

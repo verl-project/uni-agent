@@ -517,7 +517,7 @@ async def test_none_agent_runner_result_uses_empty_task_result_for_trajectory_sc
     )
 
     runner_reward_info = worker.compute_score.calls[0].non_tensor_batch["extra_info"][0]["runner_reward_info"]
-    assert runner_reward_info == {"reward": None, "metrics": {}, "reward_context": {}}
+    assert runner_reward_info == {"reward": None, "reward_valid": True, "metrics": {}, "reward_context": {}}
     assert trajectories[0].reward_score == 0.42
     assert trajectories[0].reward_metrics == {"trajectory_score": 0.42}
 
@@ -651,6 +651,7 @@ async def test_reward_worker_processes_runner_reward_info_and_owns_final_metrics
             "index": 3,
             "runner_reward_info": {
                 "reward": 0.5,
+                "reward_valid": True,
                 "metrics": {"acc": 1.0},
                 "reward_context": {"case_id": "case-1", "nested": {"values": [1]}},
             },
@@ -1329,7 +1330,7 @@ async def test_tq_nests_acc_under_reward_extra_info(fake_tq):
     assert extra_fields == [
         {
             "reward_extra_info": {"acc": 1.0},
-            "runner_reward_info": {"reward": 0.5, "metrics": {"acc": 1.0}, "reward_context": {}},
+            "runner_reward_info": {"reward": 0.5, "reward_valid": True, "metrics": {"acc": 1.0}, "reward_context": {}},
         }
     ]
 
@@ -1901,6 +1902,7 @@ async def test_score_trajectories_dispatches_only_final_trajectory():
             "case_id": "case-1",
             "runner_reward_info": {
                 "reward": 0.9,
+                "reward_valid": True,
                 "metrics": {"acc": 1.0},
                 "reward_context": {"index": "from-reward-context"},
             },
@@ -2042,6 +2044,7 @@ async def test_runner_reward_context_survives_tq_without_changing_training_field
     for extra in tu.get(batch["fields"], "extra_fields"):
         assert extra["runner_reward_info"] == {
             "reward": 0.75,
+            "reward_valid": True,
             "metrics": {"acc": 0.5},
             "reward_context": context,
         }
@@ -2186,3 +2189,318 @@ async def test_prompt_failure_counts_requested_sessions(fake_tq, monkeypatch):
     stats = await framework._run_batch_rollouts(prompts, global_steps=7, partition_id="train", num_sessions=8)
     assert stats["num_failed_sessions"] == 4
     assert stats["num_failed_uids"] == 2
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize("validate", [False, True])
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"exception_info": {"exception_type": "VerifierExecutionError"}},
+        {"verifier_result": {"rewards": {"reward": 1e40}}},
+        {"verifier_result": {"rewards": {"reward": -1e40}}},
+    ],
+)
+async def test_harbor_invalid_trial_is_not_a_training_zero(tmp_path, fake_tq, validate, payload):
+    from uni_agent.tasks.harbor.reward import task_result_from_harbor_trial
+
+    async def runner(**kwargs):
+        return task_result_from_harbor_trial(
+            payload,
+            trial_dir=tmp_path,
+            cli_exit_code=0,
+            stdout="",
+            stderr="",
+            elapsed=0.1,
+        )
+
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(runner)},
+        gateway_manager=_FakeGatewayManager({"session-sample-0-rollout-0": [_trajectory()]}),
+        log_dir=str(tmp_path),
+        n=1,
+        val_n=1,
+    )
+    prompts = _build_prompts(count=1, global_steps=7, validate=validate)
+    if validate:
+        await framework.generate_sequences(prompts)
+        assert len(fake_tq.batch_puts) == 1
+        assert fake_tq.batch_puts[0]["fields"]["rm_scores"][0].sum().item() == 0.0
+    else:
+        with pytest.raises(RuntimeError, match="All rollouts failed"):
+            await framework.generate_sequences(prompts)
+        assert fake_tq.batch_puts == []
+        assert fake_tq.puts[-1]["tag"]["status"] == "failure"
+        assert list(tmp_path.rglob("dropped_trajectory.json"))
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize("score", [0, 1])
+async def test_harbor_keeps_valid_sibling(tmp_path, fake_tq, score):
+    from uni_agent.tasks.harbor.reward import task_result_from_harbor_trial
+
+    async def runner(*, session, **kwargs):
+        payload = {"verifier_result": {"rewards": {"reward": score}}}
+        if session.session_id.startswith("session-sample-0-rollout-1-"):
+            payload = {}
+        return task_result_from_harbor_trial(
+            payload,
+            trial_dir=tmp_path,
+            cli_exit_code=0,
+            stdout="",
+            stderr="",
+            elapsed=0.1,
+        )
+
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(runner)},
+        gateway_manager=_FakeGatewayManager({f"session-sample-0-rollout-{i}": [_trajectory()] for i in range(2)}),
+        n=2,
+    )
+    await framework.generate_sequences(_build_prompts(count=1, global_steps=7, validate=False))
+    assert [put["keys"] for put in fake_tq.batch_puts] == [["uid-0_0_0"]]
+    assert fake_tq.batch_puts[0]["fields"]["rm_scores"][0].sum().item() == score
+    assert fake_tq.puts[-1]["tag"]["status"] == "finished"
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.parametrize(
+    ("exception", "score", "exit_code", "allow", "eligible"),
+    [
+        ("AgentTimeoutError", 1, 0, False, False),
+        ("AgentTimeoutError", 1, 0, True, True),
+        ("AgentTimeoutError", 0, 0, True, True),
+        ("AgentTimeoutError", None, 0, True, False),
+        ("AgentTimeoutError", 1, 1, True, False),
+        ("VerifierExecutionError", 1, 0, True, False),
+        (None, float("nan"), 0, False, False),
+        (None, float("inf"), 0, False, False),
+        (None, float.fromhex("0x1.fffffep+127"), 0, False, True),
+        (None, 10**400, 0, False, False),
+        (None, None, 0, False, False),
+    ],
+)
+def test_harbor_reward_validity(tmp_path, exception, score, exit_code, allow, eligible):
+    from uni_agent.tasks.harbor.reward import task_result_from_harbor_trial
+
+    payload = {"verifier_result": {"rewards": {"reward": score}}}
+    if exception:
+        payload["exception_info"] = {"exception_type": exception}
+    result = task_result_from_harbor_trial(
+        payload,
+        trial_dir=tmp_path,
+        cli_exit_code=exit_code,
+        stdout="",
+        stderr="",
+        elapsed=1,
+        accept_scored_timeouts=allow,
+    )
+    assert result.finished is (False if exception == "AgentTimeoutError" else None)
+    assert result.reward_valid is eligible
+    assert result.reward == (score if eligible else 0.0)
+    if exception:
+        assert result.extra_info["eval_report"]["exception"]["exception_type"] == exception
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize("validate", [False, True])
+@pytest.mark.parametrize("source", ["custom", "colocated", "fallback"])
+async def test_invalid_runner_reward_preserves_external_scoring(tmp_path, fake_tq, validate, source):
+    from uni_agent.tasks.harbor.reward import task_result_from_harbor_trial
+
+    seen = []
+
+    class Score:
+        async def remote(self, data):
+            seen.append(data.non_tensor_batch["extra_info"][0]["runner_reward_info"])
+            return {"reward_score": 0.75}
+
+    class Worker:
+        compute_score = Score()
+
+    async def runner(**kwargs):
+        if source == "fallback":
+            return TaskResult(reward=None, reward_valid=False)
+        return task_result_from_harbor_trial({}, trial_dir=tmp_path, cli_exit_code=0, stdout="", stderr="", elapsed=0.1)
+
+    colocated = source == "colocated"
+    config = (
+        {"reward_model": {"enable": True, "enable_resource_pool": False}}
+        if colocated
+        else {"custom_reward_function": {"path": "pkg://custom_reward.py"}}
+    )
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(runner)},
+        gateway_manager=_FakeGatewayManager({"session-sample-0-rollout-0": [_trajectory()]}),
+        reward_loop_worker_handles=None if colocated else [Worker()],
+        reward_config={} if source == "fallback" else config,
+        n=1,
+        val_n=1,
+    )
+    await framework.generate_sequences(_build_prompts(count=1, global_steps=7, validate=validate))
+    assert len(fake_tq.batch_puts) == 1
+    if not colocated:
+        assert seen[0]["reward_valid"] is False
+    # Colocated scoring replaces the placeholder later in the trainer.
+    assert fake_tq.batch_puts[0]["fields"]["rm_scores"][0].sum().item() == (0.0 if colocated else 0.75)
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "path,name",
+    [
+        ("pkg://uni_agent.framework.task_runner", "score_from_runner_result"),
+        ("pkg://uni_agent.framework.task_runner", "compute_score"),
+        ("pkg://uni_agent/framework/task_runner", "compute_score"),
+        ("file://uni_agent/framework/task_runner.py", "compute_score"),
+        (None, "compute_score"),
+    ],
+)
+@pytest.mark.parametrize("validate,valid", [(False, False), (True, False), (False, True)])
+async def test_runner_reward_adapter_respects_validity(fake_tq, path, name, validate, valid):
+    from uni_agent.framework import task_runner
+
+    class Score:
+        async def remote(self, data):
+            result = getattr(task_runner, name)(
+                data_source="harbor",
+                solution_str="",
+                ground_truth=None,
+                extra_info=data.non_tensor_batch["extra_info"][0],
+            )
+            return {"reward_score": result["score"]}
+
+    async def runner(**kwargs):
+        return TaskResult(reward=0.0, reward_valid=valid)
+
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(runner)},
+        gateway_manager=_FakeGatewayManager({"session-sample-0-rollout-0": [_trajectory()]}),
+        reward_loop_worker_handles=[types.SimpleNamespace(compute_score=Score())],
+        reward_config={"custom_reward_function": {"path": path, "name": name}},
+    )
+    prompts = _build_prompts(count=1, global_steps=7, validate=validate)
+    if path is None:
+        framework = GatewayAgentFramework(
+            framework.gateway_manager,
+            runner_registry=framework.runner_registry,
+            rollout_config=framework._rollout_config,
+            reward_loop_worker_handles=framework.reward_loop_worker_handles,
+            custom_reward_function_configured=True,
+            worker_forwards_runner_reward=True,
+        )
+    if valid or validate:
+        await framework.generate_sequences(prompts)
+        assert fake_tq.batch_puts[0]["fields"]["rm_scores"][0].sum().item() == 0.0
+    else:
+        with pytest.raises(RuntimeError, match="All rollouts failed"):
+            await framework.generate_sequences(prompts)
+        assert fake_tq.batch_puts == []
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mask", [False, True])
+async def test_scored_timeout_respects_unfinished_mask(tmp_path, fake_tq, mask):
+    from uni_agent.tasks.harbor.reward import task_result_from_harbor_trial
+
+    async def runner(**kwargs):
+        return task_result_from_harbor_trial(
+            {"exception_info": {"exception_type": "AgentTimeoutError"}, "verifier_result": {"rewards": {"reward": 1}}},
+            trial_dir=tmp_path,
+            cli_exit_code=0,
+            stdout="",
+            stderr="",
+            elapsed=1,
+            accept_scored_timeouts=True,
+        )
+
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(runner)},
+        gateway_manager=_FakeGatewayManager(
+            {"session-sample-0-rollout-0": [_trajectory(response_ids=[20, 21], response_mask=[1, 1])]}
+        ),
+        mask_unfinished_episode=mask,
+    )
+    await framework.generate_sequences(_build_prompts(count=1, global_steps=7, validate=False))
+    fields = fake_tq.batch_puts[0]["fields"]
+    assert fields["rm_scores"][0].sum().item() == 1.0
+    assert fields["loss_mask"][0].tolist() == ([0, 0] if mask else [1, 1])
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.parametrize("score", [1e40, -1e40])
+def test_harbor_preserves_large_finite_score_for_reporting(tmp_path, score):
+    from uni_agent.tasks.harbor.reward import task_result_from_harbor_trial
+
+    result = task_result_from_harbor_trial(
+        {"verifier_result": {"rewards": {"reward": score}}},
+        trial_dir=tmp_path,
+        cli_exit_code=0,
+        stdout="",
+        stderr="",
+        elapsed=0.1,
+    )
+    assert result.extra_info["eval_completed"] is True
+    assert result.extra_info["eval_report"]["error"] is None
+    assert result.reward == result.accuracy == score
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize("override", [False, True])
+async def test_runner_reward_adapter_uses_configured_extra_info(fake_tq, override):
+    from omegaconf import OmegaConf
+
+    from verl.trainer.ppo.reward import get_custom_reward_fn
+
+    config = {
+        "custom_reward_function": {
+            "path": "pkg://uni_agent.framework.task_runner",
+            "name": "score_from_runner_result",
+            "reward_kwargs": {"extra_info": {"runner_reward_info": {"reward": 0.75, "metrics": {}}}},
+        }
+    }
+    if not override:
+        config["custom_reward_function"]["reward_kwargs"] = {"data_source": "other"}
+    score = get_custom_reward_fn(OmegaConf.create({"reward": config}))
+
+    class Score:
+        async def remote(self, data):
+            result = score(
+                data_source="harbor",
+                solution_str="",
+                ground_truth=None,
+                extra_info=data.non_tensor_batch["extra_info"][0],
+            )
+            return {"reward_score": result["score"]}
+
+    async def runner(**kwargs):
+        return TaskResult(reward=0.0, reward_valid=False)
+
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(runner)},
+        gateway_manager=_FakeGatewayManager({"session-sample-0-rollout-0": [_trajectory()]}),
+        reward_loop_worker_handles=[types.SimpleNamespace(compute_score=Score())],
+        reward_config=config,
+    )
+    prompts = _build_prompts(count=1, global_steps=7, validate=False)
+    if override:
+        await framework.generate_sequences(prompts)
+        assert fake_tq.batch_puts[0]["fields"]["rm_scores"][0].sum().item() == 0.75
+    else:
+        with pytest.raises(RuntimeError, match="All rollouts failed"):
+            await framework.generate_sequences(prompts)
+        assert fake_tq.batch_puts == []
