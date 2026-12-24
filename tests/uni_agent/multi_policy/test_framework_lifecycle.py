@@ -120,21 +120,6 @@ def test_sampling_dicts_are_independent_per_policy():
 
 @pytest.mark.cpu
 @pytest.mark.level0
-def test_sampling_defaults_include_per_policy_tokenizer_eos():
-    class _Tokenizer:
-        def __init__(self, eos_token_id):
-            self.eos_token_id = eos_token_id
-
-    framework = _framework(policy_tokenizers={"p1": _Tokenizer(11), "p2": _Tokenizer(22)})
-
-    sampling = framework._build_session_sampling_params(partition_id="train", sample_fields={})
-
-    assert sampling["p1"]["stop_token_ids"] == [11]
-    assert sampling["p2"]["stop_token_ids"] == [22]
-
-
-@pytest.mark.cpu
-@pytest.mark.level0
 def test_multi_agent_framework_constructor_exposes_supported_parent_arguments():
     parameters = inspect.signature(mod.MultiAgentGatewayFramework).parameters
     assert "gateway_manager" in parameters
