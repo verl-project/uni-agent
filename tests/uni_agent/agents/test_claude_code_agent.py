@@ -131,16 +131,10 @@ def test_ensure_claude_requires_binary_on_path_after_install():
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.parametrize(
-    "system_contents,expected_system_prompt",
-    [
-        ([], ""),
-        ([None], ""),
-        ([""], ""),
-        ([" \n"], ""),
-        (["  Follow the task rules.\n"], "  Follow the task rules.\n"),
-    ],
+    "system_contents",
+    [[], [None], [""], [" \n"], ["  Follow the task rules.\n"]],
 )
-def test_run_forwards_workdir(system_contents, expected_system_prompt):
+def test_run_does_not_forward_system_message_by_default(system_contents):
     config = ClaudeCodeConfig(
         model=ModelConfig(
             base_url="https://ark.example/api/compatible",
@@ -169,11 +163,55 @@ def test_run_forwards_workdir(system_contents, expected_system_prompt):
     argv = sandbox.exec_calls[0]["argv"]
     assert argv[:2] == ["claude", "-p"]
     assert argv[2] == "fix the bug"
-    if expected_system_prompt:
-        assert argv.count("--system-prompt") == 1
-        assert argv[argv.index("--system-prompt") + 1] == expected_system_prompt
-    else:
-        assert "--system-prompt" not in argv
+    assert "--system-prompt" not in argv
+    assert argv[argv.index("--model") + 1] == "policy"
+    assert argv[argv.index("--permission-mode") + 1] == "bypassPermissions"
+    assert "--bare" not in argv
+    assert "--no-session-persistence" not in argv
+    assert "--disable-slash-commands" in argv
+    assert "--append-system-prompt" not in argv
+    assert "--dangerously-skip-permissions" not in argv
+    disallowed_tools = argv[argv.index("--disallowedTools") + 1].split(",")
+    assert set(disallowed_tools) == {"Agent", "Task", "WebFetch", "WebSearch", "AskUserQuestion"}
+    assert sandbox.exec_calls[0]["env"]["ANTHROPIC_BASE_URL"] == "https://ark.example/api/compatible"
+    assert "ANTHROPIC_API_KEY" not in sandbox.exec_calls[0]["env"]
+    assert sandbox.exec_calls[0]["env"]["ANTHROPIC_AUTH_TOKEN"] == "ark-test-api-key"
+    assert sandbox.exec_calls[0]["env"]["CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS"] == "1"
+    assert sandbox.exec_calls[0]["env"]["CLAUDE_CODE_ATTRIBUTION_HEADER"] == "0"
+    assert sandbox.exec_calls[0]["env"]["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
+    assert sandbox.exec_calls[0]["env"]["CLAUDE_CODE_SKIP_PROMPT_HISTORY"] == "1"
+    assert sandbox.exec_calls[0]["env"]["CLAUDE_CODE_DISABLE_TERMINAL_TITLE"] == "1"
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_run_forwards_system_message_when_enabled():
+    config = ClaudeCodeConfig(
+        model=ModelConfig(
+            base_url="https://ark.example/api/compatible",
+            api_key="ark-test-api-key",
+            model_name="policy",
+        ),
+        run_timeout=123.0,
+        forward_system_prompt=True,
+    )
+    sandbox = _FakeSandbox(probe_results=[0])
+
+    result = asyncio.run(
+        ClaudeCodeAgent(config).run(
+            sandbox=sandbox,
+            messages=[
+                {"role": "system", "content": "  Follow the task rules.\n"},
+                {"role": "user", "content": "fix the bug"},
+            ],
+            workdir="/testbed",
+        )
+    )
+
+    assert result.finished is True
+    argv = sandbox.exec_calls[0]["argv"]
+    assert argv.count("--system-prompt") == 1
+    assert argv[argv.index("--system-prompt") + 1] == "  Follow the task rules.\n"
     assert argv[argv.index("--model") + 1] == "policy"
     assert argv[argv.index("--permission-mode") + 1] == "bypassPermissions"
     assert "--bare" not in argv
@@ -223,28 +261,37 @@ def test_run_accepts_user_only_message_without_rewriting(extra_args):
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.parametrize(
-    "messages,extra_args,error",
+    "messages,extra_args,forward_system_prompt,error",
     [
-        ([{"role": "system", "content": []}, {"role": "user", "content": "Fix"}], [], "text system messages"),
+        (
+            [{"role": "system", "content": []}, {"role": "user", "content": "Fix"}],
+            [],
+            False,
+            "text system messages",
+        ),
         (
             [{"role": "system", "content": "Rules"}, {"role": "user", "content": "Fix"}],
             ["--system-prompt", "Other"],
+            True,
             "conflict",
         ),
         (
             [{"role": "system", "content": "Rules"}, {"role": "user", "content": "Fix"}],
             ["--system-prompt-file=rules.txt"],
+            True,
             "conflict",
         ),
-        ([], [], "non-empty user prompt"),
-        ([{"role": "user"}], [], "non-empty user prompt"),
-        ([{"role": "user", "content": " \n"}], [], "non-empty user prompt"),
-        ([{"role": "user", "content": []}], [], "text user messages"),
+        ([], [], False, "non-empty user prompt"),
+        ([{"role": "user"}], [], False, "non-empty user prompt"),
+        ([{"role": "user", "content": " \n"}], [], False, "non-empty user prompt"),
+        ([{"role": "user", "content": []}], [], False, "text user messages"),
     ],
 )
-def test_run_rejects_invalid_prompt(messages, extra_args, error):
+def test_run_rejects_invalid_prompt(messages, extra_args, forward_system_prompt, error):
     config = ClaudeCodeConfig(
-        model=ModelConfig(base_url="http://gateway/v1", model_name="policy"), extra_args=extra_args
+        model=ModelConfig(base_url="http://gateway/v1", model_name="policy"),
+        extra_args=extra_args,
+        forward_system_prompt=forward_system_prompt,
     )
     sandbox = _FakeSandbox(probe_results=[])
     with pytest.raises(ValueError, match=error):
