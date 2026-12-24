@@ -14,6 +14,7 @@ import json
 import logging
 import math
 import os
+import re
 import shlex
 import threading
 import time
@@ -803,8 +804,20 @@ class GKEAgentSandbox(Sandbox):
         except Exception:
             logger.warning("failed to stop an expired GKEAgentSandbox", exc_info=True)
 
+    _DEAD_POD_ERROR_RE: ClassVar[re.Pattern[str]] = re.compile(
+        r"handshake status 404|container not found|pods?\b.*\bnot found|is not valid for pod",
+        re.IGNORECASE,
+    )
+
     async def is_alive(self) -> bool:
         return self._handle is not None and not self._expired
+
+    def _is_fatal_exec_error(self, exc: BaseException) -> bool:
+        if isinstance(exc, TimeoutError):
+            return False
+        if getattr(exc, "status", None) == 404:
+            return True
+        return bool(self._DEAD_POD_ERROR_RE.search(str(exc)))
 
     async def open_shell(self, *, cwd: str | None = None, env: dict[str, str] | None = None) -> _Shell:
         return _Shell(self, cwd=cwd, env=env)

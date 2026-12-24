@@ -111,6 +111,10 @@ Tool state belongs to the Tool instance, not the Sandbox:
 
 - `stateful_shell` owns a persistent tmux channel, so cwd, exports, and background jobs survive between calls.
 - `str_replace_editor` owns host-side edit history while files live in the Sandbox.
+  For remote sandboxes with high per-exec RTT (such as `GKEAgentSandbox`), you can opt into 1-RTT remote execution via the tool spec:
+  `{"name": "str_replace_editor", "enable_remote_execution": True}`.
+  When enabled, `start()` uploads a stdlib helper once and verifies `python3`; images without `python3` fall back to the default host multi-RTT path at startup, and encoded payloads larger than 48 KiB route to the host path before running any remote command.
+  Remote single-link replacements atomically publish a new inode preserving mode and ownership (POSIX ACLs and xattrs are not preserved); hard-linked files and writable files in non-writable directories are updated in place.
 - `submit` and `finish` are stateless control tools.
 
 All Tool instances in one Toolbox share the same Sandbox filesystem.

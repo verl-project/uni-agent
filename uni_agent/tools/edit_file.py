@@ -1,35 +1,52 @@
 """``str_replace_editor``: view / create / edit files over the sandbox data plane.
 
-A host-side file editor (view / create / str_replace / insert / undo_edit): all I/O
-goes through ``sandbox.read_file`` / ``sandbox.write_file`` (not the local FS), so it
-drives any provider, and undo history lives on the tool instance (``self._history``),
-not in the container. Command messages are kept stable so the model sees consistent
-behaviour across rollouts.
+By default, all I/O goes through ``sandbox.read_file`` / ``sandbox.write_file`` on
+the host so any sandbox provider works out of the box. When
+``enable_remote_execution=True`` is configured via :class:`EditFileToolConfig`,
+:meth:`EditFileTool.start` uploads the standalone pure-stdlib helper
+``_edit_file_core.py`` once into a dedicated runtime directory inside the sandbox
+and subsequent calls execute in a single sandbox ``exec`` round trip, sharing the
+exact same editing logic as the host path.
 """
 
 from __future__ import annotations
 
+import asyncio
+import base64
 import json
+import logging
 import os
-import re
+import posixpath
+import uuid
 from collections import defaultdict
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from uni_agent.sandbox.base import ExecResult, Sandbox
+
+from . import _edit_file_core as core
+from ._edit_file_core import (
+    ALLOWED_COMMANDS,
+    DEFAULT_RUNTIME_DIR,
+    LINE_ENDING,
+    MAX_RESPONSE_LEN,
+    SNIPPET_LINES,
+    TRUNCATED_MESSAGE,
+)
 from .base import Tool, ToolError, ToolResult, register_tool
 
 if TYPE_CHECKING:
     from uni_agent.sandbox import SandboxBackend
 
-SNIPPET_LINES = 4
-LINE_ENDING = re.compile(r"\r\n|\r|\n")
-MAX_RESPONSE_LEN = 16000
-TRUNCATED_MESSAGE = (
-    "<response clipped><NOTE>To save on context only part of this file has been shown to you. "
-    "You should retry this tool after you have searched inside the file "
-    "with `grep -n` in order to find the line numbers of what you are looking for.</NOTE>"
-)
+logger = logging.getLogger(__name__)
+
+# Matches sandbox/base.py's single-exec base64 argv cap (48 KiB) so large payloads
+# stay well below kernel MAX_ARG_STRLEN and route through the host path before exec.
+_MAX_INLINE_PAYLOAD_BYTES = 48 * 1024
+_CORE_SCRIPT_PATH = Path(__file__).with_name("_edit_file_core.py")
+_CORE_SCRIPT_BYTES = _CORE_SCRIPT_PATH.read_bytes()
 
 DESCRIPTION = """
 Custom editing tool for viewing, creating and editing files
@@ -44,6 +61,17 @@ Notes for using the `str_replace` command:
 * If the `old_str` parameter is not unique in the file, the replacement will not be performed. Make sure to include enough context in `old_str` to make it unique
 * The `new_str` parameter should contain the edited lines that should replace the `old_str`
 """.strip()  # noqa: E501
+
+__all__ = [
+    "DESCRIPTION",
+    "EditFileTool",
+    "EditFileToolConfig",
+    "LINE_ENDING",
+    "MAX_RESPONSE_LEN",
+    "SNIPPET_LINES",
+    "StrReplaceEditorArguments",
+    "TRUNCATED_MESSAGE",
+]
 
 
 class StrReplaceEditorArguments(BaseModel):
@@ -84,58 +112,63 @@ class StrReplaceEditorArguments(BaseModel):
             return value
 
 
-def _as_lf(text: str) -> str:
-    return text.replace("\r\n", "\n").replace("\r", "\n")
+class EditFileToolConfig(BaseModel):
+    """Construction kwargs for ``str_replace_editor``."""
+
+    enable_remote_execution: bool = Field(
+        default=False,
+        description=(
+            "Upload the standalone editor script once during Tool.start() and execute "
+            "each edit command in a single sandbox exec round trip."
+        ),
+    )
+    remote_runtime_dir: str = Field(
+        default=DEFAULT_RUNTIME_DIR,
+        description="Directory inside the sandbox holding the uploaded editor script and replay markers.",
+    )
+    transport_retries: int = Field(
+        default=1,
+        ge=0,
+        description="Number of idempotent retries on transient sandbox transport failures in remote mode.",
+    )
+    retry_backoff_s: float = Field(
+        default=1.0,
+        ge=0.0,
+        description="Base backoff in seconds between idempotent retries in remote mode.",
+    )
+
+    model_config = ConfigDict(extra="forbid")
 
 
-def _file_lines(text: str) -> list[str]:
-    """A terminator ends its line. Consecutive terminators preserve real blank lines."""
-    lines = LINE_ENDING.split(text)
-    if lines[-1] == "":
-        lines.pop()
-    return lines
+def _parse_remote_response(res: ExecResult) -> dict[str, Any] | None:
+    if res.exit_code != 0 or not res.stdout:
+        return None
+    try:
+        parsed = json.loads(res.stdout)
+    except ValueError:
+        return None
+    if not isinstance(parsed, dict) or "kind" not in parsed or "text" not in parsed:
+        return None
+    return parsed
 
 
-def _splice(raw: str, start: int, start_line: int, old: str, new: str) -> str:
-    """Apply an edit located in the LF view to the original text. All offsets are zero-based."""
-    if "\r" not in raw:
-        return raw[:start] + new + raw[start + len(old) :]
-
-    # Each CRLF occupies one more character on disk than in the view.
-    endings = LINE_ENDING.findall(raw)
-    matched = endings[start_line : start_line + old.count("\n")]
-    raw_start = start + endings[:start_line].count("\r\n")
-    raw_end = raw_start + len(old) + matched.count("\r\n")
-
-    # Reuse each matched separator in order. Extra breaks repeat the last one,
-    # or inherit the preceding line's ending (the first ending at start of file).
-    local_ending = matched[-1] if matched else endings[max(0, start_line - 1)]
-    first, *remaining = new.split("\n")
-    parts = [raw[:raw_start], first]
-    for index, line in enumerate(remaining):
-        ending = matched[index] if index < len(matched) else local_ending
-        parts.extend((ending, line))
-    parts.append(raw[raw_end:])
-
-    chunks: list[str] = []
-    for part in filter(None, parts):
-        # A bare CR and an LF brought together by the edit must still mean two breaks.
-        if chunks and chunks[-1].endswith("\r") and part.startswith("\n"):
-            chunks.append("\n")
-        chunks.append(part)
-    return "".join(chunks)
+def _is_missing_script_error(res: ExecResult, script_path: str) -> bool:
+    """Whether python3 exited with code 2 before running because ``script_path`` was deleted."""
+    if res.transport_error or res.exit_code != 2:
+        return False
+    err = res.stderr or ""
+    err_lower = err.lower()
+    return script_path in err and ("can't open file" in err_lower or "no such file or directory" in err_lower)
 
 
-def _make_output(lines: list[str], file_descriptor: str, init_line: int = 1) -> str:
-    """``cat -n`` style numbering (1-based ``init_line``), truncated if huge.
-
-    Show LF, CRLF and CR as logical line breaks, preserving tabs and spaces for matching.
-    """
-    content = "\n".join(lines)
-    if len(content) > MAX_RESPONSE_LEN:
-        lines = (content[:MAX_RESPONSE_LEN] + TRUNCATED_MESSAGE).split("\n")
-    numbered = "".join(f"{i:6}\t{line}\n" for i, line in enumerate(lines, init_line))
-    return f"Here's the result of running `cat -n` on {file_descriptor}:\n{numbered}"
+def _is_missing_python3_error(res: ExecResult) -> bool:
+    """Whether a startup healthcheck failure means ``python3`` is unavailable rather than a transport drop."""
+    if res.exit_code != 127:
+        return False
+    err = (res.stderr or "").lower()
+    return "python3" in err and (
+        "no such file or directory" in err or "executable file not found" in err or "not found" in err
+    )
 
 
 @register_tool("str_replace_editor")
@@ -143,14 +176,78 @@ class EditFileTool(Tool):
     name = "str_replace_editor"
     description = DESCRIPTION
     args_model = StrReplaceEditorArguments
+    config_model = EditFileToolConfig
+
+    config: EditFileToolConfig
 
     def __init__(self, sandbox: SandboxBackend, **kwargs: Any) -> None:
         super().__init__(sandbox, **kwargs)
         # remote path -> stack of previous contents (newest last); the editor's
         # undo state, kept here in the harness rather than inside the container.
         self._history: dict[str, list[str]] = defaultdict(list)
+        self._instance_id: str = uuid.uuid4().hex[:12]
+        self._remote_dir: str = posixpath.join(self.config.remote_runtime_dir, self._instance_id)
+        self._remote_script_path: str = posixpath.join(self._remote_dir, "edit_file_core.py")
+        self._remote_marker_dir: str = posixpath.join(self._remote_dir, "markers")
+        self._remote_started: bool = False
+        self._remote_available: bool = False
+        self._remote_dir_created: bool = False
+        self._prev_token: str | None = None
 
-    # ----- data-plane helpers -----
+    # ----- lifecycle -----
+    async def start(self) -> None:
+        if not self.config.enable_remote_execution or self._remote_started:
+            return
+        self._remote_dir_created = True
+        await self.sandbox.write_file(self._remote_script_path, _CORE_SCRIPT_BYTES)
+        probe = await self.sandbox.exec(["python3", self._remote_script_path, "--healthcheck"])
+        self._remote_started = True
+        if probe.exit_code == 0 and not probe.transport_error:
+            try:
+                ok = isinstance(json.loads(probe.stdout), dict) and json.loads(probe.stdout).get("ok") is True
+            except ValueError:
+                ok = False
+            if ok:
+                self._remote_available = True
+                return
+        if probe.transport_error and not _is_missing_python3_error(probe):
+            # Let Toolbox.__aenter__ retry transient startup failures cleanly;
+            # keep _remote_dir_created=True so rollback close() cleans up the uploaded script.
+            self._remote_started = False
+            raise RuntimeError(
+                f"str_replace_editor remote start failed (exit={probe.exit_code}): {probe.stderr.strip()}"
+            )
+        logger.warning(
+            "str_replace_editor remote execution disabled for this sandbox: python3 healthcheck failed "
+            "(exit=%s, stderr=%r); using host-side file operations.",
+            probe.exit_code,
+            probe.stderr.strip()[:160],
+        )
+        self._remote_available = False
+
+    async def close(self) -> None:
+        needs_cleanup = self._remote_started or self._remote_dir_created
+        self._remote_started = False
+        self._remote_available = False
+        self._prev_token = None
+        if not needs_cleanup:
+            return
+        try:
+            res = await self.sandbox.exec(["rm", "-rf", self._remote_dir], timeout=10.0)
+        except Exception:
+            logger.debug("str_replace_editor failed to clean remote dir %r", self._remote_dir, exc_info=True)
+            return
+        if not res.transport_error and res.exit_code == 0:
+            self._remote_dir_created = False
+        else:
+            logger.debug(
+                "str_replace_editor failed to clean remote dir %r (exit=%s, transport_error=%s)",
+                self._remote_dir,
+                res.exit_code,
+                res.transport_error,
+            )
+
+    # ----- host data-plane helpers -----
     @staticmethod
     async def _exists(sandbox: SandboxBackend, path: str) -> bool:
         return (await sandbox.exec(["test", "-e", path])).exit_code == 0
@@ -176,31 +273,173 @@ class EditFileTool(Tool):
     async def _apply(self, args: dict[str, Any]) -> str:
         sandbox = self.sandbox
         try:
-            args = StrReplaceEditorArguments(**args).model_dump()
+            parsed = StrReplaceEditorArguments(**args).model_dump()
         except ValidationError as exc:
-            details = "; ".join(
-                f"`{'.'.join(str(p) for p in err['loc'])}`: {err['msg']}" for err in exc.errors()
-            )
+            details = "; ".join(f"`{'.'.join(str(p) for p in err['loc'])}`: {err['msg']}" for err in exc.errors())
             return f"Invalid arguments for str_replace_editor: {details}"
-        command = args.get("command")
-        path = args.get("path")
+        command = parsed.get("command")
+        path = parsed.get("path")
         if not command:
             raise ToolError("Parameter `command` is required.")
         if not path:
             raise ToolError("Parameter `path` is required.")
 
+        if self.config.enable_remote_execution:
+            if not self._remote_started:
+                await self.start()
+            if self._remote_available:
+                return await self._apply_remote(sandbox, command, path, parsed)
+        return await self._apply_host(sandbox, command, path, parsed)
+
+    # ----- remote 1-RTT path -----
+    async def _exec_remote_once(self, sandbox: SandboxBackend, argv: list[str], *, retries: int) -> ExecResult:
+        backoff_s = self.config.retry_backoff_s
+        if isinstance(sandbox, Sandbox):
+            return await sandbox.exec_idempotent(
+                argv,
+                retries=retries,
+                backoff_s=backoff_s,
+                is_valid=lambda res: (
+                    _parse_remote_response(res) is not None or _is_missing_script_error(res, self._remote_script_path)
+                ),
+            )
+        # Structural SandboxBackend mocks that do not subclass Sandbox.
+        attempts = max(0, int(retries)) + 1
+        last: ExecResult | None = None
+        for attempt in range(attempts):
+            last = await sandbox.exec(argv)
+            if not last.transport_error and (
+                _parse_remote_response(last) is not None or _is_missing_script_error(last, self._remote_script_path)
+            ):
+                return last
+            if attempt < attempts - 1 and backoff_s > 0:
+                await asyncio.sleep(backoff_s * (attempt + 1))
+        assert last is not None
+        return last
+
+    async def _exec_remote(
+        self, sandbox: SandboxBackend, argv: list[str], *, allow_reupload_after_retry: bool = False
+    ) -> ExecResult:
+        # Execute attempt 1 directly so we know for certain whether the helper vanished BEFORE
+        # any ambiguous transport failure could have committed a mutation.
+        first = await sandbox.exec(argv)
+        if not first.transport_error and _parse_remote_response(first) is not None:
+            return first
+        if _is_missing_script_error(first, self._remote_script_path):
+            # Agent wiped the runtime directory in an earlier turn (e.g. ``rm -rf /tmp/*``);
+            # attempt 1 failed before python3 ran our script, so re-uploading once is provably safe.
+            logger.warning(
+                "str_replace_editor remote helper %r was removed; re-uploading once.",
+                self._remote_script_path,
+            )
+            self._remote_dir_created = True
+            await sandbox.write_file(self._remote_script_path, _CORE_SCRIPT_BYTES)
+            return await self._exec_remote_once(sandbox, argv, retries=self.config.transport_retries)
+
+        remaining_retries = max(0, int(self.config.transport_retries))
+        if remaining_retries == 0:
+            return first
+        if self.config.retry_backoff_s > 0:
+            await asyncio.sleep(self.config.retry_backoff_s)
+        res = await self._exec_remote_once(sandbox, argv, retries=remaining_retries - 1)
+        if _is_missing_script_error(res, self._remote_script_path):
+            if allow_reupload_after_retry:
+                logger.warning(
+                    "str_replace_editor remote helper %r was removed during read-only retry; re-uploading once.",
+                    self._remote_script_path,
+                )
+                self._remote_dir_created = True
+                await sandbox.write_file(self._remote_script_path, _CORE_SCRIPT_BYTES)
+                return await self._exec_remote_once(sandbox, argv, retries=self.config.transport_retries)
+            raise RuntimeError(
+                "str_replace_editor remote helper vanished after an ambiguous mutating attempt; "
+                "refusing to resend without replay markers."
+            )
+        return res
+
+    async def _apply_remote(self, sandbox: SandboxBackend, command: str, path: str, parsed: dict[str, Any]) -> str:
+        if command not in ALLOWED_COMMANDS:
+            return (
+                f"Unrecognized command `{command}`. "
+                "The allowed commands for the str_replace_editor are: "
+                "`view`, `create`, `str_replace`, `insert`, `undo_edit`"
+            )
+
+        payload: dict[str, Any] = {
+            "command": command,
+            "path": path,
+            "marker_dir": self._remote_marker_dir,
+            "prev_token": self._prev_token,
+        }
+        token: str | None = None
+        if command == "view":
+            payload["view_range"] = parsed.get("view_range")
+        else:
+            token = uuid.uuid4().hex
+            payload["token"] = token
+            if command == "create":
+                payload["file_text"] = parsed.get("file_text")
+            elif command == "str_replace":
+                payload["old_str"] = parsed.get("old_str")
+                payload["new_str"] = parsed.get("new_str")
+            elif command == "insert":
+                payload["insert_line"] = parsed.get("insert_line")
+                payload["new_str"] = parsed.get("new_str")
+            elif command == "undo_edit":
+                payload["undo_text"] = self._history[path][-1] if self._history.get(path) else None
+
+        encoded = base64.b64encode(json.dumps(payload).encode("utf-8")).decode("ascii")
+        if len(encoded) > _MAX_INLINE_PAYLOAD_BYTES:
+            # Payload exceeds the safe single-exec argv cap; route cleanly to the host path
+            # BEFORE invoking any remote command (provably zero remote side effects).
+            return await self._apply_host(sandbox, command, path, parsed)
+
+        res = await self._exec_remote(
+            sandbox,
+            ["python3", self._remote_script_path, encoded],
+            allow_reupload_after_retry=(command == "view"),
+        )
+        resp = _parse_remote_response(res)
+        if resp is None:
+            # Never fall back to _apply_host after an ambiguous remote execution failure:
+            # a mutating command may already have committed before the transport dropped.
+            detail = (res.stderr or res.stdout or "").strip()
+            raise RuntimeError(f"remote str_replace_editor {command} {path!r} failed (exit={res.exit_code}): {detail}")
+
+        kind = resp["kind"]
+        text = str(resp["text"])
+        if kind == "tool_error":
+            raise ToolError(text)
+        if kind == "runtime_error":
+            raise RuntimeError(text)
+
+        if resp.get("changed"):
+            if command in ("create", "str_replace", "insert"):
+                old_content = resp.get("old_content")
+                self._history[path].append(old_content if isinstance(old_content, str) else "")
+            elif command == "undo_edit" and self._history.get(path):
+                self._history[path].pop()
+            if token is not None:
+                self._prev_token = token
+        elif self._prev_token is not None:
+            # Remote execution already pruned the previously acknowledged token.
+            self._prev_token = None
+        return text
+
+    # ----- host multi-RTT path (default) -----
+    async def _apply_host(self, sandbox: SandboxBackend, command: str, path: str, parsed: dict[str, Any]) -> str:
         invalid = await self._validate_path(command, sandbox, path)
         if invalid is not None:
             return invalid
 
         if command == "view":
-            return await self._view(sandbox, path, args.get("view_range"))
+            return await self._view(sandbox, path, parsed.get("view_range"))
         if command == "create":
-            return await self._create(sandbox, path, args.get("file_text"))
+            return await self._create(sandbox, path, parsed.get("file_text"))
         if command == "str_replace":
-            return await self._str_replace(sandbox, path, args.get("old_str"), args.get("new_str"))
+            return await self._str_replace(sandbox, path, parsed.get("old_str"), parsed.get("new_str"))
         if command == "insert":
-            return await self._insert(sandbox, path, args.get("insert_line"), args.get("new_str"))
+            return await self._insert(sandbox, path, parsed.get("insert_line"), parsed.get("new_str"))
         if command == "undo_edit":
             return await self._undo_edit(sandbox, path)
         return (
@@ -214,15 +453,8 @@ class EditFileTool(Tool):
             return f"The path `{path}` ends with `/`. The `create` command requires a file path."
         exists = await self._exists(sandbox, path)
         is_dir = await self._is_dir(sandbox, path) if exists else False
-        if not exists and command != "create":
-            return f"The path `{path}` does not exist. Please provide a valid path."
-        if exists and command == "create":
-            return f"File already exists at: `{path}`. Cannot overwrite files using command `create`."
-        if is_dir and command != "view":
-            return f"The path `{path}` is a directory and only the `view` command can be used on directories"
-        return None
+        return core.validate_path_state(command, path, exists=exists, is_dir=is_dir)
 
-    # ----- commands -----
     async def _view(self, sandbox: SandboxBackend, path: str, view_range: list[int] | None) -> str:
         if await self._is_dir(sandbox, path):
             if view_range:
@@ -234,35 +466,7 @@ class EditFileTool(Tool):
                 f"Here's the files and directories up to 2 levels deep in `{path}`, "
                 f"excluding hidden items:\n{res.stdout}\n"
             )
-
-        file_lines = _file_lines(await self._read(sandbox, path))
-        init_line = 1
-        if view_range:
-            if len(view_range) != 2 or not all(isinstance(i, int) for i in view_range):
-                return "Invalid `view_range`. It should be a list of two integers."
-            n_lines = len(file_lines)
-            if not n_lines:
-                return f"Invalid `view_range`: {view_range}. The file is empty."
-            init_line, final_line = view_range
-            if init_line < 1 or init_line > n_lines:
-                return (
-                    f"Invalid `view_range`: {view_range}. Its first element `{init_line}` should be "
-                    f"within the range of lines of the file: {[1, n_lines]}"
-                )
-            if final_line > n_lines:
-                return (
-                    f"Invalid `view_range`: {view_range}. Its second element `{final_line}` should be "
-                    f"smaller than the number of lines in the file: `{n_lines}`"
-                )
-            if final_line != -1 and final_line < init_line:
-                return (
-                    f"Invalid `view_range`: {view_range}. Its second element `{final_line}` should be "
-                    f"larger or equal than its first `{init_line}`"
-                )
-            final_line = n_lines if final_line == -1 else final_line
-            file_lines = file_lines[init_line - 1 : final_line]
-
-        return _make_output(file_lines, str(path), init_line=init_line)
+        return core.format_view_file(path, await self._read(sandbox, path), view_range)
 
     async def _create(self, sandbox: SandboxBackend, path: str, file_text: str | None) -> str:
         if file_text is None:
@@ -274,95 +478,29 @@ class EditFileTool(Tool):
         self._history[path].append("")
         return f"File created successfully at: {path}"
 
-    async def _str_replace(
-        self, sandbox: SandboxBackend, path: str, old_str: str | None, new_str: str | None
-    ) -> str:
+    async def _str_replace(self, sandbox: SandboxBackend, path: str, old_str: str | None, new_str: str | None) -> str:
         if not old_str:
             return "Parameter `old_str` is required for command: str_replace and must be a non-empty string."
         file_content = await self._read(sandbox, path)
-        displayed = _as_lf(file_content)
-        target = _as_lf(old_str)
-        replacement = _as_lf(new_str or "")
-        start = displayed.find(target)
-        if start == -1:
-            message = f"No replacement was performed, old_str `{old_str}` did not appear verbatim in {path}."
-            if target.expandtabs() in displayed.expandtabs():
-                message += (
-                    " It does match when tabs are expanded to spaces, so the tabs and spaces in old_str "
-                    "differ from those in the file. Use the same whitespace as in the file."
-                )
-            return message
-        replacement_line = displayed.count("\n", 0, start)
-        second = displayed.find(target, start + 1)
-        if second != -1:
-            second_line = replacement_line + displayed.count("\n", start, second)
-            return (
-                f"No replacement was performed. Multiple occurrences of old_str `{old_str}` "
-                f"(first two start on lines {replacement_line + 1} and {second_line + 1}). Please ensure it is unique"
-            )
-        if replacement == target:
-            return f"No replacement was performed, old_str `{old_str}` is the same as new_str `{new_str}`."
-
-        new_file_content = _splice(file_content, start, replacement_line, target, replacement)
+        new_file_content, msg = core.compute_str_replace(path, file_content, old_str, new_str)
+        if new_file_content is None:
+            return msg
         await sandbox.write_file(path, new_file_content)
         self._history[path].append(file_content)
+        return msg
 
-        start_line = max(1, replacement_line + 1 - SNIPPET_LINES)
-        end_line = replacement_line + 1 + SNIPPET_LINES + replacement.count("\n")
-        snippet = _file_lines(new_file_content)[start_line - 1 : end_line]
-
-        success_msg = f"The file {path} has been edited. "
-        success_msg += _make_output(snippet, f"a snippet of {path}", start_line)
-        success_msg += "Review the changes and make sure they are as expected. Edit the file again if necessary."
-        return success_msg
-
-    async def _insert(
-        self, sandbox: SandboxBackend, path: str, insert_line: int | None, new_str: str | None
-    ) -> str:
+    async def _insert(self, sandbox: SandboxBackend, path: str, insert_line: int | None, new_str: str | None) -> str:
         if insert_line is None:
             return "Parameter `insert_line` is required for command: insert"
         if new_str is None:
             return "Parameter `new_str` is required for command: insert"
-
         file_text = await self._read(sandbox, path)
-        file_lines = _file_lines(file_text)
-        n_lines = len(file_lines)
-
-        if insert_line < 0 or insert_line > n_lines:
-            return (
-                f"Invalid `insert_line` parameter: {insert_line}. "
-                f"It should be within the range of lines of the file: {[0, n_lines]}"
-            )
-
-        inserted = _as_lf(new_str)
-        addition = inserted + "\n"
-        preceding_breaks = insert_line
-        if insert_line == n_lines and file_text and not file_text.endswith(("\r", "\n")):
-            # The original last line needs a terminator before the first inserted line.
-            preceding_breaks -= 1
-            addition = "\n" + addition
-        start = sum(map(len, file_lines[:insert_line])) + preceding_breaks
-        new_file = _splice(file_text, start, preceding_breaks, "", addition)
+        new_file, msg = core.compute_insert(path, file_text, insert_line, new_str)
+        if new_file is None:
+            return msg
         await sandbox.write_file(path, new_file)
         self._history[path].append(file_text)
-
-        snippet_start = max(0, insert_line - SNIPPET_LINES)
-        snippet = (
-            file_lines[snippet_start:insert_line]
-            + inserted.split("\n")
-            + file_lines[insert_line : insert_line + SNIPPET_LINES]
-        )
-        success_msg = f"The file {path} has been edited. "
-        success_msg += _make_output(
-            snippet,
-            "a snippet of the edited file",
-            snippet_start + 1,
-        )
-        success_msg += (
-            "Review the changes and make sure they are as expected (correct indentation, no duplicate lines, etc). "
-            "Edit the file again if necessary."
-        )
-        return success_msg
+        return msg
 
     async def _undo_edit(self, sandbox: SandboxBackend, path: str) -> str:
         if not self._history.get(path):
@@ -370,4 +508,4 @@ class EditFileTool(Tool):
         old_text = self._history[path][-1]
         await sandbox.write_file(path, old_text)
         self._history[path].pop()
-        return f"Last edit to {path} undone successfully. {_make_output(_file_lines(old_text), str(path))}"
+        return core.format_undo_output(path, old_text)
