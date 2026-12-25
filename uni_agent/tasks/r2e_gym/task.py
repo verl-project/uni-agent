@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Mapping
+from typing import Any
 
-from pydantic import Field
+from pydantic import Field, model_validator
+
+from uni_agent.sandbox.base import SandboxConfig
 
 from ..base import Task, TaskConfig, TaskResult
 from ..registry import register_task
@@ -121,6 +125,33 @@ class R2EGymTaskConfig(TaskConfig):
     )
     setup_timeout: float = Field(default=300.0, description="R2E image normalization timeout in seconds.")
     eval_timeout: float = Field(default=300.0, description="R2E test timeout in seconds.")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _resolve_metadata_docker_image(cls, values: Any) -> Any:
+        if not isinstance(values, Mapping):
+            return values
+        metadata = values.get("metadata")
+        if not isinstance(metadata, Mapping):
+            return values
+        docker_image = metadata.get("docker_image")
+        if not docker_image:
+            return values
+
+        sandbox = values.get("sandbox")
+        if isinstance(sandbox, Mapping):
+            if sandbox.get("image") is not None:
+                return values
+            resolved = dict(values)
+            resolved["sandbox"] = {**sandbox, "image": str(docker_image)}
+            return resolved
+        if isinstance(sandbox, SandboxConfig) and sandbox.image is None:
+            resolved = dict(values)
+            resolved["sandbox"] = SandboxConfig.model_validate(
+                {**sandbox.model_dump(by_alias=True), "image": str(docker_image)}
+            )
+            return resolved
+        return values
 
 
 @register_task("r2e_gym")
