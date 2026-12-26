@@ -2137,6 +2137,38 @@ async def test_runner_failure_aborts_session_without_finalizing(fake_tq):
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.asyncio
+async def test_ray_task_runner_is_not_rerun_after_its_worker_dies(tmp_path, fake_tq, session_tq_schema):
+    """A runner whose Ray worker dies fails its session; Ray must not re-run it in the same session.
+
+    A re-run would start a second attempt against a Gateway session that still holds the dead attempt's
+    chain, so the session would finalize with both attempts' trajectories, all scored with the re-run's result.
+    """
+    attempts_path = tmp_path / "attempts"
+    runtime = _FakeGatewayManager({"session-sample-0-rollout-0": [_trajectory()]})
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={
+            "runner": {
+                "runner_fqn": "tests.uni_agent.support.worker_killing_runner",
+                "runner_kwargs": {"attempts_path": str(attempts_path)},
+                "dispatch_mode": "ray_task",
+            }
+        },
+        gateway_manager=runtime,
+    )
+
+    with pytest.raises(RuntimeError, match="All rollouts failed"):
+        await framework.generate_sequences(_build_prompts(count=1))
+
+    assert attempts_path.read_text().splitlines() == ["attempt"]
+    assert runtime.created_sessions == runtime.aborted_sessions
+    assert runtime.finalized_sessions == []
+    assert fake_tq.batch_puts == []
+    assert [put["tag"]["status"] for put in _session_puts(fake_tq)] == ["running", "failure"]
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
 @pytest.mark.parametrize("validate", [False, True])
 async def test_per_prompt_rollout_n_generates_only_requested_prefix(fake_tq, session_tq_schema, validate):
     counts = [1, 3]
