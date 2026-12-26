@@ -8,7 +8,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from uni_agent.sandbox.base import ExecResult
+from uni_agent.sandbox.base import ExecResult, SandboxConfig
+from uni_agent.tasks import get_task
 from uni_agent.tasks.r2e_gym import reward, task
 
 PASSING_OUTPUT = "=== short test summary info ===\nPASSED r2e_tests/test_fix.py::test_fix\n"
@@ -222,3 +223,58 @@ def test_r2e_setup_fails_when_held_out_tests_resolve_to_tracked_files(tmp_path):
     assert setup.returncode != 0
     assert "cannot hide held-out R2E-Gym tests" in setup.stderr
     assert (testbed / "suite" / "test_fix.py").read_text() == "def test_fix(): pass\n"
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_r2e_config_resolves_metadata_docker_image_before_image_map():
+    raw = {
+        "name": "r2e_gym",
+        "sandbox": {
+            "provider": "docker",
+            "image_map": [{"from": "namanjain12/**", "to": "mirror.example.com/r2e/**"}],
+        },
+        "metadata": {
+            "instance_id": "repo__abc",
+            "docker_image": "namanjain12/repo_final:abc123",
+        },
+    }
+
+    built = get_task(raw)
+
+    assert built.config.sandbox.image == "mirror.example.com/r2e/repo_final:abc123"
+    assert "image" not in raw["sandbox"]
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_r2e_config_keeps_explicit_sandbox_image_over_metadata_docker_image():
+    built = get_task(
+        {
+            "name": "r2e_gym",
+            "sandbox": {
+                "provider": "docker",
+                "image": "namanjain12/explicit_final:def456",
+                "image_map": [{"from": "namanjain12/**", "to": "mirror.example.com/r2e/**"}],
+            },
+            "metadata": {
+                "instance_id": "repo__abc",
+                "docker_image": "namanjain12/fallback_final:abc123",
+            },
+        }
+    )
+
+    assert built.config.sandbox.image == "mirror.example.com/r2e/explicit_final:def456"
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_r2e_config_populates_sandbox_config_instance_from_metadata_docker_image():
+    sandbox_cfg = SandboxConfig(provider="docker")
+    cfg = task.R2EGymTaskConfig(
+        sandbox=sandbox_cfg,
+        metadata={"instance_id": "repo__abc", "docker_image": "namanjain12/repo_final:abc123"},
+    )
+
+    assert cfg.sandbox.image == "namanjain12/repo_final:abc123"
+    assert sandbox_cfg.image is None
