@@ -1,0 +1,58 @@
+# Jiuwenswarm Agent image.
+#
+# Contains a self-contained Python runtime at /opt/jiuwenswarm with
+# workswarm (jiuwenswarm) + all dependencies. When mounted into a sandbox
+# at /opt/jiuwenswarm, the agent can be invoked via:
+#
+#   bash /opt/jiuwenswarm/bin/run_agent.sh <task_config.json>
+#
+# Uses python-build-standalone for maximum portability across different
+# glibc versions (built against older glibc, forward-compatible).
+#
+# Build:
+#   docker build -f Dockerfile.jiuwenswarm -t jiuwenswarm:0.7 .
+#
+# The openjiuwen dependency is a git dep from gitcode.com, so the builder
+# stage needs git + network access.
+
+# Mirror Docker Hub for image access on this host.
+FROM m.daocloud.io/docker.io/library/debian:bookworm-slim AS builder
+
+ARG PBS_RELEASE="20260602"
+ARG PBS_PYTHON="3.12.13"
+# The build script sets the Python archive architecture to match the host.
+ARG PBS_ARCH="aarch64"
+ARG PIP_INDEX_URL="https://mirrors.huaweicloud.com/repository/pypi/simple"
+ARG WORKSWARM_VERSION="0.2.6"
+
+# Install git + build deps for openjiuwen (git dependency from gitcode.com)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates wget git \
+    && rm -rf /var/lib/apt/lists/*
+
+# Download and extract python-build-standalone (stripped, 32MB)
+RUN wget -q \
+    "https://github.com/astral-sh/python-build-standalone/releases/download/${PBS_RELEASE}/cpython-${PBS_PYTHON}%2B${PBS_RELEASE}-${PBS_ARCH}-unknown-linux-gnu-install_only_stripped.tar.gz" \
+    -O /tmp/python.tar.gz \
+    && mkdir -p /opt/jiuwenswarm \
+    && tar -xzf /tmp/python.tar.gz -C /opt/jiuwenswarm --strip-components=1 \
+    && rm /tmp/python.tar.gz
+
+# Install workswarm (jiuwenswarm) + all dependencies (incl. openjiuwen from git)
+# Match upstream: filelock 4.0.2+ requires the acquiring asyncio task to release the lock.
+RUN /opt/jiuwenswarm/bin/pip install --no-cache-dir \
+    ${PIP_INDEX_URL:+-i ${PIP_INDEX_URL}} \
+    "workswarm==${WORKSWARM_VERSION}" "filelock==3.32.7"
+
+# Replace the old list_files recommendation with the deferred tool calling sequence.
+RUN sed -i 's|To search for files use glob or list_files instead of find or ls|For a deferred tool, first call tool_search, then execute it through tool_call. For example, after finding list_files, call tool_call with name=list_files and args.path=/testbed/data.|' \
+    /opt/jiuwenswarm/lib/python3.12/site-packages/jiuwenswarm/agents/harness/code/prompt/code_prompt_builder.py
+
+# Copy the in-sandbox runner script
+COPY run_agent.sh /opt/jiuwenswarm/bin/run_agent.sh
+
+# Final scratch image: files are at the image root level so that when
+# akernel_sdk.Mount(target="/opt/jiuwenswarm") overlays this image,
+# the files appear at /opt/jiuwenswarm/bin/run_agent.sh etc.
+FROM scratch
+COPY --from=builder /opt/jiuwenswarm /

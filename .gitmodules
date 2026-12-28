@@ -1,3 +1,9 @@
 [submodule "verl"]
 	path = verl
 	url = https://github.com/verl-project/verl.git
+[submodule "my/OfficeBench"]
+	path = my/dep/OfficeBench
+	url = https://github.com/zlwang-cs/OfficeBench.git
+[submodule "my/agent-dx"]
+	path = my/dep/agent-dx
+	url = https://github.com/openJiuwen-ai/agent-dx.git

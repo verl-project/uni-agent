@@ -1,0 +1,31 @@
+- name: officebench
+  officebench_root: my/dep/OfficeBench
+  sandbox:
+    provider: agent_dx
+    image: officebench:0.1
+    runtime_timeout: 1800
+    image_mounts:
+      - image: jiuwenswarm:0.7
+        mount_path: /opt/jiuwenswarm
+    sandbox_kwargs:
+      runtime: runsc
+      proxy_port: 38197
+      cpu: 2000
+      memory: 4096
+      cpu_limit: 8000
+      mem_limit: 12288
+      create_timeout: 600
+      schedule_timeout: 120
+  agent:
+    name: jiuwenswarm
+    run_timeout: 600
+    tool_script: /apps/jiuwenswarm/run_agent.sh
+  prompt_template:
+    - role: user
+      content: |-
+        Today is {date} ({weekday}). The current time is {time}. You are an AI assistant for user {username}.
+        Task files are in /testbed/data. Local email accounts are stored in /testbed/emails, and calendars in /testbed/calendar.
+
+        {problem_statement}
+
+        When finished, write the answer to /testbed/data/answer.txt. If the task is not a question, write None.

@@ -1,0 +1,20 @@
+id: officebench
+tools:
+  - file: officebench_command.py
+    class: OfficeBenchCommand
+    params: {app: calendar}
+  - file: officebench_command.py
+    class: OfficeBenchCommand
+    params: {app: excel}
+  - file: officebench_command.py
+    class: OfficeBenchCommand
+    params: {app: ocr}
+  - file: officebench_command.py
+    class: OfficeBenchCommand
+    params: {app: pdf}
+  - file: officebench_command.py
+    class: OfficeBenchCommand
+    params: {app: word}
+  - file: officebench_command.py
+    class: OfficeBenchCommand
+    params: {app: email}
