@@ -29,6 +29,7 @@ Long-horizon agent execution inevitably encounters external infrastructure fault
 - **Bounded session timeouts**: Configure `agent_runners.<name>.session_timeout_seconds` to cap wall-clock episode duration independently of agent-internal step limits.
 - **Two-stage cancellation**: When an episode times out or is cancelled, the Framework first cancels the runner gracefully so the `Task` can stop and tear down its `Sandbox`, and force-cancels unresponsive tasks after cleanup bounds expire so concurrency slots are reclaimed.
 - **Sibling isolation**: A crashed or timed-out episode aborts only its own Gateway session without discarding sibling rollouts in the same GRPO prompt group.
+- **One attempt per session**: With `dispatch_mode: ray_task`, a runner whose Ray worker dies is not retried by Ray. A retry would run in the same Gateway session and mix two attempts' trajectories, so the session fails instead.
 
 ## Trajectory Finalization & Packaging
 

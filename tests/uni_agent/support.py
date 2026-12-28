@@ -1,6 +1,8 @@
 import asyncio
 import json
 import logging
+import os
+import signal
 
 import torch
 
@@ -15,6 +17,17 @@ async def logging_runner(**kwargs):
 
 async def typed_result_runner(**kwargs):
     return TaskResult(reward=0.75, accuracy=1.0, finished=False)
+
+
+async def worker_killing_runner(*, attempts_path: str, **kwargs):
+    """Kill the Ray worker running this runner on its first attempt; succeed on any later attempt."""
+    with open(attempts_path, "a") as attempts:
+        attempts.write("attempt\n")
+    with open(attempts_path) as attempts:
+        first_attempt = len(attempts.readlines()) == 1
+    if first_attempt:
+        os.kill(os.getpid(), signal.SIGKILL)
+    return TaskResult(reward=1.0, accuracy=1.0, finished=True)
 
 
 class FakeTokenizer:

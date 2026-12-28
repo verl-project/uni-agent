@@ -123,7 +123,11 @@ def _log_scope(log_context: LogContext | None):
     return sample_logging.from_context(log_context)
 
 
-@ray.remote
+# max_retries=0: Ray would otherwise re-run the runner (3 times by default) when its worker process dies. The
+# re-run gets the same Gateway session, which still holds the dead attempt's chain, so the session would
+# finalize with trajectories from two attempts, all scored with the last attempt's result. Fail the session
+# instead; the parent aborts it like any other runner failure.
+@ray.remote(max_retries=0)
 def _run_agent_runner_ray_task(
     *,
     runner_fqn: str,
