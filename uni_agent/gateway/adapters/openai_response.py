@@ -104,6 +104,8 @@ def _content_to_text(content: Any, *, param: str) -> str:
             raise MalformedRequestError(f"Cannot convert Responses input_image to text at {param}")
         if "output" in content:
             return _content_to_text(content["output"], param=param)
+        if block_type is not None and not isinstance(block_type, str):
+            raise MalformedRequestError(f"Responses content type must be a string at {param}.type")
         if block_type in _TEXT_BLOCK_TYPES or block_type is None:
             return _content_to_text(content.get("text", content.get("content", "")), param=param)
         if block_type == "encrypted_content":
@@ -241,6 +243,8 @@ def _flatten_tool(
 ) -> tuple[list[dict[str, Any]], dict[str, str], dict[str, tuple[str | None, str]]]:
     """Build the parser-facing function view and remember original tool kinds."""
     tool_type = tool.get("type")
+    if not isinstance(tool_type, str):
+        raise MalformedRequestError("Responses tool type must be a string")
     if tool_type == "namespace":
         name = tool.get("name")
         nested_tools = tool.get("tools")
@@ -403,6 +407,8 @@ def _messages_from_input(payload: dict[str, Any]) -> list[dict[str, Any]]:
         if not isinstance(item, dict):
             raise MalformedRequestError(f"Each input item must be an object at {param}")
         item_type = item.get("type", "message")
+        if not isinstance(item_type, str):
+            raise MalformedRequestError(f"Responses input item type must be a string at {param}.type")
         if item_type in _SKIPPED_ITEM_TYPES:
             continue
         if item_type == "message":

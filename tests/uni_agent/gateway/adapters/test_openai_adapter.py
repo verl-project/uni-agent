@@ -8,6 +8,17 @@ ALLOWED_SAMPLING_KEYS = frozenset({"temperature", "top_p", "top_k", "max_tokens"
 
 @pytest.mark.cpu
 @pytest.mark.level0
+@pytest.mark.parametrize("payload", [[], None])
+def test_openai_rejects_non_object_body(payload):
+    from uni_agent.gateway.adapters.openai_chat import openai_to_internal
+    from uni_agent.gateway.adapters.types import MalformedRequestError
+
+    with pytest.raises(MalformedRequestError, match="JSON object"):
+        openai_to_internal(payload, base_sampling_params={}, allowed_sampling_keys=ALLOWED_SAMPLING_KEYS)
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
 @pytest.mark.parametrize(
     "limits", [{"max_tokens": 32}, {"max_completion_tokens": 32}, {"max_tokens": 32, "max_completion_tokens": 32}]
 )
