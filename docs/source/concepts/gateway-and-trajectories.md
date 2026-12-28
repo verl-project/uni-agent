@@ -175,9 +175,11 @@ generation prompt. The text before the closing tag becomes
 `content`, so it does not leak into the client-visible reply or the next
 assistant history turn. Completions without thinking markup keep the historical
 decode path for visible content, including special-token removal and trailing
-whitespace. Tool-call decoding strips trailing tokenizer EOS text from the
-parser-reported `content`; when an EOS suffix is removed, whitespace immediately
-before it is removed as well.
+whitespace. Tagged completions keep the think markers long enough to split, then
+drop the tokenizer's other special-token spellings from both visible content and
+reasoning while preserving surrounding whitespace. Tool-call decoding strips
+trailing tokenizer EOS text from the parser-reported `content`; when an EOS
+suffix is removed, whitespace immediately before it is removed as well.
 Adapters that expose reasoning (OpenAI `reasoning_content` and Anthropic
 `thinking` blocks) serialize this field; Anthropic clients can replay
 `thinking` blocks in history and the adapter maps them back to

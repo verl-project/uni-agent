@@ -110,9 +110,7 @@ def initialize_generation_prompt(processing_class, **apply_chat_template_kwargs)
     return with_generation_prompt[len(without_generation_prompt) :]
 
 
-def _split_generation_thinking_parts(
-    text: str, *, prompt_opens_thinking: bool
-) -> tuple[str | None, str, bool]:
+def _split_generation_thinking_parts(text: str, *, prompt_opens_thinking: bool) -> tuple[str | None, str, bool]:
     """Return ``(reasoning_content, visible_content, unclosed_thinking)``.
 
     Some reasoning templates (for example Qwen3.5) append ``<think>`` to the
@@ -634,6 +632,8 @@ class MessageCodec:
                     prompt_opens_thinking=self._generation_prompt_opens_thinking,
                 )
                 reasoning = reasoning or raw_reasoning
+                reasoning = self._strip_tokenizer_special_tokens(reasoning) if reasoning else None
+                visible_content = self._strip_tokenizer_special_tokens(visible_content)
                 message = {
                     "role": "assistant",
                     "content": visible_content,
@@ -666,6 +666,8 @@ class MessageCodec:
             response_text,
             prompt_opens_thinking=self._generation_prompt_opens_thinking,
         )
+        reasoning = self._strip_tokenizer_special_tokens(reasoning) if reasoning else None
+        visible_content = self._strip_tokenizer_special_tokens(visible_content)
         finish_reason = _FINISH_REASON_MAP.get(stop_reason, stop_reason) if stop_reason else "stop"
         message: dict[str, Any] = {"role": "assistant", "content": visible_content}
         if reasoning:
@@ -676,10 +678,44 @@ class MessageCodec:
 
     def _split_raw_thinking(self, response_ids: list[int]) -> tuple[str | None, str]:
         raw_text = self._tokenizer.decode(response_ids, skip_special_tokens=False)
-        return _split_generation_thinking(
+        reasoning, content = _split_generation_thinking(
             self._strip_trailing_stop_token(raw_text),
             prompt_opens_thinking=self._generation_prompt_opens_thinking,
         )
+        return (
+            self._strip_tokenizer_special_tokens(reasoning) if reasoning else None,
+            self._strip_tokenizer_special_tokens(content),
+        )
+
+    def _special_token_texts(self) -> list[str]:
+        """Return tokenizer special-token spellings, longest first."""
+        special_tokens = getattr(self._tokenizer, "all_special_tokens", None)
+        if special_tokens is None:
+            special_tokens = []
+            special_map = getattr(self._tokenizer, "special_tokens_map", None) or {}
+            for value in special_map.values():
+                special_tokens.extend(value if isinstance(value, list | tuple | set) else [value])
+            special_tokens.extend(getattr(self._tokenizer, "additional_special_tokens", None) or ())
+        texts: list[str] = []
+        for token in special_tokens:
+            text = getattr(token, "content", token)
+            if isinstance(text, str) and text and text not in texts:
+                texts.append(text)
+        return sorted(texts, key=len, reverse=True)
+
+    def _strip_tokenizer_special_tokens(self, text: str) -> str:
+        """Drop tokenizer special-token text from an already-split completion part.
+
+        Tagged completions decode with ``skip_special_tokens=False`` so the
+        think markers stay available for :func:`_split_generation_thinking_parts`.
+        Once reasoning and visible content are separated, remaining special
+        tokens must be removed to match the historical
+        ``skip_special_tokens=True`` visible output. Whitespace around a
+        removed token is preserved.
+        """
+        for token in self._special_token_texts():
+            text = text.replace(token, "")
+        return text
 
     def _eos_texts(self) -> list[str]:
         texts: list[str] = []
