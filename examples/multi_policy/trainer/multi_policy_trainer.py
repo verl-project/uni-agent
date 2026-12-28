@@ -1373,6 +1373,7 @@ class MultiPolicyTrainer:
         sample_uids: list[str] = []
         sample_turns: list[float] = []
         reward_values: list[float] = []
+        expected_acc_counts: dict[tuple[str, str], int] = {}
         reward_extra_infos: dict[str, list[Any]] = defaultdict(list)
         timing_raw: dict[str, Any] = {}
         self.timing_raw = timing_raw
@@ -1382,7 +1383,14 @@ class MultiPolicyTrainer:
             raw_prompts = batch_dict.get("raw_prompt")
             if raw_prompts is None:
                 raise ValueError("Validation batch must contain raw_prompt")
-            batch_dict["uid"] = np.array([str(uuid4()) for _ in range(len(raw_prompts))], dtype=object)
+            batch_size = len(raw_prompts)
+            batch_dict["uid"] = np.array([str(uuid4()) for _ in range(batch_size)], dtype=object)
+            # A failed session has no trajectory in TQ. Count requested rollouts before collecting role records.
+            sources = batch_dict.get("data_source", ["unknown"] * batch_size)
+            counts = batch_dict.get("__rollout_n__", [self.config.actor_rollout_ref.rollout.val_kwargs.n] * batch_size)
+            for uid, source, count in zip(batch_dict["uid"], sources, counts, strict=True):
+                expected_acc_counts[(str(source), str(uid))] = int(count)
+
             batch = tu.get_tensordict(batch_dict)
             tu.assign_non_tensor_data(batch, "global_steps", self.global_steps)
             tu.assign_non_tensor_data(batch, "validate", True)
@@ -1452,7 +1460,9 @@ class MultiPolicyTrainer:
             return {}
         metrics = {}
         try:
-            metrics.update(self._format_validation_metrics(data_sources, sample_uids, reward_extra_infos, sample_turns))
+            metrics.update(
+                self._format_validation_metrics(data_sources, sample_uids, reward_extra_infos, expected_acc_counts)
+            )
         except (ImportError, AttributeError):
             metrics = {}
         if not metrics:
@@ -1465,8 +1475,10 @@ class MultiPolicyTrainer:
         return metrics
 
     @staticmethod
-    def _format_validation_metrics(data_sources, sample_uids, reward_extra_infos, sample_turns):
-        structured = process_validation_metrics(data_sources, sample_uids, reward_extra_infos)
+    def _format_validation_metrics(data_sources, sample_uids, reward_extra_infos, expected_acc_counts):
+        structured = process_validation_metrics(
+            data_sources, sample_uids, reward_extra_infos, expected_acc_counts=expected_acc_counts
+        )
         metrics = {}
         for data_source, variables in structured.items():
             for variable, values in variables.items():
