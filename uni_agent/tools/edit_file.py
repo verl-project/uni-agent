@@ -265,6 +265,12 @@ class EditFileTool(Tool):
         except UnicodeDecodeError as exc:
             raise ToolError(f"The file `{path}` is not valid UTF-8 text.") from exc
 
+    def _is_protected_remote_path(self, path: str) -> bool:
+        """Fast lexical check blocking direct writes into this instance's remote runtime directory."""
+        norm_target = posixpath.normpath(path)
+        norm_dir = posixpath.normpath(self._remote_dir)
+        return norm_target == norm_dir or norm_target.startswith(norm_dir + "/")
+
     # ----- dispatch -----
     async def run(self, args: dict[str, Any], *, timeout: float | None = None) -> ToolResult:
         # Edits are cheap (a read + write over the data plane); `timeout` is accepted for interface parity, unused.
@@ -285,6 +291,8 @@ class EditFileTool(Tool):
             raise ToolError("Parameter `path` is required.")
 
         if self.config.enable_remote_execution:
+            if command != "view" and self._is_protected_remote_path(path):
+                raise ToolError(f"Refusing to modify protected str_replace_editor runtime path: `{path}`.")
             if not self._remote_started:
                 await self.start()
             if self._remote_available:
@@ -370,6 +378,8 @@ class EditFileTool(Tool):
             "path": path,
             "marker_dir": self._remote_marker_dir,
             "prev_token": self._prev_token,
+            "protected_dir": self._remote_dir,
+            "protected_script": self._remote_script_path,
         }
         token: str | None = None
         if command == "view":
@@ -390,8 +400,29 @@ class EditFileTool(Tool):
 
         encoded = base64.b64encode(json.dumps(payload).encode("utf-8")).decode("ascii")
         if len(encoded) > _MAX_INLINE_PAYLOAD_BYTES:
-            # Payload exceeds the safe single-exec argv cap; route cleanly to the host path
-            # BEFORE invoking any remote command (provably zero remote side effects).
+            # Payload exceeds the safe single-exec argv cap; verify symlink/hardlink target before
+            # routing cleanly to the host path (provably zero remote side effects).
+            if command != "view":
+                guard_check = await sandbox.exec(
+                    [
+                        "python3",
+                        "-c",
+                        (
+                            "import os,sys;"
+                            "p,d=sys.argv[1],sys.argv[2];"
+                            "rp,rd=os.path.realpath(p),os.path.realpath(d);"
+                            "hit=(os.path.commonpath([rp,rd])==rd or "
+                            "(os.path.exists(p) and os.path.isdir(rd) and "
+                            "any(os.path.isfile(os.path.join(rd,f)) and os.path.samefile(p,os.path.join(rd,f)) "
+                            "for f in os.listdir(rd))));"
+                            "print('1' if hit else '0')"
+                        ),
+                        path,
+                        self._remote_dir,
+                    ]
+                )
+                if guard_check.exit_code == 0 and guard_check.stdout.strip() == "1":
+                    raise ToolError(f"Refusing to modify protected str_replace_editor runtime path: `{path}`.")
             return await self._apply_host(sandbox, command, path, parsed)
 
         res = await self._exec_remote(

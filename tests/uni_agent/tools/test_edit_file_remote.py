@@ -1137,3 +1137,141 @@ async def test_view_directory_with_non_utf8_filename_uses_replacement(tmp_path: 
     assert res["kind"] == "result"
     assert "normal.txt" in res["text"]
     assert "\ufffd" in res["text"]
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_remote_editor_blocks_self_overwrite(tmp_path: Path) -> None:
+    """EditFileTool must refuse to mutate its own uploaded helper script or runtime directory
+    via direct paths, '..' traversal, symlinks, hard links, or large-payload host fallback."""
+    sb = _CountingLocalSandbox()
+    tool = EditFileTool(sb, enable_remote_execution=True, remote_runtime_dir=str(tmp_path / "rt"))
+    await tool.start()
+    try:
+        helper_path = Path(tool._remote_script_path)
+        original_bytes = helper_path.read_bytes()
+        exec_count_before = len(sb.exec_calls)
+
+        # 1. Direct edit on helper script (caught lexically on host with 0 sandbox execs).
+        with pytest.raises(ToolError, match="protected str_replace_editor runtime path"):
+            await tool.run(
+                {
+                    "command": "str_replace",
+                    "path": str(helper_path),
+                    "old_str": "SNIPPET_LINES = 4",
+                    "new_str": "SNIPPET_LINES = 99",
+                }
+            )
+        assert len(sb.exec_calls) == exec_count_before
+        assert helper_path.read_bytes() == original_bytes
+
+        # 2. Direct create inside markers/ and '..' traversal into runtime dir.
+        with pytest.raises(ToolError, match="protected str_replace_editor runtime path"):
+            await tool.run(
+                {
+                    "command": "create",
+                    "path": str(Path(tool._remote_marker_dir) / "injected.json"),
+                    "file_text": "{}",
+                }
+            )
+        traversal = f"{tool._remote_dir}/markers/../edit_file_core.py"
+        with pytest.raises(ToolError, match="protected str_replace_editor runtime path"):
+            await tool.run(
+                {
+                    "command": "insert",
+                    "path": traversal,
+                    "insert_line": 0,
+                    "new_str": "# pwned",
+                }
+            )
+        assert helper_path.read_bytes() == original_bytes
+
+        # 3. Symlink outside runtime dir pointing to helper script (caught in sandbox via realpath).
+        symlink_path = tmp_path / "link_to_helper.py"
+        symlink_path.symlink_to(helper_path)
+        with pytest.raises(ToolError, match="protected str_replace_editor runtime path"):
+            await tool.run(
+                {
+                    "command": "str_replace",
+                    "path": str(symlink_path),
+                    "old_str": "SNIPPET_LINES = 4",
+                    "new_str": "SNIPPET_LINES = 99",
+                }
+            )
+        assert helper_path.read_bytes() == original_bytes
+
+        # 4. Dangling symlink pointing to a new file inside runtime dir via create.
+        dangling = tmp_path / "dangling_into_rt.py"
+        dangling.symlink_to(Path(tool._remote_dir) / "injected.py")
+        with pytest.raises(ToolError, match="protected str_replace_editor runtime path"):
+            await tool.run(
+                {
+                    "command": "create",
+                    "path": str(dangling),
+                    "file_text": "print('nope')\n",
+                }
+            )
+        assert not (Path(tool._remote_dir) / "injected.py").exists()
+
+        # 5. Hard link outside runtime dir pointing to helper script (caught via os.path.samefile).
+        hardlink_path = tmp_path / "hardlink_to_helper.py"
+        os.link(helper_path, hardlink_path)
+        with pytest.raises(ToolError, match="protected str_replace_editor runtime path"):
+            await tool.run(
+                {
+                    "command": "str_replace",
+                    "path": str(hardlink_path),
+                    "old_str": "SNIPPET_LINES = 4",
+                    "new_str": "SNIPPET_LINES = 99",
+                }
+            )
+        assert helper_path.read_bytes() == original_bytes
+
+        # 6. Large payload (>48 KiB host fallback) through symlink to helper script is also blocked.
+        big_str = "x" * (60 * 1024)
+        with pytest.raises(ToolError, match="protected str_replace_editor runtime path"):
+            await tool.run(
+                {
+                    "command": "insert",
+                    "path": str(symlink_path),
+                    "insert_line": 0,
+                    "new_str": big_str,
+                }
+            )
+        assert helper_path.read_bytes() == original_bytes
+
+        # 7. Read-only view remains allowed and does not mutate the script.
+        view_res = await tool.run({"command": "view", "path": str(helper_path), "view_range": [1, 5]})
+        assert view_res.status == "ok"
+        assert helper_path.read_bytes() == original_bytes
+    finally:
+        await tool.close()
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_core_cli_protects_own_script_path_even_without_protected_dir(tmp_path: Path) -> None:
+    """Running the standalone helper via CLI refuses to overwrite __file__ even if protected_dir is omitted."""
+    import subprocess
+    import sys
+
+    copied = tmp_path / "edit_file_core.py"
+    copied.write_bytes(Path(core.__file__).read_bytes())
+    original = copied.read_bytes()
+    payload = {
+        "command": "str_replace",
+        "path": str(copied),
+        "old_str": "SNIPPET_LINES = 4",
+        "new_str": "SNIPPET_LINES = 99",
+        "token": "tok_self",
+        "marker_dir": str(tmp_path / "markers"),
+    }
+    encoded = base64.b64encode(json.dumps(payload).encode("utf-8")).decode("ascii")
+    proc = subprocess.run([sys.executable, str(copied), encoded], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0
+    resp = json.loads(proc.stdout)
+    assert resp["ok"] is False
+    assert resp["kind"] == "tool_error"
+    assert "protected str_replace_editor runtime path" in resp["text"]
+    assert copied.read_bytes() == original

@@ -873,6 +873,44 @@ def _run_edit(
         os.close(lock_fd)
 
 
+def _is_path_within(candidate: str, root: str) -> bool:
+    """Return True if ``candidate`` equals ``root`` or lies inside ``root``."""
+    try:
+        return os.path.commonpath([candidate, root]) == root
+    except ValueError:
+        return False
+
+
+def _is_protected_runtime_path(
+    path: str,
+    *,
+    protected_dir: str | None = None,
+    protected_script: str | None = None,
+) -> bool:
+    """Return True if ``path`` targets the protected remote runtime directory or helper script.
+
+    Checks normalized paths, symlink-resolved ``realpath`` (covering symlinks and ``..`` traversal),
+    and ``os.path.samefile`` against the helper script (covering hard links).
+    """
+    candidates = {os.path.abspath(path), os.path.realpath(path)}
+    if protected_dir:
+        roots = {os.path.abspath(protected_dir), os.path.realpath(protected_dir)}
+        for cand in candidates:
+            for root in roots:
+                if _is_path_within(cand, root):
+                    return True
+    if protected_script:
+        script_paths = {os.path.abspath(protected_script), os.path.realpath(protected_script)}
+        if candidates & script_paths:
+            return True
+        try:
+            if os.path.exists(path) and os.path.exists(protected_script) and os.path.samefile(path, protected_script):
+                return True
+        except OSError:
+            pass
+    return False
+
+
 def execute_request(payload: dict[str, Any]) -> dict[str, Any]:
     """Execute one serialized ``str_replace_editor`` request on the local filesystem."""
     command = payload["command"]
@@ -882,6 +920,22 @@ def execute_request(payload: dict[str, Any]) -> dict[str, Any]:
 
     if command == "view":
         return _run_view(path, payload.get("view_range"))
+
+    protected_dir = payload.get("protected_dir")
+    protected_script = payload.get("protected_script")
+    if _is_protected_runtime_path(
+        path,
+        protected_dir=str(protected_dir) if protected_dir else None,
+        protected_script=str(protected_script) if protected_script else None,
+    ):
+        return {
+            "ok": False,
+            "kind": "tool_error",
+            "text": f"Refusing to modify protected str_replace_editor runtime path: `{path}`.",
+            "changed": False,
+            "old_content": None,
+            "replayed": False,
+        }
 
     token = payload.get("token")
     if not _valid_token(token):
@@ -921,6 +975,7 @@ def _main(argv: list[str]) -> int:
         sys.stderr.write("usage: _edit_file_core.py <base64-json-payload>\n")
         return 2
     payload = json.loads(base64.b64decode(argv[1]).decode("utf-8"))
+    payload.setdefault("protected_script", os.path.realpath(__file__))
     result = execute_request(payload)
     sys.stdout.write(json.dumps(result))
     return 0
