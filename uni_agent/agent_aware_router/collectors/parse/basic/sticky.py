@@ -17,7 +17,7 @@
 Fed by ``CallbackTransport``, which packs each Balancer callback into a
 ``StatisticEvent``. The parser is stateless — it dispatches on the event
 type and emits a ``StickyUpdate``; the ``Collector`` applies it to the
-per-request store via ``DataStore``.
+request-state capability via the updater.
 
 Event → action mapping:
 - ``on_acquire(request_id, replica_id)``     → ``put`` (bind/refresh)
@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 class StickyParser(Parser):
     """Parse ``StatisticEvent`` → ``StickyUpdate`` for sticky bindings."""
 
-    def parse(self, raw_data: bytes | str | Any, node_id: str) -> StickyUpdate | None:
+    def parse(self, raw_data: bytes | str | Any, replica_id: str) -> StickyUpdate | None:
         """Dispatch on the event type; ignore non-event payloads."""
         if not isinstance(raw_data, StatisticEvent):
             return None

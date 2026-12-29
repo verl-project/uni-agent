@@ -48,3 +48,22 @@ The launcher defaults to the validated two-node configuration: 64 prompts per
 step, 8 responses per prompt, TP2/PP2/CP8 for training, and TP2 rollout replicas.
 These defaults remain overridable through the environment variables defined at
 the top of `run_train.sh`.
+
+## Python environment for SWE tasks
+
+Both task entries in [the OpenYuanrong configuration](task_config_claude_code_openyuanrong.yaml)
+prepend `/opt/miniconda3/envs/testbed/bin` and `/opt/miniconda3/bin` to the
+image's PATH. With the standard SWE image layout, `python -m pytest` uses the
+`testbed` interpreter and its installed packages. The second directory exposes
+the base `conda` executable.
+
+OpenYuanrong sets `CONDA_PREFIX` and `CONDA_DEFAULT_ENV` when creating the
+sandbox, so Claude Code and other sandbox commands inherit the same defaults.
+To check the interpreter from a Claude Code Bash tool call, run
+`python -c 'import sys; print(sys.executable)'` and `python -m pytest --version`.
+The interpreter should resolve under `/opt/miniconda3/envs/testbed/bin`.
+
+Selecting the interpreter through PATH skips Conda activation hooks. Both
+reward scripts explicitly activate `testbed` before running tests.
+If you use a different image layout, update the paths and environment variables
+together.

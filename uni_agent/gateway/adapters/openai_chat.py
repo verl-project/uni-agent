@@ -182,7 +182,7 @@ def _normalize_message(message: Any) -> dict[str, Any]:
         if not isinstance(name, str):
             raise MalformedRequestError("message.name must be a string")
         normalized["name"] = name
-    if "tool_calls" in message:
+    if message.get("tool_calls") is not None:
         normalized["tool_calls"] = _normalize_tool_calls(message["tool_calls"])
     if "tool_call_id" in message:
         normalized["tool_call_id"] = str(message["tool_call_id"])
@@ -205,6 +205,9 @@ def openai_to_internal(
     allowed_sampling_keys: frozenset[str],
 ) -> InternalGenerationRequest:
     """Lower an OpenAI chat-completions request into the internal request shape."""
+    if not isinstance(payload, dict):
+        raise MalformedRequestError("Request body must be a JSON object")
+
     # Capability gates: these OpenAI request features have no gateway/session
     # equivalent yet, so reject them before building the internal request.
     n_value = payload.get("n", 1)

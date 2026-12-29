@@ -118,10 +118,31 @@ MASK_UNFINISHED_EPISODE="${MASK_UNFINISHED_EPISODE:-True}"
 AGENT_LOG_DIR="${AGENT_LOG_DIR:-/home/${USER}/uni_agent_logs}"
 NUM_AGENT_WORKERS="${NUM_AGENT_WORKERS:-8}"
 
+# Optional pure postprocessor repetition filter (disabled by default). The
+# postprocessor derives model-token spans from response_mask and drops a
+# trajectory whose generated span trips the n-gram rule; no reward rewrite or
+# TransferQueue mask is applied. These thresholds match the reference detector
+# and fit the default RESPONSE_LENGTH=131072; tune them per dataset.
+REPETITION_DETECT_ENABLE="${REPETITION_DETECT_ENABLE:-False}"
+REPETITION_DETECT_NGRAM_SIZE="${REPETITION_DETECT_NGRAM_SIZE:-300}"
+REPETITION_DETECT_WINDOW_SIZE="${REPETITION_DETECT_WINDOW_SIZE:-8300}"
+REPETITION_DETECT_MIN_CONTENT_LENGTH="${REPETITION_DETECT_MIN_CONTENT_LENGTH:-16384}"
+REPETITION_DETECT_MIN_REPEAT="${REPETITION_DETECT_MIN_REPEAT:-15}"
+case "${REPETITION_DETECT_ENABLE}" in
+    true|True|TRUE|1) repetition_detect_enable=True ;;
+    *) repetition_detect_enable=False ;;
+esac
+
 RUNNER_ARGS=(
     "+actor_rollout_ref.rollout.agent.agent_loop_manager_class=uni_agent.framework.entry.AgentFrameworkRolloutAdapter"
     "+actor_rollout_ref.rollout.custom.agent_framework.gateway_count=${GATEWAY_COUNT}"
     "+actor_rollout_ref.rollout.custom.agent_framework.log_dir=${AGENT_LOG_DIR}"
+    "+actor_rollout_ref.rollout.custom.agent_framework.trajectory_postprocessor_fqn=examples.deepseek_harness.trajectory_processor.process_trajectories"
+    "+actor_rollout_ref.rollout.custom.agent_framework.trajectory_postprocessor_kwargs.repetition_detect.enable=${repetition_detect_enable}"
+    "+actor_rollout_ref.rollout.custom.agent_framework.trajectory_postprocessor_kwargs.repetition_detect.ngram_size=${REPETITION_DETECT_NGRAM_SIZE}"
+    "+actor_rollout_ref.rollout.custom.agent_framework.trajectory_postprocessor_kwargs.repetition_detect.window_size=${REPETITION_DETECT_WINDOW_SIZE}"
+    "+actor_rollout_ref.rollout.custom.agent_framework.trajectory_postprocessor_kwargs.repetition_detect.min_content_length=${REPETITION_DETECT_MIN_CONTENT_LENGTH}"
+    "+actor_rollout_ref.rollout.custom.agent_framework.trajectory_postprocessor_kwargs.repetition_detect.min_repeat=${REPETITION_DETECT_MIN_REPEAT}"
     "+actor_rollout_ref.rollout.custom.agent_framework.agent_runners.task.runner_fqn=uni_agent.framework.task_runner.run_task"
     "+actor_rollout_ref.rollout.custom.agent_framework.agent_runners.task.dispatch_mode=ray_task"
     "+actor_rollout_ref.rollout.custom.agent_framework.agent_runners.task.max_concurrent_sessions=${MAX_CONCURRENT_SESSIONS}"
@@ -185,6 +206,7 @@ echo "Engine:      ${ENGINE} (gen_tp=${GEN_TP}, train_tp=${TRAIN_TP})"
 echo "Task config: ${TASK_CONFIG}"
 echo "Tool parser: ${TOOL_PARSER}"
 echo "Mask:        mask_unfinished_episode=${MASK_UNFINISHED_EPISODE}"
+echo "Repetition:  postprocessor filter enabled=${repetition_detect_enable}"
 echo "Batch:       n=${N}, mini_bsz=${PPO_MINI_BATCH_SIZE}"
 echo "Sequence:    prompt=${PROMPT_LENGTH}, response=${RESPONSE_LENGTH}"
 echo "Trainer:     V1 ${TRAINER_MODE}"

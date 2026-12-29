@@ -1,0 +1,25 @@
+# Training and validation rows supply their own task image, prompt and verifier metadata.
+- name: swe_rebench
+  sandbox: &cline_sandbox
+    provider: docker
+    runtime_timeout: 3600
+    # Make editor-launched commands use the verifier's Python environment.
+    sandbox_kwargs:
+      run_args:
+        - --env
+        - CONDA_DEFAULT_ENV=testbed
+        - --env
+        - CONDA_PREFIX=/opt/miniconda3/envs/testbed
+        - --env
+        - PATH=/opt/miniconda3/envs/testbed/bin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    image_mounts:
+      - image: cline-gui-tool:3.32.7
+        mount_path: /opt/cline
+  agent: &cline_agent
+    name: cline
+    run_timeout: 1800
+
+# SWE-bench Verified validation
+- name: swe_bench
+  sandbox: *cline_sandbox
+  agent: *cline_agent

@@ -31,4 +31,4 @@ class FinishTool(Tool):
 
     async def run(self, args: dict[str, Any], *, timeout: float | None = None) -> ToolResult:
         # Echo the answer so it lands in the transcript; the loop ends the episode.
-        return ToolResult(text=str(args.get("answer", "")))
+        return ToolResult.from_text(str(args.get("answer", "")))

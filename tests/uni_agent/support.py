@@ -1,6 +1,8 @@
 import asyncio
 import json
 import logging
+import os
+import signal
 
 import torch
 
@@ -15,6 +17,17 @@ async def logging_runner(**kwargs):
 
 async def typed_result_runner(**kwargs):
     return TaskResult(reward=0.75, accuracy=1.0, finished=False)
+
+
+async def worker_killing_runner(*, attempts_path: str, **kwargs):
+    """Kill the Ray worker running this runner on its first attempt; succeed on any later attempt."""
+    with open(attempts_path, "a") as attempts:
+        attempts.write("attempt\n")
+    with open(attempts_path) as attempts:
+        first_attempt = len(attempts.readlines()) == 1
+    if first_attempt:
+        os.kill(os.getpid(), signal.SIGKILL)
+    return TaskResult(reward=1.0, accuracy=1.0, finished=True)
 
 
 class FakeTokenizer:
@@ -317,6 +330,35 @@ class QueuedBackend:
             log_probs=[-0.1] * len(token_ids),
             stop_reason="completed",
         )
+
+
+class FileGenerationTrace:
+    """Appends generation-tracer events to the file named in the trace carrier."""
+
+    def __init__(self, path, request):
+        self._path = path
+        self._write("start", {"messages": request["messages"]})
+
+    def _write(self, name, payload=None):
+        with open(self._path, "a") as file:
+            file.write(json.dumps([name, payload]) + "\n")
+
+    def capacity_exhausted(self, **kwargs):
+        self._write("capacity_exhausted")
+
+    def success(self, **kwargs):
+        self._write("success", {"chain_id": kwargs["chain_id"], "content": kwargs["assistant_msg"]["content"]})
+
+    def failure(self, exc):
+        self._write("failure", str(exc))
+
+    def report(self):
+        self._write("report")
+
+
+def file_generation_tracer(identity, request):
+    # Defined in an importable module so Ray can ship it to Gateway actors by reference.
+    return FileGenerationTrace(identity["trace_file"], request)
 
 
 class RecordingLLMClient:

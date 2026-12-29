@@ -22,7 +22,7 @@ class _DocumentTool(Tool):
     args_model = _DocumentArguments
 
     async def run(self, args, *, timeout=None):
-        return ToolResult(text=json.dumps(args))
+        return ToolResult.from_text(json.dumps(args))
 
 
 def test_title_argument_is_published_without_schema_title_metadata():

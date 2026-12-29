@@ -67,6 +67,12 @@ Install the client package for the sandbox backend you plan to use, for example:
     pip install volcengine-python-sdk swe-rex
     ```
 
+=== "boxd"
+
+    ```bash
+    pip install "boxd>=0.3.2"
+    ```
+
 ## Ray Runtime Environments
 
 For distributed Ray workloads, you can use a Runtime Environment to inject the required task, sandbox, and `verl` dependencies into every worker node.
@@ -91,3 +97,9 @@ ray job submit --runtime-env runtime_env.yaml -- python entrypoint.py
 ```
 
 Next, you can [launch a sandbox and run some code](launch-sandbox.md).
+
+## Reproducible uv environment
+
+For a fresh environment, use the [uv workspace guide](uv.md) to resolve Uni-Agent
+and its bundled verl from a single lock, including selectable CPU/GPU backends
+and optional task, sandbox and RL-Insight packages.

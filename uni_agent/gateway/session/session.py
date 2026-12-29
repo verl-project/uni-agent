@@ -11,11 +11,24 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any
 
+import numpy as np
 from fastapi import HTTPException
 
 from uni_agent.gateway.session.codec import MessageCodec
-from uni_agent.gateway.session.types import InternalGenerationRequest, SessionHandle, Trajectory, UnsupportedMediaError
-from uni_agent.rl_insight.adapter import start_generation_span
+from uni_agent.gateway.session.topk import (
+    align_response_topk,
+    extract_assistant_topk,
+    requested_topk_log_probs,
+    slice_response_topk,
+)
+from uni_agent.gateway.session.types import (
+    AgentContext,
+    InternalGenerationRequest,
+    SessionHandle,
+    Trajectory,
+    UnsupportedMediaError,
+)
+from uni_agent.tracing import GenerationTracer, rl_insight_generation_tracer, start_generation_trace
 
 _EMPTY_PREFIX_HASH = hashlib.sha256(b"uni-agent-prefix-v1\0empty").hexdigest()
 logger = logging.getLogger(__name__)
@@ -52,10 +65,10 @@ class TrajectoryBuffer:
             output and ``0`` for continuation context tokens.
         response_logprobs: Log probabilities aligned with ``response_ids`` when
             present; continuation context tokens use ``0.0``.
-        routed_experts: Latest per-token expert-routing tensor from the backend,
-            spanning ``prompt + response``. The backend re-prefills the full
-            context each turn, so this is replaced (not accumulated) and the final
-            value covers the whole sequence (mirrors verl's tool_agent_loop).
+        routed_experts: Per-token expert-routing tensor spanning ``prompt +
+            response``. Earlier rows are preserved across turns because their
+            rollout logprobs were recorded under those routes; later backend
+            snapshots contribute only newly covered rows.
         generation_versions: One ``(min_global_steps, max_global_steps)`` mark
             per generation, in generation order. Rollback drops the last mark
             with the tokens it describes, so a dropped assistant no longer
@@ -67,6 +80,9 @@ class TrajectoryBuffer:
     response_ids: list[int] = field(default_factory=list)
     response_mask: list[int] = field(default_factory=list)
     response_logprobs: list[float] = field(default_factory=list)
+    response_topk_ids: Any | None = None
+    response_topk_log_probs: Any | None = None
+    response_support_complete: Any | None = None
     routed_experts: Any | None = None
     generation_versions: list[tuple[int | None, int | None]] = field(default_factory=list)
 
@@ -76,6 +92,7 @@ class LastAssistantStart:
     """Stable chain lengths captured immediately before its latest assistant."""
 
     response_ids_len: int
+    routed_experts_len: int
     message_history_len: int
     image_data_len: int
     video_data_len: int
@@ -95,6 +112,7 @@ class ChainState:
     video_data: list[Any] | None
     last_assistant_start: LastAssistantStart
     updated_seq: int
+    agent_context: AgentContext | None = None
     num_coalesced_requests: int = 0
     rollback_count: int = 0
     rollback_dropped_trainable_tokens_total: int = 0
@@ -159,6 +177,7 @@ class EncodedData:
     mm_processor_kwargs: dict[str, Any]
     capacity_exhausted: bool
     chain_id: int | None
+    agent_context: AgentContext | None = None
     incoming_message_prefix_hashes: list[str] = field(default_factory=list)
     last_assistant_start: LastAssistantStart | None = None
     rollback_applied: bool = False
@@ -186,6 +205,16 @@ class GenerationOutcome:
     completion_tokens: int
 
 
+def _merge_routed_experts(previous: Any | None, latest: Any) -> Any:
+    """Preserve recorded route rows and append newly covered positions."""
+    if previous is None or len(previous) == 0:
+        return latest
+    prefix_length = len(previous)
+    if prefix_length >= len(latest):
+        return previous
+    return np.concatenate((previous, latest[prefix_length:]), axis=0)
+
+
 class GatewaySession:
     """Behavior-bearing state container for one gateway session.
 
@@ -205,7 +234,9 @@ class GatewaySession:
         sampling_params: dict[str, Any] | None = None,
         enable_last_assistant_rollback: bool = True,
         coalesce_reserved_exact_requests: bool = True,
+        pass_through_message_history: bool = False,
         metadata: dict[str, Any] | None = None,
+        generation_tracer: GenerationTracer | None = None,
     ):
         """Create an active session bound to a handle and model codec."""
         if prompt_length is not None and prompt_length <= 0:
@@ -223,8 +254,15 @@ class GatewaySession:
         self._sampling_params = dict(sampling_params or {})
         self._enable_last_assistant_rollback = enable_last_assistant_rollback
         self._coalesce_reserved_exact_requests = coalesce_reserved_exact_requests
+        if type(pass_through_message_history) is not bool:
+            raise ValueError(
+                f"pass_through_message_history must be a bool, got {type(pass_through_message_history).__name__}"
+            )
+        # Opt-in copy of the chat text so a custom select function can read it.
+        self._pass_through_message_history = pass_through_message_history
         self._metadata = dict(metadata or {})
         self._trace_identity = dict(self._metadata.get("_trace_identity") or {})
+        self._generation_tracer = generation_tracer or rl_insight_generation_tracer
         self.active_chains: list[ChainState] = []
         self.materialized_chains: list[MaterializedChain] = []
         self.reserved_chain_ids: set[int] = set()
@@ -257,6 +295,8 @@ class GatewaySession:
         # Same-session requests overlap backend generation and commit in backend
         # completion order. That order also determines which trajectory an optional
         # RewardLoopWorker treats as the session's final scoring input.
+        if "agent_context" in request:
+            request = {**request, "agent_context": request["agent_context"].copy()}
         reserved_chain_id: int | None = None
         request_fingerprint = (
             self._compute_request_fingerprint(request) if self._coalesce_reserved_exact_requests else None
@@ -264,7 +304,7 @@ class GatewaySession:
         owner_request: InflightRequest | None = None
         joined_request: InflightRequest | None = None
         encoded: EncodedData | None = None
-        generation_span = start_generation_span(self._trace_identity)
+        generation_span = start_generation_trace(self._generation_tracer, self._trace_identity, request)
         try:
             async with self.request_lock:
                 if self.phase != SessionPhase.ACTIVE:
@@ -336,6 +376,7 @@ class GatewaySession:
                     turn=turn or 0,
                     assistant_msg=outcome.assistant_msg,
                     finish_reason=outcome.finish_reason,
+                    coalesced=True,
                 )
                 return outcome
 
@@ -343,6 +384,9 @@ class GatewaySession:
                 raise RuntimeError("generation input preparation did not produce a request")
 
             try:
+                backend_kwargs = {}
+                if encoded.agent_context is not None and getattr(backend, "supports_agent_context", False) is True:
+                    backend_kwargs["agent_context"] = encoded.agent_context.copy()
                 output = await backend.generate(
                     request_id=self.handle.session_id,
                     prompt_ids=encoded.context_ids,
@@ -350,6 +394,7 @@ class GatewaySession:
                     image_data=encoded.image_data,
                     video_data=encoded.video_data,
                     mm_processor_kwargs=encoded.mm_processor_kwargs,
+                    **backend_kwargs,
                 )
             except ValueError as e:
                 raise HTTPException(status_code=400, detail=str(e)) from e
@@ -367,14 +412,35 @@ class GatewaySession:
                         "backend logprobs must align with token_ids: "
                         f"got {len(assistant_logprobs)} logprobs for {len(response_ids)} tokens"
                     )
+            requested_topk = requested_topk_log_probs(encoded.sampling_params)
+            assistant_topk_ids, assistant_topk_log_probs, assistant_support_complete = extract_assistant_topk(
+                output,
+                response_token_count=len(response_ids),
+                requested_topk=requested_topk,
+            )
 
             runtime_token_ids = encoded.buffer.prompt_ids + encoded.buffer.response_ids
-            merged_token_ids, response_mask, response_logprobs = self._codec.merge_assistant_tokens(
+            merge_result = self._codec.merge_assistant_tokens(
                 runtime_token_ids,
                 response_ids,
+            )
+            merged_token_ids = merge_result.token_ids
+            response_mask, response_logprobs = self._codec.align_response_metadata(
+                merge_result,
                 encoded.buffer.response_mask,
                 encoded.buffer.response_logprobs if encoded.sampling_params.get("logprobs", False) else None,
                 assistant_logprobs=assistant_logprobs,
+            )
+            response_topk_ids, response_topk_log_probs, response_support_complete = align_response_topk(
+                merge_result,
+                encoded.buffer.response_mask,
+                encoded.buffer.response_topk_ids,
+                encoded.buffer.response_topk_log_probs,
+                encoded.buffer.response_support_complete,
+                requested_topk=requested_topk,
+                assistant_topk_ids=assistant_topk_ids,
+                assistant_topk_log_probs=assistant_topk_log_probs,
+                assistant_support_complete=assistant_support_complete,
             )
             prompt_length = len(encoded.buffer.prompt_ids)
             if merged_token_ids[:prompt_length] != encoded.buffer.prompt_ids:
@@ -382,6 +448,9 @@ class GatewaySession:
             encoded.buffer.response_ids = list(merged_token_ids[prompt_length:])
             encoded.buffer.response_mask = list(response_mask)
             encoded.buffer.response_logprobs = list(response_logprobs or [])
+            encoded.buffer.response_topk_ids = response_topk_ids
+            encoded.buffer.response_topk_log_probs = response_topk_log_probs
+            encoded.buffer.response_support_complete = response_support_complete
             encoded.buffer.generation_versions.append(
                 (
                     output.extra_fields.get("min_global_steps"),
@@ -390,13 +459,15 @@ class GatewaySession:
             )
             self._assert_response_logprob_alignment(encoded.buffer)
 
-            # R3 router replay: the backend returns routing for the full context
-            # it just prefilled (prompt + response so far + new tokens), so keep
-            # the latest value; it supersedes prior turns. The framework aligns it
-            # to input_ids when writing to TransferQueue.
+            # Re-prefill recomputes routes for old tokens, but their rollout
+            # logprobs came from earlier turns. Keep those rows and append only
+            # positions not covered by the recorded prefix.
             routed_experts = getattr(output, "routed_experts", None)
             if routed_experts is not None:
-                encoded.buffer.routed_experts = routed_experts
+                encoded.buffer.routed_experts = _merge_routed_experts(
+                    encoded.buffer.routed_experts,
+                    routed_experts,
+                )
 
             async with self.request_lock:
                 if self.phase != SessionPhase.ACTIVE:
@@ -550,6 +621,7 @@ class GatewaySession:
             incoming_assistant_count=sum(message["role"] == "assistant" for message in messages),
             tools=tools,
             incoming_message_prefix_hashes=incoming_message_prefix_hashes,
+            agent_context=request.get("agent_context"),
         )
         rollback_applied = False
         rollback_dropped_trainable_tokens = 0
@@ -590,6 +662,14 @@ class GatewaySession:
                 del buffer.response_ids[rollback_response_len:]
                 del buffer.response_mask[rollback_response_len:]
                 del buffer.response_logprobs[rollback_response_len:]
+                buffer.response_topk_ids, buffer.response_topk_log_probs, buffer.response_support_complete = (
+                    slice_response_topk(
+                        buffer.response_topk_ids,
+                        buffer.response_topk_log_probs,
+                        buffer.response_support_complete,
+                        rollback_response_len,
+                    )
+                )
 
                 assistant_prefix = self._codec.turn_separator + self._codec.generation_prompt
                 stored_ids = buffer.prompt_ids if rollback_response_len == 0 else buffer.response_ids
@@ -600,6 +680,17 @@ class GatewaySession:
                 if rollback_response_len:
                     del buffer.response_mask[assistant_prefix_start:]
                     del buffer.response_logprobs[assistant_prefix_start:]
+                    buffer.response_topk_ids, buffer.response_topk_log_probs, buffer.response_support_complete = (
+                        slice_response_topk(
+                            buffer.response_topk_ids,
+                            buffer.response_topk_log_probs,
+                            buffer.response_support_complete,
+                            assistant_prefix_start,
+                        )
+                    )
+                if buffer.routed_experts is not None:
+                    routed_len = last_assistant_start.routed_experts_len
+                    buffer.routed_experts = buffer.routed_experts[:routed_len] if routed_len else None
                 self._assert_response_logprob_alignment(buffer)
                 incremental_messages = messages[last_assistant_start.message_history_len :]
                 previous_messages = messages[: last_assistant_start.message_history_len]
@@ -613,6 +704,9 @@ class GatewaySession:
             merged_token_ids = None
             merged_response_mask = None
             merged_response_logprobs = None
+            merged_topk_ids = None
+            merged_topk_log_probs = None
+            merged_support_complete = None
             current_trajectory_length = len(buffer.prompt_ids) + len(buffer.response_ids)
             capacity_exhausted = (
                 self._trajectory_capacity is not None and current_trajectory_length >= self._trajectory_capacity
@@ -631,26 +725,44 @@ class GatewaySession:
                 updated_images = None
                 if image_data is not None or appended_images is not None:
                     updated_images = [*(image_data or []), *(appended_images or [])]
-                merged_token_ids, merged_response_mask, merged_response_logprobs = self._codec.merge_context_tokens(
+                merge_result = self._codec.merge_context_tokens(
                     previous_messages,
                     updated_messages,
                     runtime_token_ids,
-                    buffer.response_mask,
-                    buffer.response_logprobs if sampling_params.get("logprobs", False) else None,
                     tools=tools,
                     image_data=updated_images,
+                )
+                merged_token_ids = merge_result.token_ids
+                merged_response_mask, merged_response_logprobs = self._codec.align_response_metadata(
+                    merge_result,
+                    buffer.response_mask,
+                    buffer.response_logprobs if sampling_params.get("logprobs", False) else None,
+                )
+                merged_topk_ids, merged_topk_log_probs, merged_support_complete = align_response_topk(
+                    merge_result,
+                    buffer.response_mask,
+                    buffer.response_topk_ids,
+                    buffer.response_topk_log_probs,
+                    buffer.response_support_complete,
+                    requested_topk=requested_topk_log_probs(sampling_params),
                 )
                 capacity_exhausted = (
                     self._trajectory_capacity is not None and len(merged_token_ids) >= self._trajectory_capacity
                 )
             if not capacity_exhausted and merged_token_ids is not None:
                 assert merged_response_mask is not None
+                if buffer.routed_experts is not None and merge_result.removed_prefix_token_count:
+                    retained_token_count = len(runtime_token_ids) - merge_result.removed_prefix_token_count
+                    buffer.routed_experts = buffer.routed_experts[:retained_token_count]
                 prompt_length = len(buffer.prompt_ids)
                 if merged_token_ids[:prompt_length] != buffer.prompt_ids:
                     raise RuntimeError("Continuous Token merge modified the immutable trajectory prompt")
                 buffer.response_ids = list(merged_token_ids[prompt_length:])
                 buffer.response_mask = list(merged_response_mask)
                 buffer.response_logprobs = list(merged_response_logprobs or [])
+                buffer.response_topk_ids = merged_topk_ids
+                buffer.response_topk_log_probs = merged_topk_log_probs
+                buffer.response_support_complete = merged_support_complete
                 self._assert_response_logprob_alignment(buffer)
                 if appended_images:
                     if image_data is None:
@@ -670,6 +782,7 @@ class GatewaySession:
                 mm_processor_kwargs=mm_processor_kwargs,
                 capacity_exhausted=True,
                 chain_id=chain_id,
+                agent_context=request.get("agent_context"),
                 incoming_message_prefix_hashes=list(incoming_message_prefix_hashes),
                 rollback_applied=rollback_applied,
                 rollback_dropped_trainable_tokens=rollback_dropped_trainable_tokens,
@@ -701,6 +814,7 @@ class GatewaySession:
             mm_processor_kwargs=mm_processor_kwargs,
             capacity_exhausted=False,
             chain_id=chain_id,
+            agent_context=request.get("agent_context"),
             incoming_message_prefix_hashes=list(incoming_message_prefix_hashes),
             last_assistant_start=last_assistant_start,
             rollback_applied=rollback_applied,
@@ -713,11 +827,14 @@ class GatewaySession:
         incoming_assistant_count: int,
         tools: list[dict[str, Any]] | None,
         incoming_message_prefix_hashes: list[str],
+        agent_context: AgentContext | None = None,
     ) -> tuple[ChainState, bool] | None:
         ranked_candidates = []
         deepest_rollback_candidates = []
         deepest_rollback_service_value = -1
         for chain in self.active_chains:
+            if chain.agent_context != agent_context:
+                continue
             if chain.chain_id in self.reserved_chain_ids or chain.active_tool_schemas != tools:
                 continue
             assistant_start = chain.last_assistant_start
@@ -830,6 +947,9 @@ class GatewaySession:
             response_ids=list(buffer.response_ids),
             response_mask=list(buffer.response_mask),
             response_logprobs=list(buffer.response_logprobs),
+            response_topk_ids=buffer.response_topk_ids,
+            response_topk_log_probs=buffer.response_topk_log_probs,
+            response_support_complete=buffer.response_support_complete,
             routed_experts=buffer.routed_experts,
             generation_versions=list(buffer.generation_versions),
         )
@@ -850,6 +970,17 @@ class GatewaySession:
             0,
             len(buffer.response_ids),
         }, "response_logprobs must be empty or aligned with response_ids"
+        if buffer.response_topk_ids is not None or buffer.response_topk_log_probs is not None:
+            assert (
+                buffer.response_topk_ids is not None
+                and buffer.response_topk_log_probs is not None
+                and buffer.response_topk_ids.shape == buffer.response_topk_log_probs.shape
+                and buffer.response_topk_ids.shape[0] == len(buffer.response_ids)
+            ), "response_topk_ids and response_topk_log_probs must be aligned with response_ids"
+        if buffer.response_support_complete is not None:
+            assert buffer.response_topk_ids is not None and buffer.response_support_complete.shape == (
+                len(buffer.response_ids),
+            ), "response_support_complete must be aligned with response_ids"
 
     def _snapshot_last_assistant_start(
         self,
@@ -862,6 +993,7 @@ class GatewaySession:
     ) -> LastAssistantStart:
         return LastAssistantStart(
             response_ids_len=len(buffer.response_ids),
+            routed_experts_len=len(buffer.routed_experts) if buffer.routed_experts is not None else 0,
             message_history_len=message_history_len,
             image_data_len=len(image_data or []),
             video_data_len=len(video_data or []),
@@ -899,6 +1031,7 @@ class GatewaySession:
                     video_data=self._copy_media_list(encoded.video_data),
                     last_assistant_start=encoded.last_assistant_start,
                     updated_seq=order_seq,
+                    agent_context=encoded.agent_context,
                 )
             )
             return chain_id
@@ -924,8 +1057,9 @@ class GatewaySession:
             raise RuntimeError("length-exhausted chain id is missing")
         chain_index, chain = self._find_active_chain(encoded.chain_id)
         self._record_rollback_stats(encoded, chain)
-        if encoded.rollback_applied and chain.last_assistant_start.response_ids_len == 0:
-            # No trainable response prefix survives this rollback.
+        if encoded.rollback_applied and not any(encoded.buffer.response_mask):
+            # A nonempty response prefix can contain only observation tokens.
+            # Check the rolled-back mask for surviving model output.
             del self.active_chains[chain_index]
             return
         chain_to_materialize = chain
@@ -990,11 +1124,21 @@ class GatewaySession:
         response_logprobs = None
         if chain.buffer.response_logprobs:
             response_logprobs = list(chain.buffer.response_logprobs)
+        has_topk = chain.buffer.response_topk_ids is not None and len(chain.buffer.response_topk_ids) > 0
+        response_topk_ids = chain.buffer.response_topk_ids.copy() if has_topk else None
+        response_topk_log_probs = chain.buffer.response_topk_log_probs.copy() if has_topk else None
+        response_support_complete = (
+            chain.buffer.response_support_complete.copy()
+            if has_topk and chain.buffer.response_support_complete is not None
+            else None
+        )
         # Fold the surviving marks into the trajectory-level version span the trainer
         # reads for staleness metrics. Omit the keys when no backend reported a
         # version so the framework falls back instead of tagging None.
         marks = [mark for mark in chain.buffer.generation_versions if mark[0] is not None]
         trajectory_extra_fields: dict[str, Any] = {}
+        if chain.agent_context is not None:
+            trajectory_extra_fields["agent_context"] = chain.agent_context.copy()
         if marks:
             trajectory_extra_fields["min_global_steps"] = min(mark[0] for mark in marks)
             trajectory_extra_fields["max_global_steps"] = max(mark[1] for mark in marks)
@@ -1010,6 +1154,11 @@ class GatewaySession:
         mm_processor_kwargs = self._codec.mm_processor_kwargs
         if mm_processor_kwargs:
             trajectory_extra_fields["mm_processor_kwargs"] = mm_processor_kwargs
+        # Both materialization paths are built here (finalize and the mid-generation
+        # length-exhausted close), so hanging the copy here keeps them consistent.
+        # The message dicts are shared, not deep-copied: treat them as read-only.
+        if self._pass_through_message_history:
+            trajectory_extra_fields["message_history"] = list(chain.message_history)
         return Trajectory(
             prompt_ids=list(chain.buffer.prompt_ids),
             response_ids=list(chain.buffer.response_ids),
@@ -1023,6 +1172,9 @@ class GatewaySession:
                 chain.video_data,
             ),
             extra_fields=trajectory_extra_fields,
+            response_topk_ids=response_topk_ids,
+            response_topk_log_probs=response_topk_log_probs,
+            response_support_complete=response_support_complete,
         )
 
     def _count_chat_turns(self, message_history: list[dict[str, Any]]) -> int:

@@ -1,0 +1,14 @@
+# syntax=docker/dockerfile:1
+FROM node:22-bookworm AS build
+WORKDIR /opt/cline
+COPY package*.json ./
+RUN npm ci --omit=dev --ignore-scripts \
+    && node -e 'process.stdout.write(require("node:zlib").brotliDecompressSync(require("node:fs").readFileSync("node_modules/@sparticuz/chromium/bin/al2023.tar.br")))' | tar xf -
+ADD --checksum=sha256:bc650b57fd8d0bcee952c97308dd43ae37ad8dc11b83a713d8eca8ce823fefd9 https://github.com/coder/code-server/releases/download/v4.104.2/code-server-4.104.2-linux-amd64.tar.gz /tmp/editor.tar.gz
+ADD --checksum=sha256:87c18dcacbf1d98f19077a1b1bd33e2aaf638722a83b6bbf034a9f5ae9ce4662 https://github.com/cline/cline/releases/download/v3.32.7/cline-3.32.7.vsix /tmp/cline.vsix
+RUN mkdir editor extensions && tar xzf /tmp/editor.tar.gz -C editor --strip-components=1 \
+    && unzip -q /tmp/cline.vsix 'extension/*' -d /tmp/vsix \
+    && mv /tmp/vsix/extension extensions/saoudrizwan.claude-dev-3.32.7
+COPY run-gui gui.cjs ./
+FROM scratch
+COPY --from=build /opt/cline/ /

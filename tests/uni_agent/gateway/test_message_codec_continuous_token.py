@@ -1,5 +1,6 @@
 import pytest
 
+from uni_agent.gateway.adapters.anthropic import anthropic_to_internal
 from uni_agent.gateway.session.codec import MessageCodec
 
 
@@ -93,6 +94,47 @@ def test_deepseek_v4_codec_uses_continuous_token_without_chat_template():
     assert response_logprobs[len(assistant_ids) :] == [0.0] * (len(response_logprobs) - len(assistant_ids))
 
 
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_claude_parallel_tool_results_keep_call_order_in_deepseek_prompt():
+    request = anthropic_to_internal(
+        {
+            "messages": [
+                {"role": "user", "content": "run both"},
+                {
+                    "role": "assistant",
+                    "content": [
+                        {"type": "tool_use", "id": "a", "name": "a", "input": {}},
+                        {"type": "tool_use", "id": "b", "name": "b", "input": {}},
+                    ],
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "tool_result", "tool_use_id": "b", "content": "result-b"},
+                        {"type": "tool_result", "tool_use_id": "a", "content": "result-a"},
+                    ],
+                },
+            ]
+        },
+        base_sampling_params={},
+        allowed_sampling_keys=frozenset(),
+    )
+    tokenizer = _DeepSeekV4Tokenizer()
+    codec = MessageCodec(tokenizer, hf_model_type="deepseek_v4")
+    initial = codec.build_initial_tokens(request["messages"][:1])
+    initial_text = tokenizer.decode(initial)
+    assistant_text = tokenizer.decode(codec.build_initial_tokens(request["messages"][:2]))
+    generation_prompt = "<｜Assistant｜></think>"
+    assert assistant_text.startswith(initial_text) and assistant_text.endswith(generation_prompt)
+    assistant_tokens = tokenizer.encode(assistant_text[len(initial_text) : -len(generation_prompt)])
+    runtime, mask, _ = codec.merge_assistant_tokens(initial, assistant_tokens, [])
+    prompt_ids, _, _ = codec.merge_context_tokens(request["messages"][:2], request["messages"], runtime, mask)
+    prompt = tokenizer.decode(prompt_ids)
+
+    assert prompt.index("<tool_result>result-a</tool_result>") < prompt.index("<tool_result>result-b</tool_result>")
+
+
 class _NoPatchSizeProcessor:
     """Multimodal processor without the Qwen ``patch_size`` attribute."""
 
@@ -149,3 +191,43 @@ def test_merge_context_tokens_requires_complete_resolved_images(has_history_imag
     image_data = ["image://a.png"] if has_history_image else None
     with pytest.raises(ValueError, match="image data must align with message blocks"):
         codec.merge_context_tokens(previous_messages, updated_messages, [1, 2, 3], [1, 1, 1], image_data=image_data)
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.parametrize("model_type", ["qwen4_exp", "qwen4_exp_text"])
+def test_qwen4_exp_falls_back_to_qwen35_continuous_token_builders(monkeypatch, model_type):
+    import verl.utils.tokenizer.continuous_token_wiring as wiring
+    from tests.uni_agent.support import FakeProcessor, QwenVLTokenizer
+    from verl.utils.tokenizer.continuous_token import QwenContinuousTokenBuilder, QwenVLContinuousTokenBuilder
+
+    trimmed = {k: v for k, v in wiring._MODEL_TYPE_TO_FAMILY.items() if k not in {"qwen4_exp", "qwen4_exp_text"}}
+    monkeypatch.setattr(wiring, "_MODEL_TYPE_TO_FAMILY", trimmed)
+
+    text_codec = MessageCodec(QwenVLTokenizer(), hf_model_type=model_type)
+    assert isinstance(text_codec._continuous_token_builder, QwenContinuousTokenBuilder)
+
+    vl_codec = MessageCodec(QwenVLTokenizer(), processor=FakeProcessor(), hf_model_type=model_type)
+    assert isinstance(vl_codec._continuous_token_builder, QwenVLContinuousTokenBuilder)
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_qwen4_exp_respects_upstream_verl_registration_when_present(monkeypatch):
+    import verl.utils.tokenizer.continuous_token_wiring as wiring
+    from tests.uni_agent.support import QwenVLTokenizer
+    from uni_agent.gateway.session import codec as codec_module
+
+    seen_model_types = []
+    real_create = codec_module.create_continuous_token_builder
+
+    def spy_create(tokenizer, *, hf_model_type=None, **kwargs):
+        seen_model_types.append(hf_model_type)
+        return real_create(tokenizer, hf_model_type=hf_model_type, **kwargs)
+
+    extended = {**wiring._MODEL_TYPE_TO_FAMILY, "qwen4_exp": wiring.ContinuousTokenModelFamily.QWEN35}
+    monkeypatch.setattr(wiring, "_MODEL_TYPE_TO_FAMILY", extended)
+    monkeypatch.setattr(codec_module, "create_continuous_token_builder", spy_create)
+
+    MessageCodec(QwenVLTokenizer(), hf_model_type="qwen4_exp")
+    assert seen_model_types == ["qwen4_exp"]
