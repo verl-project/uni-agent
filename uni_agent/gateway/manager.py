@@ -8,12 +8,16 @@ forward to the right actor through Ray remote methods.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+import logging
+from collections.abc import Collection, Mapping
 
 import ray
+from ray.exceptions import RayActorError
 
 from uni_agent.gateway.config import GatewayActorConfig
 from verl.workers.rollout.llm_server import LLMServerClient
+
+logger = logging.getLogger(__name__)
 
 
 class GatewayManager:
@@ -62,10 +66,11 @@ class GatewayManager:
         self.active_sessions_per_gateway = [0 for _ in self.gateways]
         self._session_to_gateway_index: dict[str, int] = {}
 
-    def _select_gateway_index(self) -> int:
+    def _select_gateway_index(self, unreachable: Collection[int] = ()) -> int:
         if not self.gateways:
             raise RuntimeError("No gateway actors configured")
-        return min(range(len(self.gateways)), key=lambda index: self.active_sessions_per_gateway[index])
+        candidates = [index for index in range(len(self.gateways)) if index not in unreachable]
+        return min(candidates, key=lambda index: self.active_sessions_per_gateway[index])
 
     def _get_gateway_index(self, session_id: str) -> int:
         gateway_index = self._session_to_gateway_index.get(session_id)
@@ -78,8 +83,22 @@ class GatewayManager:
         return self.gateways[gateway_index], gateway_index
 
     async def create_session(self, session_id: str, **kwargs):
-        """Create a session on the least-loaded actor, record the route, and return its handle."""
-        gateway_index = self._select_gateway_index()
+        """Create a session on the least-loaded reachable actor, record the route, and return its handle."""
+        unreachable: set[int] = set()
+        while True:
+            gateway_index = self._select_gateway_index(unreachable)
+            try:
+                return await self._create_session_on(gateway_index, session_id, **kwargs)
+            except RayActorError as error:
+                # A dead actor fails at once and its count stays low, so it would attract every new session.
+                unreachable.add(gateway_index)
+                if len(unreachable) == len(self.gateways):
+                    raise
+                logger.warning(
+                    "Gateway %d is unreachable (%s), trying another one", gateway_index, type(error).__name__
+                )
+
+    async def _create_session_on(self, gateway_index: int, session_id: str, **kwargs):
         gateway = self.gateways[gateway_index]
         # Reserve the slot synchronously, before the await. Sessions are created
         # concurrently on one event loop; if the counter were bumped after the
@@ -107,9 +126,17 @@ class GatewayManager:
     async def abort_session(self, session_id: str) -> None:
         """Abort a routed session on its owning actor and release the route."""
         gateway, gateway_index = self._get_gateway(session_id)
-        await gateway.abort_session.remote(session_id=session_id)
-        self._session_to_gateway_index.pop(session_id, None)
-        self.active_sessions_per_gateway[gateway_index] -= 1
+        try:
+            await gateway.abort_session.remote(session_id=session_id)
+        except RayActorError:
+            # The session is gone with its actor, so there is nothing left to abort later.
+            self._release_session(session_id, gateway_index)
+            raise
+        self._release_session(session_id, gateway_index)
+
+    def _release_session(self, session_id: str, gateway_index: int) -> None:
+        if self._session_to_gateway_index.pop(session_id, None) is not None:
+            self.active_sessions_per_gateway[gateway_index] -= 1
 
     async def shutdown(self) -> None:
         """Stop owned gateway actors and clear routing state."""
