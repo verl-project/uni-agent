@@ -11,8 +11,6 @@ from uni_agent.framework_v2.verl_adapter import worker as worker_module
 from uni_agent.framework_v2.verl_adapter.adapter import VerlRolloutAdapter
 from uni_agent.framework_v2.verl_adapter.worker import VerlRolloutWorker
 
-pytestmark = [pytest.mark.cpu, pytest.mark.level0]
-
 
 def _adapter(**settings) -> VerlRolloutAdapter:
     config = OmegaConf.create(
@@ -21,6 +19,8 @@ def _adapter(**settings) -> VerlRolloutAdapter:
     return VerlRolloutAdapter(config, llm_client=None)
 
 
+@pytest.mark.cpu
+@pytest.mark.level0
 @pytest.mark.parametrize(
     ("ratio", "n", "failed", "status"),
     [
@@ -56,12 +56,16 @@ def test_prompt_status_follows_the_ratio(monkeypatch, ratio, n, failed, status):
     assert statuses == [("p", "train", "running"), ("p", "train", status)]
 
 
+@pytest.mark.cpu
+@pytest.mark.level0
 @pytest.mark.parametrize("ratio", [-0.1, 1.1, float("nan")])
 def test_ratio_outside_zero_to_one_is_rejected(ratio):
     with pytest.raises(ValueError, match="max_failed_session_ratio must be between 0 and 1"):
         _adapter(max_failed_session_ratio=ratio)
 
 
+@pytest.mark.cpu
+@pytest.mark.level0
 @pytest.mark.parametrize(("settings", "expected"), [({}, 0.0), ({"max_failed_session_ratio": 0.25}, 0.25)])
 def test_adapter_passes_the_ratio_to_every_worker(monkeypatch, settings, expected):
     received = []
