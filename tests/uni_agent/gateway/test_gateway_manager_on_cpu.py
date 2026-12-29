@@ -329,14 +329,18 @@ async def test_gateway_manager_allows_independent_http_requests_when_coalescing_
 
 
 async def _kill_gateway(gateway):
-    ray.kill(gateway)  # returns before the actor is gone
-    async with asyncio.timeout(30):
+    async def wait_until_dead():
         while True:
             try:
                 await gateway.__ray_ready__.remote()
-            except ray.exceptions.RayActorError:
+            except ray.exceptions.ActorDiedError:
                 return
+            except ray.exceptions.ActorUnavailableError:
+                pass
             await asyncio.sleep(0.05)
+
+    ray.kill(gateway)  # returns before the actor is gone
+    await asyncio.wait_for(wait_until_dead(), timeout=30)
 
 
 @pytest.mark.cpu
@@ -359,7 +363,7 @@ async def test_gateway_manager_routes_new_sessions_around_a_dead_gateway(ray_run
         assert len(lost) == 2
         await _kill_gateway(manager.gateways[0])
         for session_id in lost:
-            with pytest.raises(ray.exceptions.RayActorError):
+            with pytest.raises(ray.exceptions.ActorDiedError):
                 await manager.abort_session(session_id)
         assert manager.active_sessions_per_gateway == [0, 2]
 
@@ -379,3 +383,34 @@ async def test_gateway_manager_routes_new_sessions_around_a_dead_gateway(ray_run
     finally:
         for gateway in manager.gateways:
             ray.kill(gateway)
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_gateway_manager_keeps_the_route_when_a_gateway_is_temporarily_unavailable():
+    """The actor may come back with the session still in it, so a later abort must be able to reach it."""
+    from uni_agent.gateway.manager import GatewayManager
+
+    replies = [ray.exceptions.ActorUnavailableError("connection lost", None), None]
+
+    async def abort(session_id):
+        reply = replies.pop(0)
+        if reply is not None:
+            raise reply
+
+    gateway = _FakeGateway()
+    gateway.abort_session = _FakeRemoteMethod(abort)
+    manager = GatewayManager.__new__(GatewayManager)
+    manager.gateways = [gateway]
+    manager.active_sessions_per_gateway = [0]
+    manager._session_to_gateway_index = {}
+    manager._dead_gateways = set()
+
+    await manager.create_session("session")
+    with pytest.raises(ray.exceptions.ActorUnavailableError):
+        await manager.abort_session("session")
+    assert manager.active_sessions_per_gateway == [1]
+
+    await manager.abort_session("session")
+    assert manager.active_sessions_per_gateway == [0]

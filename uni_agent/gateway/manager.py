@@ -133,7 +133,7 @@ class GatewayManager:
         gateway, gateway_index = self._get_gateway(session_id)
         try:
             await gateway.abort_session.remote(session_id=session_id)
-        except RayActorError:
+        except ActorDiedError:
             # The session is gone with its actor, so there is nothing left to abort later.
             self._release_session(session_id, gateway_index)
             raise
