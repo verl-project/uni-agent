@@ -158,6 +158,30 @@ async def test_react_reports_completion(monkeypatch, termination_reason: str, ex
 
 @pytest.mark.cpu
 @pytest.mark.level0
+@pytest.mark.parametrize(("finish_reason", "with_call"), [("error", False), ("error", True), ("tool_calls", False)])
+@pytest.mark.asyncio
+async def test_react_rejects_failed_completions_before_dispatch(monkeypatch, finish_reason, with_call):
+    toolbox = _FakeToolbox()
+    monkeypatch.setattr(react_module.Toolbox, "from_specs", lambda specs, *, sandbox: toolbox)
+
+    async def fake_completion(self, body):
+        message = {"role": "assistant", "content": "partial answer"}
+        if with_call:
+            message["tool_calls"] = [{"id": "c1", "function": {"name": "finish", "arguments": "{}"}}]
+        return {"choices": [{"message": message, "finish_reason": finish_reason}]}
+
+    monkeypatch.setattr(OpenAICompatibleChatModel, "_post_chat_completion", fake_completion)
+    messages = [{"role": "user", "content": "test"}]
+    result = await _agent().run(sandbox=None, messages=messages)
+
+    assert result.finished is False
+    assert finish_reason in result.info["error"]
+    assert result.transcript == messages
+    assert toolbox.calls == []
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
 @pytest.mark.asyncio
 async def test_length_finish_reason_is_unfinished():
     agent = _agent()
