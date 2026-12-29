@@ -20,7 +20,8 @@ flowchart TB
     G --> H["in-sandbox dsh<br/>edits /testbed, LLM calls via the gateway tunnel"]
     H --> I["finished = exit code == 0"]
     I --> J["compute_reward in the same sandbox<br/>return typed TaskResult"]
-    J --> K["Framework / RewardLoopWorker<br/>attach reward and metrics"]
+    J --> K["finalize_session + optional pure postprocessor<br/>drop repetitive trajectories"]
+    K --> L["Framework / RewardLoopWorker<br/>attach reward and metrics"]
 ```
 
 Per sample, `uni_agent.framework.task_runner.run_task`:
@@ -32,9 +33,12 @@ Per sample, `uni_agent.framework.task_runner.run_task`:
 3. **Launch** DSH inside the sandbox. Unlike `mini_swe_agent` there is no in-sandbox
    `run_agent.py` entrypoint: `dsh` *is* the agent binary, so the agent only builds
    and execs the command.
-4. **Score** in the same sandbox and return the reward in `TaskResult`; the framework
-   passes it through the configured RewardLoop scorer and attaches the resulting
-   reward and metrics to the finalized trajectory.
+4. **Score** in the same sandbox and return the reward in `TaskResult`.
+5. **Post-process then attach reward**: the Framework finalizes the session
+   trajectories, runs the optional pure postprocessor (the DeepSeek Harness
+   repetition filter), then passes `TaskResult` through the configured
+   RewardLoop scorer and attaches the resulting reward and metrics to retained
+   trajectories.
 
 ### What the agent injects into the DSH command
 
@@ -65,6 +69,51 @@ A killed `dsh` exits non-zero, so the episode reports `finished=False` and is ma
 from the loss by `MASK_UNFINISHED_EPISODE`. Targeting the PID (rather than a
 command-line pattern) matters because `exec_shell` runs the generated script through
 `bash -c <script>`, which puts the whole script text on the shell's own command line.
+
+### Optional repetition filter postprocessor
+
+`examples/deepseek_harness/trajectory_processor.py::process_trajectories` is a
+pure `trajectory_postprocessor_fqn`: it receives finalized `Trajectory` records
+and a deep copy of `TaskResult`, returns a (possibly smaller) `list[Trajectory]`,
+and never mutates its inputs. `run_train.sh` always wires this postprocessor;
+when filtering is disabled it returns every trajectory unchanged, preserving the
+historical path and output schema.
+
+The postprocessor derives model-token spans from the existing `response_mask`:
+each contiguous run of `1`s is one model-generated span, while continuation /
+tool-context tokens (`response_mask == 0`) are excluded. No new `Trajectory`
+field, Gateway tracking, or Framework configuration is required. With
+`repetition_detect.enable=True`, each model-token span is scanned independently
+for a repeated n-gram:
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `ngram_size` | `300` | Repeated token-block length |
+| `window_size` | `8300` | Sliding window in tokens used to count occurrences |
+| `min_content_length` | `16384` | Minimum model-token span length before scanning |
+| `min_repeat` | `15` | Occurrences of the same n-gram required within the window |
+
+The predicate matches the reference n-gram detector and is evaluated per
+model-token span (repetitions spanning two separate spans are not detected).
+Any hit drops that trajectory from the returned list; clean sibling trajectories
+are kept, and if all candidates are dropped the Framework follows its existing
+empty-session path. To enable it:
+
+```bash
+REPETITION_DETECT_ENABLE=True \
+REPETITION_DETECT_NGRAM_SIZE=300 \
+REPETITION_DETECT_WINDOW_SIZE=8300 \
+REPETITION_DETECT_MIN_CONTENT_LENGTH=16384 \
+REPETITION_DETECT_MIN_REPEAT=15 \
+bash examples/deepseek_harness/run_train.sh
+```
+
+These defaults fit the recipe's default `RESPONSE_LENGTH=131072`; lower
+`min_content_length` / `ngram_size` for shorter budgets. The filter is a pure
+postprocessor: it cannot zero the finalized scalar reward or emit a dedicated
+TransferQueue repetition mask/tag. It only removes repetitive trajectories from
+the rows that proceed to scoring and materialization; a training penalty or
+per-token mask would require separate scoring/trainer support.
 
 ## Prerequisites
 
@@ -225,6 +274,11 @@ through the reverse tunnel when `proxy_port` is set).
 | `SERVED_MODEL_NAME` | `basename ${MODEL_PATH}` | Model name served at the gateway |
 | `TOOL_PARSER` | `qwen3_coder` | Gateway tool-call parser; **must** match the model chat template |
 | `MASK_UNFINISHED_EPISODE` | `True` | Zero the loss mask for unfinished episodes |
+| `REPETITION_DETECT_ENABLE` | `False` | Enable the pure repetition-filter postprocessor (see [Optional repetition filter postprocessor](#optional-repetition-filter-postprocessor)) |
+| `REPETITION_DETECT_NGRAM_SIZE` | `300` | Repeated n-gram length for the postprocessor filter |
+| `REPETITION_DETECT_WINDOW_SIZE` | `8300` | Sliding window (tokens) for repetition counting |
+| `REPETITION_DETECT_MIN_CONTENT_LENGTH` | `16384` | Minimum model-token span length to scan |
+| `REPETITION_DETECT_MIN_REPEAT` | `15` | Required n-gram occurrences inside the window |
 
 **Model / data / trainer (selected)**
 
@@ -269,6 +323,11 @@ in `rm_scores`, so group-relative estimators still fold it into the group baseli
 The reward itself comes from the task's `TaskResult` (swe_bench / swe_rebench
 `resolved`), consumed through `reward.custom_reward_function` ->
 `uni_agent.framework.task_runner.score_from_runner_result`.
+
+If the optional repetition filter drops every finalized trajectory for a
+session, the Framework writes no row for it and takes the existing
+`status="empty"` path (counted as a failed session). The filter does not rewrite
+`TaskResult`, `rm_scores`, `response_mask`, or `loss_mask`.
 
 ## Design notes
 
