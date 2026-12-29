@@ -61,6 +61,7 @@ async def test_gateway_manager_balances_concurrent_session_creation():
     manager.gateway_count = len(gateways)
     manager.active_sessions_per_gateway = [0] * len(gateways)
     manager._session_to_gateway_index = {}
+    manager._dead_gateways = set()
 
     await asyncio.gather(*(manager.create_session(f"session-{i}") for i in range(40)))
 
@@ -341,7 +342,7 @@ async def _kill_gateway(gateway):
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.asyncio
-async def test_gateway_manager_routes_new_sessions_around_a_dead_gateway(ray_runtime):
+async def test_gateway_manager_routes_new_sessions_around_a_dead_gateway(ray_runtime, caplog):
     """A dead gateway fails every call at once. It must not keep attracting new sessions because
     its session count is low, and its lost sessions must not stay counted."""
     from uni_agent.gateway.config import GatewayActorConfig
@@ -365,10 +366,16 @@ async def test_gateway_manager_routes_new_sessions_around_a_dead_gateway(ray_run
         await asyncio.gather(*(manager.create_session(f"after-{i}") for i in range(8)))
         assert manager.active_sessions_per_gateway == [0, 10]
 
+        caplog.clear()
+        await manager.create_session("dead-gateway-is-remembered")
+        assert "unreachable" not in caplog.text
+        assert manager.active_sessions_per_gateway == [0, 11]
+
         await _kill_gateway(manager.gateways[1])
-        with pytest.raises(ray.exceptions.RayActorError):
-            await manager.create_session("nowhere-to-go")
-        assert manager.active_sessions_per_gateway == [0, 10]
+        for session_id in ("nowhere-to-go", "still-nowhere-to-go"):
+            with pytest.raises(ray.exceptions.RayActorError):
+                await manager.create_session(session_id)
+        assert manager.active_sessions_per_gateway == [0, 11]
     finally:
         for gateway in manager.gateways:
             ray.kill(gateway)

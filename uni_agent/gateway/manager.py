@@ -12,7 +12,7 @@ import logging
 from collections.abc import Collection, Mapping
 
 import ray
-from ray.exceptions import RayActorError
+from ray.exceptions import ActorDiedError, RayActorError
 
 from uni_agent.gateway.config import GatewayActorConfig
 from verl.workers.rollout.llm_server import LLMServerClient
@@ -65,6 +65,7 @@ class GatewayManager:
         self.gateway_count = len(self.gateways)
         self.active_sessions_per_gateway = [0 for _ in self.gateways]
         self._session_to_gateway_index: dict[str, int] = {}
+        self._dead_gateways: set[int] = set()
 
     def _select_gateway_index(self, unreachable: Collection[int] = ()) -> int:
         if not self.gateways:
@@ -84,7 +85,9 @@ class GatewayManager:
 
     async def create_session(self, session_id: str, **kwargs):
         """Create a session on the least-loaded reachable actor, record the route, and return its handle."""
-        unreachable: set[int] = set()
+        unreachable = set(self._dead_gateways)
+        if len(unreachable) == len(self.gateways):
+            unreachable.clear()  # none left: call them again so that the caller gets the actor error
         while True:
             gateway_index = self._select_gateway_index(unreachable)
             try:
@@ -92,6 +95,8 @@ class GatewayManager:
             except RayActorError as error:
                 # A dead actor fails at once and its count stays low, so it would attract every new session.
                 unreachable.add(gateway_index)
+                if isinstance(error, ActorDiedError):  # permanent, unlike ActorUnavailableError
+                    self._dead_gateways.add(gateway_index)
                 if len(unreachable) == len(self.gateways):
                     raise
                 logger.warning(
@@ -146,3 +151,4 @@ class GatewayManager:
         self.gateway_count = 0
         self.active_sessions_per_gateway = []
         self._session_to_gateway_index = {}
+        self._dead_gateways = set()
