@@ -1809,14 +1809,86 @@ async def test_multiple_chains_abort_clears_length_materialized_trajectories():
     assert outcome.finish_reason == "length"
     assert session.snapshot_state()["num_trajectories"] == 1
 
-    await session.abort()
+    aborted_trajectories = await session.abort()
 
     state = session.snapshot_state()
+    assert len(aborted_trajectories) == 1
+    assert _decode_response_ids(aborted_trajectories[0].response_ids) == "FIRST"
     assert state["phase"] == "ABORTED"
     assert state["num_trajectories"] == 0
     assert state["num_active_chains"] == 0
     with pytest.raises(RuntimeError, match="aborted"):
         await session.finalize()
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_abort_preserves_healthy_snapshots_when_one_active_chain_fails_materialization():
+    session = _session("abort-partial-snapshot")
+    await _run(session, SequencedBackend(["A", "B"]), [{"role": "user", "content": "first"}])
+    await _run(session, SequencedBackend(["C"]), [{"role": "user", "content": "second"}])
+    assert [chain.chain_id for chain in session.active_chains] == [1, 2]
+    original_build = session._build_materialized_trajectory
+
+    def build_trajectory(*, chain, extra_fields=None):
+        if chain.chain_id == 1:
+            raise RuntimeError("bad chain")
+        return original_build(chain=chain, extra_fields=extra_fields)
+
+    session._build_materialized_trajectory = build_trajectory
+
+    snapshots = await session.abort()
+
+    assert [_decode_response_ids(trajectory.response_ids) for trajectory in snapshots] == ["C"]
+    assert session.snapshot_state()["phase"] == "ABORTED"
+    assert session.snapshot_state()["num_active_chains"] == 0
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_finalize_remains_strict_when_an_active_chain_fails_materialization():
+    session = _session("finalize-strict-materialization")
+    await _run(session, SequencedBackend(["A"]), [{"role": "user", "content": "first"}])
+    original_build = session._build_materialized_trajectory
+
+    def build_trajectory(*, chain, extra_fields=None):
+        raise RuntimeError("bad chain")
+
+    session._build_materialized_trajectory = build_trajectory
+
+    with pytest.raises(RuntimeError, match="bad chain"):
+        await session.finalize()
+    assert session.snapshot_state()["phase"] == "ACTIVE"
+    session._build_materialized_trajectory = original_build
+    await session.abort()
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_abort_does_not_duplicate_chain_materialized_before_failed_finalize():
+    session = _session("abort-deduplicates-failed-finalize")
+    await _run(session, SequencedBackend(["A"]), [{"role": "user", "content": "first"}])
+    await _run(session, SequencedBackend(["B"]), [{"role": "user", "content": "second"}])
+    original_build = session._build_materialized_trajectory
+
+    def build_trajectory(*, chain, extra_fields=None):
+        if chain.chain_id == 2:
+            raise RuntimeError("bad chain")
+        return original_build(chain=chain, extra_fields=extra_fields)
+
+    session._build_materialized_trajectory = build_trajectory
+    with pytest.raises(RuntimeError, match="bad chain"):
+        await session.finalize()
+    assert [item.trajectory.chain_id for item in session.materialized_chains] == [1]
+    assert [chain.chain_id for chain in session.active_chains] == [1, 2]
+
+    snapshots = await session.abort()
+
+    assert [trajectory.chain_id for trajectory in snapshots] == [1]
+    assert [_decode_response_ids(trajectory.response_ids) for trajectory in snapshots] == ["A"]
 
 
 @pytest.mark.cpu

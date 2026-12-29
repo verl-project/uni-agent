@@ -429,14 +429,15 @@ class _GatewayActor:
         self._session_policies.pop(session_id, None)
         return trajectories
 
-    async def abort_session(self, session_id: str) -> None:
-        """Abort a session and remove it from the actor if it still exists."""
+    async def abort_session(self, session_id: str) -> list[Trajectory]:
+        """Abort a session and return its diagnostic trajectory snapshot."""
         session = self._sessions.get(session_id)
         if session is None:
-            return  # Already finalized or aborted — treat as idempotent.
-        await session.abort()
+            return []  # Already finalized or aborted — treat as idempotent.
+        trajectories = await session.abort()
         self._sessions.pop(session_id, None)
         self._session_policies.pop(session_id, None)
+        return trajectories
 
     async def get_session_state(self, session_id: str) -> dict[str, Any]:
         """Return a snapshot of a live session's state."""

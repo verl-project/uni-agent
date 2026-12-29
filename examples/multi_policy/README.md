@@ -122,7 +122,7 @@ The MAS integration is configured under
 | Key | Purpose |
 | --- | --- |
 | `gateway_count` | Number of Gateway actors that host policy sessions. |
-| `log_dir` | Writes per-session framework/task logs and successful per-role trajectory dumps. |
+| `log_dir` | Writes per-session framework/task logs plus successful, dropped, and failure-diagnostic per-role trajectory dumps. |
 | `agent_runners.multi_agent.runner_fqn` | Python entry point that binds a MAS rollout to the role Gateway endpoints and launches the configured task. |
 | `dispatch_mode` | Runner dispatch strategy; the example uses `ray_task`. |
 | `session_timeout_seconds` / `max_concurrent_sessions` | Bound runner duration and concurrent MAS session groups. |
@@ -154,6 +154,37 @@ Training does not perform an explicit adapter shutdown, so a long-lived Ray
 driver should not assume that all GPU resources are immediately reusable after
 `fit()` returns. Standalone inference should likewise let the Ray owner/job
 control the adapter lifetime.
+
+#### Trajectory diagnostics
+
+When `log_dir` is configured, successful role trajectories are written beneath
+the session directory as `agents/<role>/trajectory.json` and
+`agents/<role>/trajectory.npz`. If trajectory selection drops a role trajectory,
+the corresponding files use the `dropped_trajectory` stem instead.
+
+If a runner fails after creating one or more role sessions, the framework aborts
+the group and writes any best-effort partial snapshots as
+`agents/<role>/aborted_trajectory.json` and
+`agents/<role>/aborted_trajectory.npz`. These files are written only when the
+abort returns a non-empty snapshot and logging is enabled; they are not created
+for successful sessions, empty snapshots, or when `log_dir` is unset.
+
+Abort snapshots are incomplete diagnostic records, not training data. Their JSON
+metadata includes `snapshot_kind: "aborted_session"`, `diagnostic_only: true`,
+and `gradable: false`, along with a stable failure status, termination kind, and
+error type. The JSON file stores only the selected trajectory-summary fields and
+the NPZ file stores token arrays; arbitrary gateway/runner `extra_fields` are not
+a persistence contract. They are never finalized, scored, selected, or sent to
+the training queue. Operators and offline tooling must exclude them from reward,
+success-rate, and training calculations.
+
+The JSON and NPZ artifacts can contain prompts, model output, tool arguments,
+tool results, token IDs, and runner metadata. Store `log_dir` in access-controlled
+service-side storage, apply the project's retention and deletion policy, and do
+not copy these files into less trusted logging or analytics systems without
+review. Earlier recipe versions only wrote successful/dropped trajectory dumps;
+automation that enumerates role dump files must now recognize and explicitly
+exclude the `aborted_trajectory.*` artifacts where appropriate.
 
 The code separates generic multi-role wiring from the example MAS:
 
@@ -566,8 +597,9 @@ Logs go under `examples/multi_policy/logs`; checkpoints, when enabled, go under
 
 - **Launcher log.** The path is printed at startup and written to
   `examples/multi_policy/logs/external_mas_<timestamp>.log`.
-- **Agent and task logs.** Per-session framework/task logs and successful
-  trajectory dumps are written under `AGENT_LOG_DIR`
+- **Agent and task logs.** Per-session framework/task logs and role-scoped
+  `trajectory.*`, `dropped_trajectory.*`, and best-effort
+  `aborted_trajectory.*` diagnostic dumps are written under `AGENT_LOG_DIR`
   (`examples/multi_policy/logs/agent_logs`).
 - **External process logs.** Each rollout's stdout/stderr is stored under the
   Task Config's `logs.directory` (`examples/multi_policy/logs/external_mas`),

@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -457,3 +458,55 @@ def test_trajectory_dump_splits_kept_and_dropped_by_agent(tmp_path):
     assert not (kept_collision_dir / "dropped_trajectory.npz").exists()
     assert not (dropped_collision_dir / "trajectory.npz").exists()
     assert (dropped_collision_dir / "dropped_trajectory.npz").exists()
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_trajectory_dump_preserves_abort_snapshot_stem_per_agent(tmp_path):
+    framework = MultiAgentGatewayFramework.__new__(MultiAgentGatewayFramework)
+    trajectories = [Trajectory([1], [2], [1], extra_fields={"role": "planner"})]
+
+    framework._dump_trajectories(tmp_path, "session-1", trajectories, stem="aborted_trajectory")
+
+    role_dir = tmp_path / "agents" / "planner"
+    assert (role_dir / "aborted_trajectory.json").exists()
+    assert (role_dir / "aborted_trajectory.npz").exists()
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_trajectory_dump_preserves_original_role_when_directory_is_sanitized(tmp_path):
+    framework = MultiAgentGatewayFramework.__new__(MultiAgentGatewayFramework)
+    framework._dump_trajectories(
+        tmp_path,
+        "session-1",
+        [Trajectory([1], [2], [1], extra_fields={"role": "-worker"})],
+        stem="aborted_trajectory",
+    )
+
+    artifact = json.loads((tmp_path / "agents" / "worker" / "aborted_trajectory.json").read_text())
+    assert artifact["role"] == "-worker"
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_trajectory_dump_ignores_role_metadata_write_failure(tmp_path, monkeypatch):
+    framework = MultiAgentGatewayFramework.__new__(MultiAgentGatewayFramework)
+    trajectory = Trajectory([1], [2], [1], extra_fields={"role": "worker"})
+    original_replace = Path.replace
+
+    def fail_role_metadata_replace(path, target):
+        if path.suffix == ".tmp" and target.name == "trajectory.json":
+            raise OSError("role metadata replace failed")
+        return original_replace(path, target)
+
+    monkeypatch.setattr(Path, "replace", fail_role_metadata_replace)
+
+    framework._dump_trajectories(tmp_path, "session-1", [trajectory])
+
+    role_dir = tmp_path / "agents" / "worker"
+    artifact = json.loads((role_dir / "trajectory.json").read_text())
+    assert artifact["num_trajectories"] == 1
+    assert "role" not in artifact
+    assert (role_dir / "trajectory.npz").exists()
+    assert not list(role_dir.glob(".trajectory.*.tmp"))

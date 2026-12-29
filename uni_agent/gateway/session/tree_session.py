@@ -441,28 +441,44 @@ class TreeGatewaySession(GatewaySession):
             self._touch()
             return trajectories
 
-    async def abort(self) -> None:
+    async def abort(self) -> list[Trajectory]:
         async with self.request_lock:
             if self.phase == SessionPhase.ABORTED:
-                return
+                return []
             if self.phase == SessionPhase.FINALIZED:
                 raise RuntimeError(f"Session {self.handle.session_id} is finalized")
             storage_path = self._storage_path
+            trajectories: list[Trajectory] = []
             try:
-                if storage_path is not None and self.root is not None:
-                    storage_path = storage_path.with_name("trajectory_tree_abort.pkl")
-                    await self._write_storage_state_locked(storage_path)
-                    self._storage_path = storage_path
-            except Exception:
-                logger.warning(
-                    "Failed to persist aborted trajectory tree %s",
-                    storage_path,
-                    exc_info=True,
-                )
-            self._num_trajectories = 0
-            self._clear_tree()
-            self.phase = SessionPhase.ABORTED
-            self._touch()
+                for leaf in self.leaves.values():
+                    try:
+                        trajectory = (
+                            leaf if isinstance(leaf, Trajectory) else self._linearize_path(self._path_from_root(leaf))
+                        )
+                    except Exception:
+                        logger.exception("Failed to materialize abort snapshot for tree leaf")
+                        continue
+                    trajectories.append(trajectory)
+                try:
+                    if storage_path is not None and self.root is not None:
+                        storage_path = storage_path.with_name("trajectory_tree_abort.pkl")
+                        await self._write_storage_state_locked(storage_path)
+                        self._storage_path = storage_path
+                except Exception:
+                    logger.warning(
+                        "Failed to persist aborted trajectory tree %s",
+                        storage_path,
+                        exc_info=True,
+                    )
+                return trajectories
+            finally:
+                self._num_trajectories = 0
+                self.phase = SessionPhase.ABORTED
+                try:
+                    self._clear_tree()
+                except Exception:
+                    logger.exception("Failed to clear aborted trajectory tree")
+                self._touch()
 
     def snapshot_state(self) -> dict[str, Any]:
         """Read in-memory metadata without waiting for locks or performing I/O."""
