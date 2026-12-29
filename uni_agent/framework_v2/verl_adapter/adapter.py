@@ -33,6 +33,9 @@ class VerlRolloutAdapter:
         self.max_concurrent_sessions = int(settings.get("max_concurrent_sessions") or 0)
         if self.max_concurrent_sessions < 0:
             raise ValueError(f"max_concurrent_sessions must be non-negative, got {self.max_concurrent_sessions}")
+        self.max_failed_session_ratio = float(settings.get("max_failed_session_ratio") or 0.0)
+        if not 0.0 <= self.max_failed_session_ratio <= 1.0:
+            raise ValueError(f"max_failed_session_ratio must be between 0 and 1, got {self.max_failed_session_ratio}")
 
     @classmethod
     def create(cls, *args, **kwargs) -> VerlRolloutAdapter:
@@ -112,6 +115,7 @@ class VerlRolloutAdapter:
                     gateway_manager=self.gateway_manager,
                     reward_loop_worker_handles=self.reward_loop_worker_handles,
                     max_concurrent_sessions=worker_caps[i],
+                    max_failed_session_ratio=self.max_failed_session_ratio,
                 )
             )
         actors = (self.gateway_manager, *self.agent_loop_workers)
