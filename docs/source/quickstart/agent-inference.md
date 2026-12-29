@@ -173,6 +173,8 @@ Important controls:
   See [advanced engine options](../advanced/inference-engine-options.md) for graph and compilation settings.
 - `--tool-parser`: parser matching the model's chat template.
 - `--tensor-parallel-size`: tensor parallel size of the rollout engine.
+- `--expert-parallel-size` (`--ep`): MoE expert parallel size (`rollout.expert_parallel_size`; defaults to `1`, and automatically derives `--data-parallel-size = ep // tp` when `ep > 1`).
+- `--data-parallel-size` (`--dp`): per-replica rollout data parallel size (optional; defaults to `ep // tp` when `--expert-parallel-size > 1`, otherwise `1`). Multi-node DP/EP (`tp * dp > n_gpus_per_node` with `dp > 1`) is supported with `--engine sglang` (which automatically enables `enable_dp_attention`); `--engine vllm` supports single-node DP/EP and multi-node TP (`--dp 1`).
 - `--nnodes` and `--n-gpus-per-node`: hardware allocated to the engine.
 - `--gateway-count`: number of Gateway actors.
 - `--concurrency`: maximum number of in-flight Gateway sessions.
