@@ -1275,3 +1275,21 @@ def test_core_cli_protects_own_script_path_even_without_protected_dir(tmp_path: 
     assert resp["kind"] == "tool_error"
     assert "protected str_replace_editor runtime path" in resp["text"]
     assert copied.read_bytes() == original
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_local_sandbox_timeout_kills_descendant_holding_pipes() -> None:
+    """Timeout cleanup must kill descendant processes holding pipes so LocalSandbox returns promptly."""
+    import time
+
+    from uni_agent.sandbox.local import LocalSandbox
+
+    sb = LocalSandbox()
+    start = time.monotonic()
+    res = await sb.exec(["bash", "-c", "sleep 5 & wait"], timeout=0.05)
+    elapsed = time.monotonic() - start
+    assert res.exit_code == -1
+    assert res.transport_error is True
+    assert elapsed < 2.0
