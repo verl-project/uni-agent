@@ -36,8 +36,8 @@ from omegaconf import OmegaConf
 import verl
 from uni_agent.framework_v2.verl_adapter import VerlRolloutAdapter
 from uni_agent.tasks import TaskConfigResolver
-from verl.utils import tensordict_utils as tu
-from verl.utils.transferqueue_utils import tq
+from verl.utils.misc.transferqueue_utils import tq
+from verl.utils.tensor import tensordict_utils as tu
 from verl.workers.rollout.llm_server import LLMServerManager
 
 logger = logging.getLogger(__name__)
@@ -275,7 +275,10 @@ def main() -> None:
     tq.init(config.transfer_queue)
     try:
         llm_server_manager = LLMServerManager.create(config=config)
-        adapter = VerlRolloutAdapter.create(config=config, llm_client=llm_server_manager.get_client())
+        ray.get(llm_server_manager.init_standalone_pool.remote())
+        adapter = VerlRolloutAdapter.create(
+            config=config, llm_client=LLMServerManager.build_client(llm_server_manager, config)
+        )
 
         uids = [str(uuid4()) for _ in samples]
         tq.kv_batch_put(

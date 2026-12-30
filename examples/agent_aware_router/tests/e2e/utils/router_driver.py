@@ -32,13 +32,13 @@ from huggingface_hub import snapshot_download
 PROJECT_ROOT = Path(__file__).resolve().parents[5]
 RUN_INFER = PROJECT_ROOT / "examples/agent_aware_router/run_infer.sh"
 TASK_CONFIG = PROJECT_ROOT / "examples/agent_aware_router/task_config_mini_swe_agent.yaml"
-SIMULATED_RUNNER_FQN = "tests.uni_agent.agent_aware_router.e2e.utils.simulated_sandbox.simulated_runner"
+SIMULATED_RUNNER_FQN = "examples.agent_aware_router.tests.e2e.utils.simulated_sandbox.simulated_runner"
 
 # 4-row fabricated fixture (no open-dataset content): the simulated sandbox only
 # reads prompt text; real runs override SWEBENCH_DATASET with a preprocessed parquet.
 DATASET = os.environ.get(
     "SWEBENCH_DATASET",
-    str(PROJECT_ROOT / "tests/uni_agent/agent_aware_router/e2e/testdata/smoke_swe_bench.parquet"),
+    str(PROJECT_ROOT / "examples/agent_aware_router/tests/e2e/testdata/smoke_swe_bench.parquet"),
 )
 # Gate default: the Qwen3-0.6B snapshot provisioned on the npu runner host;
 # local runs override VLLM_MODEL with a local checkpoint dir.

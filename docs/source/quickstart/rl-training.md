@@ -13,6 +13,9 @@ This guide demonstrates:
 
 We recommend completing the preceding Quickstart guides before starting training to ensure that the Task dependencies and Sandbox service are working correctly.
 
+!!! note "verl version scope for example training scripts"
+    Checked-in training shell scripts under `examples/` target `verl <= release/v0.10.0` (`6ae5e92`). When launching them against the pinned `verl` `main` (`be6529b`), replace `num_warmup_batches` overrides with `watermark_batches` (`verl#8203`) and keep `use_remove_padding=True` (`verl#9077`).
+
 ## Prepare the Data
 
 All examples train on SWE-reBench and validate on SWE-Bench Verified. The preprocessors convert each dataset row into the Task Config format consumed by Uni-Agent.

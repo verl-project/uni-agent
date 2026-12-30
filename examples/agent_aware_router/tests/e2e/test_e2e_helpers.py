@@ -20,8 +20,8 @@ import json
 import httpx
 import pytest
 
-from tests.uni_agent.agent_aware_router.e2e import test_router_e2e
-from tests.uni_agent.agent_aware_router.e2e.utils import simulated_sandbox
+from examples.agent_aware_router.tests.e2e import test_router_e2e
+from examples.agent_aware_router.tests.e2e.utils import simulated_sandbox
 from uni_agent.gateway.session import SessionHandle
 
 pytestmark = [pytest.mark.cpu, pytest.mark.level0]

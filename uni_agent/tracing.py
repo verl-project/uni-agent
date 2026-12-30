@@ -15,7 +15,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Protocol
 
 from uni_agent.rl_insight.adapter import agent_loop_session, start_generation_span
-from verl.utils.import_utils import load_class_from_fqn
+from verl.utils.misc.import_utils import load_class_from_fqn
 
 if TYPE_CHECKING:
     from types import TracebackType

@@ -1,5 +1,7 @@
 # Multi-Policy External MAS Training
 
+> **verl compatibility:** This recipe currently targets **`verl <= release/v0.10.0`** (submodule commit `6ae5e92`), prior to the `verl` `main` refactors (`verl#8978` package reorganization, `verl#8855` actor-based `LLMServerManager`, and `verl#8203` `ReplayBuffer` removal in favor of `StreamingDataloader`). Its tests live in [`examples/multi_policy/tests/`](tests/) and are excluded from the repository's default CI.
+
 This recipe trains multiple policies from rollouts produced by an external
 multi-agent system (MAS). Each MAS role is routed to the policy selected by
 `role_policy_mapping`; the role sessions share the rollout lifecycle, and the
@@ -582,20 +584,20 @@ Logs go under `examples/multi_policy/logs`; checkpoints, when enabled, go under
 
 ## Validation
 
-Run the CPU recipe tests from the repository root before opening a PR:
+Run the CPU recipe tests from the repository root (with a compatible `verl <= release/v0.10.0` checkout; these tests are not run by the repository's default CI):
 
 ```bash
-pytest -q -m "cpu and level0" tests/uni_agent/multi_policy
+pytest -q -m "cpu and level0" examples/multi_policy/tests
 ```
 
 The focused runner and lifecycle tests can be run independently while
 developing changes to the external MAS path:
 
 ```bash
-pytest -q tests/uni_agent/multi_policy/test_external_mas_task.py \
-  tests/uni_agent/multi_policy/test_reward_contract.py \
-  tests/uni_agent/multi_policy/test_multi_agent_gateway_manager.py \
-  tests/uni_agent/multi_policy/test_framework_lifecycle.py
+pytest -q examples/multi_policy/tests/test_external_mas_task.py \
+  examples/multi_policy/tests/test_reward_contract.py \
+  examples/multi_policy/tests/test_multi_agent_gateway_manager.py \
+  examples/multi_policy/tests/test_framework_lifecycle.py
 ```
 
 These tests validate configuration composition, role-to-policy routing,

@@ -152,3 +152,66 @@ def test_compute_position_ids_returns_multimodal_shape_with_processor():
     assert tuple(position_ids.shape) == (1, 4, 4)
     assert position_ids[0, 0].tolist() == [0, 1, 2, 3]
     assert processor.last_get_rope_index_call["mm_token_type_ids"].tolist() == [[0, 1, 2, 0]]
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_compute_multi_modal_inputs_preserves_special_tokens_and_collapses_vision_runs():
+    """Multimodal postprocessing collapses consecutive vision placeholders and keeps
+    special tokens intact so transformers>=5.24 processors retain <|image_pad|>."""
+    from uni_agent.framework.multi_modal_postprocess import compute_multi_modal_inputs
+    from uni_agent.framework_v2.verl_adapter.records import TQEncoder
+
+    class StrictSpecialTokenTokenizer:
+        def decode(self, token_ids, skip_special_tokens=True):
+            assert skip_special_tokens is False
+            return "".join("<|image_pad|>" if int(tid) == 32001 else chr(int(tid)) for tid in token_ids)
+
+        def encode(self, text, add_special_tokens=False):
+            return [ord(ch) for ch in text]
+
+    class StrictProcessor(FakeProcessor):
+        def __init__(self):
+            super().__init__()
+            self.tokenizer = StrictSpecialTokenTokenizer()
+
+    processor = StrictProcessor()
+    # Two consecutive image tokens should collapse to one placeholder before decoding.
+    input_ids = torch.tensor([[ord("A"), processor.image_token_id, processor.image_token_id, ord("B")]])
+
+    v1_out = compute_multi_modal_inputs(processor, input_ids, {"images": ["image://a.png"]})
+    assert processor.last_processor_call["text"] == ["A<|image_pad|>B"]
+    assert v1_out["images_seqlens"].tolist() == [6]
+
+    encoder = TQEncoder(processor=processor)
+    v2_out = encoder._multimodal_inputs(input_ids.squeeze(0), {"images": ["image://a.png"]}, None)
+    assert processor.last_processor_call["text"] == ["A<|image_pad|>B"]
+    assert v2_out["images_seqlens"].tolist() == [6]
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_compute_multi_modal_inputs_handles_qwen3_vl_video():
+    """Qwen3VLProcessor rebuilds media features from placeholder tokens and restores
+    mm_token_type_ids from the original trajectory token IDs."""
+    from uni_agent.framework.multi_modal_postprocess import compute_multi_modal_inputs
+    from uni_agent.framework_v2.verl_adapter.records import TQEncoder
+
+    class Qwen3VLProcessor(FakeProcessor):
+        image_token = "<|image_pad|>"
+        video_token = "<|video_pad|>"
+
+        def create_mm_token_type_ids(self, input_ids_list):
+            return torch.full((1, len(input_ids_list[0])), 2, dtype=torch.long)
+
+    processor = Qwen3VLProcessor()
+    input_ids = torch.tensor([[ord("x"), processor.video_token_id, processor.video_token_id, ord("y")]])
+
+    v1_out = compute_multi_modal_inputs(processor, input_ids, {"videos": ["video://clip.mp4"]})
+    assert processor.last_processor_call["text"] == ["<|video_pad|>"]
+    assert v1_out["mm_token_type_ids"].tolist() == [[2, 2, 2, 2]]
+
+    encoder = TQEncoder(processor=processor)
+    v2_out = encoder._multimodal_inputs(input_ids.squeeze(0), {"videos": ["video://clip.mp4"]}, None)
+    assert processor.last_processor_call["text"] == ["<|video_pad|>"]
+    assert v2_out["mm_token_type_ids"].tolist() == [[2, 2, 2, 2]]

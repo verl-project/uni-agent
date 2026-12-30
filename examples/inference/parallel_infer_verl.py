@@ -47,11 +47,11 @@ import verl
 try:
     import transfer_queue as tq
 except ImportError:  # fall back to verl's shim (mock raises a clear error if TQ is missing)
-    from verl.utils.transferqueue_utils import tq
+    from verl.utils.misc.transferqueue_utils import tq
 
 from uni_agent.framework.entry import AgentFrameworkRolloutAdapter
 from uni_agent.tasks import TaskConfigResolver
-from verl.utils import tensordict_utils as tu
+from verl.utils.tensor import tensordict_utils as tu
 from verl.workers.rollout.llm_server import LLMServerManager
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
@@ -511,11 +511,12 @@ def main() -> None:
     config = init_config(args, served_model_name=served_model_name)
     tq.init(config.transfer_queue)
     llm_server_manager = LLMServerManager.create(config=config)
+    ray.get(llm_server_manager.init_standalone_pool.remote())
 
     # 2. Framework rollout adapter over the engine.
     adapter = AgentFrameworkRolloutAdapter.create(
         config=config,
-        llm_client=llm_server_manager.get_client(),
+        llm_client=LLMServerManager.build_client(llm_server_manager, config),
     )
 
     # 3. Submit the batch and wait for every trajectory to land in TQ.

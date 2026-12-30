@@ -66,6 +66,8 @@ git submodule update --init --recursive
 
 See the [Installation Guide](https://uni-agent.readthedocs.io/en/latest/quickstart/installation.html) for environment setup, or the [uv Guide](https://uni-agent.readthedocs.io/en/latest/quickstart/uv.html) for a lockfile-managed setup.
 
+> **verl compatibility note:** The core `uni_agent` stack (`framework`, `framework_v2`, `gateway`, `rl_insight`, and `examples/{inference,framework_v2}/parallel_infer_verl.py`) tracks the pinned `verl` submodule (`main` @ `be6529b`). The `examples/multi_policy/` and `uni_agent/agent_aware_router/` recipes—as well as the checked-in training shell scripts under `examples/`—currently target `verl <= release/v0.10.0` (`6ae5e92`); when running those training scripts against newer `verl` `main`, replace `num_warmup_batches` with `watermark_batches` (`verl#8203`) and use `use_remove_padding=True` (`verl#9077`).
+
 ### 2. Define a Task Workflow
 
 Compose built-in harnesses, [Harbor](https://uni-agent.readthedocs.io/en/latest/quickstart/harbor-integration.html) tasks, or custom ReAct loops declaratively in YAML:

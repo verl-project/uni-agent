@@ -221,7 +221,7 @@ async def simulated_runner(
 
         agent_runners:
           swe_agent:
-            runner_fqn: tests.uni_agent.agent_aware_router.e2e.utils.simulated_sandbox.simulated_runner
+            runner_fqn: examples.agent_aware_router.tests.e2e.utils.simulated_sandbox.simulated_runner
             runner_kwargs: {max_turns: 8, reward_score: 1.0}
     """
     sampler = _ObservationSampler(seed, observation_scale)

@@ -63,7 +63,7 @@ def core(monkeypatch):
     from vllm.v1.core import kv_cache_utils
     from vllm.v1.core.kv_cache_coordinator import HybridKVCacheCoordinator
 
-    from tests.uni_agent.agent_aware_router.server._helpers import hybrid_cache_config
+    from examples.agent_aware_router.tests.server._helpers import hybrid_cache_config
 
     monkeypatch.setattr(kv_cache_utils, "NONE_HASH", bytes(range(32)), raising=False)
     monkeypatch.setattr(envs, "VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES", False)

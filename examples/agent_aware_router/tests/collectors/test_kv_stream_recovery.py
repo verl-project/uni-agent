@@ -20,7 +20,7 @@ import pytest
 import zmq
 from conftest import BLOCK_SIZE, kv_payload, make_stored_event
 
-from tests.uni_agent.agent_aware_router.collectors.zmq_helpers import Publisher
+from examples.agent_aware_router.tests.collectors.zmq_helpers import Publisher
 from uni_agent.agent_aware_router.collectors.collector import get_collector
 from uni_agent.agent_aware_router.config.collector import CollectorConfig
 from uni_agent.agent_aware_router.store.data_store import DataStore

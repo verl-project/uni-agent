@@ -9,7 +9,7 @@ from omegaconf import OmegaConf
 
 from uni_agent.gateway.config import GatewayActorConfig
 from uni_agent.gateway.manager import GatewayManager
-from verl.utils.config import omega_conf_to_dataclass
+from verl.utils.misc.config import omega_conf_to_dataclass
 
 from .worker import VerlRolloutWorker
 

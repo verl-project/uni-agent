@@ -24,8 +24,8 @@ from typing import Any
 
 from omegaconf import OmegaConf
 
-from verl.utils.rollout_trace import RolloutTraceConfig
-from verl.utils.tracking import RLInsightLogger
+from verl.utils.logger.rollout_trace import RolloutTraceConfig
+from verl.utils.logger.tracking import RLInsightLogger
 
 try:
     from rl_insight.agent_loop import agent_loop_lane_id
