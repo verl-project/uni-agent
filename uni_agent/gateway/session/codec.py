@@ -43,6 +43,193 @@ _VLLM_TOOL_PARSER_ALIASES = {
     "qwen3": "qwen3_xml",
 }
 
+# Model types whose Continuous Token builder renders roles with its own encoder
+# instead of the checkpoint's Jinja ``chat_template``. Such encoders own role
+# handling (e.g. DeepSeek-V4 ``encode_messages`` already understands
+# ``developer``), so the Jinja-based developer probe does not describe them and
+# must be skipped, leaving ``developer`` messages untouched.
+#
+# MAINTENANCE: when adding a model whose builder does not render through
+# ``apply_chat_template`` (for example the DeepSeek-VL2 processor, which also
+# has no usable chat template), register its normalized ``model_type`` here so
+# the probe is not applied to it. The source of truth is the builder selected in
+# ``verl.utils.tokenizer.continuous_token_wiring`` (``_MODEL_TYPE_TO_FAMILY``);
+# keep this set aligned with the families whose builders bypass Jinja.
+_NATIVE_ROLE_ENCODER_MODEL_TYPES = frozenset({"deepseek_v4"})
+
+# Bodies used to probe whether the active Jinja template understands the
+# Responses-native ``developer`` role instead of rejecting it.
+_DEVELOPER_PROBE_BODY = "__uni_agent_developer_probe__"
+_USER_PROBE_BODY = "__uni_agent_probe_user__"
+
+
+def _supports_developer_role(processing_class) -> bool:
+    """Probe whether the active Jinja template treats ``developer`` as a real role.
+
+    A template supports ``developer`` when it renders the role without raising,
+    keeps the message body, and renders it differently from an equivalent
+    ``system`` message. The body-presence check rejects templates that silently
+    drop unknown roles; the ``developer != system`` comparison recognizes any
+    real rendering (ChatML, Harmony, XML, JSON, ...) instead of matching specific
+    substrings. Identical ``developer`` / ``system`` output means the role is
+    aliased away, so the fallback (which folds it into ``system``) is harmless.
+
+    Body presence is compared after case-folding and whitespace removal so a
+    template that normalizes content (e.g. ``.upper()`` / ``.lower()``) is not
+    mistaken for one that drops the role; a genuinely dropped body still fails
+    the check.
+    """
+    developer_messages = [
+        {"role": "developer", "content": _DEVELOPER_PROBE_BODY},
+        {"role": "user", "content": _USER_PROBE_BODY},
+    ]
+    system_messages = [
+        {"role": "system", "content": _DEVELOPER_PROBE_BODY},
+        {"role": "user", "content": _USER_PROBE_BODY},
+    ]
+    try:
+        rendered_developer = processing_class.apply_chat_template(
+            developer_messages,
+            tokenize=False,
+            add_generation_prompt=False,
+        )
+        rendered_system = processing_class.apply_chat_template(
+            system_messages,
+            tokenize=False,
+            add_generation_prompt=False,
+        )
+    except Exception:
+        return False
+    # The body must survive rendering (rejects silent role drops) and the role
+    # must not collapse into ``system`` (rejects alias/ignore templates). Body
+    # presence is normalized so content-rewriting templates (case/whitespace)
+    # are still recognized as supporting ``developer``.
+    body_present = _normalized_probe_text(_DEVELOPER_PROBE_BODY) in _normalized_probe_text(rendered_developer)
+    return body_present and rendered_developer != rendered_system
+
+
+def _normalized_probe_text(text: str) -> str:
+    """Case-fold and drop whitespace so content-normalizing templates still match."""
+    return "".join(text.casefold().split())
+
+
+def _leading_system_blocks(message: dict[str, Any]) -> list[Any]:
+    """Return a header message's content as an ordered list of content blocks.
+
+    Order is preserved so interleaved text/media (e.g. ``[text, image, text,
+    image]``) keeps each label next to the media it describes.
+    """
+    content = message.get("content")
+    if isinstance(content, str):
+        return [{"type": "text", "text": content}] if content else []
+    if isinstance(content, list):
+        blocks: list[Any] = []
+        for block in content:
+            if isinstance(block, dict):
+                if block.get("type") == "text":
+                    text = block.get("text")
+                    if isinstance(text, str) and text:
+                        blocks.append({"type": "text", "text": text})
+                elif block:
+                    blocks.append(block)
+            elif block:
+                blocks.append(block)
+        return blocks
+    if content is not None and content != "":
+        return [{"type": "text", "text": str(content)}]
+    return []
+
+
+def _is_text_block(block: Any) -> bool:
+    return isinstance(block, dict) and block.get("type") == "text"
+
+
+def _merge_system_messages(
+    messages: list[dict[str, Any]],
+    *,
+    fold_header: bool = True,
+) -> list[dict[str, Any]]:
+    """Project ``developer`` messages for a template that rejects the role.
+
+    The leading contiguous ``system`` / ``developer`` block is optionally folded
+    into one ``system`` message (``fold_header``), joining text parts with a
+    blank line so multiple instructions keep their separation. Any
+    ``developer`` message that appears later in the conversation is renamed to
+    ``system`` in place rather than folded forward, so the projection stays
+    append-stable: projecting an appended slice produces exactly the tokens the
+    full projection would place at that position, and re-projecting an
+    already-written history yields the same stream. Returns the input unchanged
+    when there is no ``system`` / ``developer`` message to touch.
+
+    ``fold_header=False`` disables the leading fold and only renames roles;
+    callers use it for the appended slice of a continuous-token merge so the
+    slice aligns with the stored prefix.
+    """
+    header_messages: list[dict[str, Any]] = []
+    body: list[dict[str, Any]] = []
+    in_header = True
+    for message in messages:
+        role = message.get("role")
+        if in_header and role in {"system", "developer"}:
+            header_messages.append(message)
+            continue
+        in_header = False
+        if role == "developer":
+            body.append({**message, "role": "system"})
+        else:
+            body.append(message)
+    header_count = len(header_messages)
+    if header_count == 0:
+        return body if body is not messages else messages
+    if not fold_header:
+        # Keep the header messages as-is (roles already valid: system/developer
+        # collapsed only in the folded branch below). Rename any developer header
+        # entries to system so the template accepts them without moving tokens.
+        rebuilt_header: list[dict[str, Any]] = []
+        for message in header_messages:
+            rebuilt_header.append({**message, "role": "system"} if message.get("role") == "developer" else message)
+        return [*rebuilt_header, *body]
+    # A lone ``system`` header needs no folding: without a ``developer`` entry
+    # there is nothing to merge, so return it untouched to avoid reordering
+    # interleaved text/media blocks.
+    if header_count == 1 and header_messages[0].get("role") == "system":
+        return [header_messages[0], *body]
+    merged_content: list[Any] = []
+    text_run: list[str] = []
+
+    def flush_text_run() -> None:
+        # Join a whole run of adjacent text fragments once, so folding is linear
+        # instead of copying the accumulated prefix on every fragment (quadratic
+        # for long headers, and repeated whenever continuation reprojects the
+        # history).
+        if text_run:
+            merged_content.append({"type": "text", "text": "\n\n".join(text_run)})
+            text_run.clear()
+
+    for header in header_messages:
+        for block in _leading_system_blocks(header):
+            # Keep every block in its original position so media stays next to
+            # the label that describes it; adjacent text across header messages
+            # is joined only when the run ends (at EOF or the next media block).
+            if _is_text_block(block):
+                text_run.append(block["text"])
+            else:
+                flush_text_run()
+                merged_content.append(block)
+    flush_text_run()
+    if not merged_content:
+        # A header exists but carries no text or blocks (e.g. an empty developer
+        # message). Retain a single empty ``system`` so the message count and
+        # role stay stable instead of dropping the header entirely.
+        leading: dict[str, Any] = {"role": "system", "content": ""}
+    elif all(_is_text_block(block) for block in merged_content):
+        # Text-only headers keep the compact string form (matching prior
+        # behavior); adjacency across header messages is already joined.
+        leading = {"role": "system", "content": "\n\n".join(block["text"] for block in merged_content)}
+    else:
+        leading = {"role": "system", "content": merged_content}
+    return [leading, *body]
+
 
 def _normalize_url_value(value: Any, *, field: str) -> str:
     """Normalize a URL field to a non-empty string."""
@@ -149,6 +336,12 @@ class MessageCodec:
     reading session state.
     """
 
+    # Default to preserving ``developer`` roles; ``__init__`` overrides this with
+    # a template probe. A class-level default keeps partially constructed codecs
+    # (e.g. tests using ``MessageCodec.__new__``) working, and only downgrades
+    # when the probe explicitly reports the template rejects ``developer``.
+    _supports_developer: bool = True
+
     def __init__(
         self,
         tokenizer,
@@ -193,6 +386,15 @@ class MessageCodec:
         self._vision_info_extractor = vision_info_extractor or self._default_vision_info_extractor
         self._vision_info_extractor_kwargs = dict(vision_info_extractor_kwargs or {})
         processing_class = processor if processor is not None else tokenizer
+        template_available = not (hasattr(processing_class, "chat_template") and processing_class.chat_template is None)
+        # Model-specific encoders render roles without asking the Jinja template
+        # (DeepSeek-V4 uses ``encode_messages`` and handles ``developer`` itself),
+        # so their ``developer`` messages must be left untouched instead of being
+        # downgraded by a Jinja probe that does not describe how they render.
+        uses_native_role_encoder = normalized_model_type in _NATIVE_ROLE_ENCODER_MODEL_TYPES
+        self._supports_developer = (
+            True if (uses_native_role_encoder or not template_available) else _supports_developer_role(processing_class)
+        )
         if normalized_model_type == "deepseek_v4":
             generation_prompt = "<｜Assistant｜>" + ("<think>" if deepseek_v4_thinking else "</think>")
             self._generation_prompt = normalize_token_ids(tokenizer.encode(generation_prompt, add_special_tokens=False))
@@ -287,11 +489,34 @@ class MessageCodec:
     ) -> list[int]:
         """Build the initial runtime token stream."""
         return self._continuous_token_builder.build_initial_tokens(
-            _normalize_messages_for_continuous_tokens(messages),
+            _normalize_messages_for_continuous_tokens(self.model_messages_for(messages)),
             tools=tools,
             images=image_data,
             videos=video_data,
         )
+
+    def model_messages_for(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        fold_header: bool = True,
+    ) -> list[dict[str, Any]]:
+        """Return the template view used to render ``messages``.
+
+        Session history keeps semantic roles. When the active Jinja template
+        rejects the Responses ``developer`` role, this folds the leading
+        ``system`` / ``developer`` block into a single ``system`` and renames any
+        later ``developer`` message to ``system`` in place. Templates that
+        understand ``developer`` (and model-specific encoders without a Jinja
+        template) keep their roles.
+
+        ``fold_header=False`` keeps the leading block unfolded and only renames
+        roles; continuous-token merge uses it for the appended slice so the
+        projection aligns with the already-stored prefix.
+        """
+        if self._supports_developer:
+            return messages
+        return _merge_system_messages(messages, fold_header=fold_header)
 
     def align_response_metadata(
         self,
@@ -382,6 +607,18 @@ class MessageCodec:
             raise UnsupportedMediaError(
                 "Continuous Token context merging does not currently support incremental video data"
             )
+        # Project history with the full header fold so the leading ``system``
+        # matches the already-stored immutable prefix, but project the appended
+        # slice without folding: an appended ``developer`` / ``system`` becomes
+        # an in-place ``system`` at its own position instead of trying to rewrite
+        # the frozen leading system, which keeps the merge append-only.
+        appended_messages = updated_messages[len(previous_messages) :]
+        previous_messages = self.model_messages_for(previous_messages)
+        # Fold the appended header only when nothing precedes it (the appended
+        # slice starts the conversation); otherwise the header already lives in
+        # the stored prefix and the slice must be projected in place.
+        appended_view = self.model_messages_for(appended_messages, fold_header=not previous_messages)
+        updated_messages = previous_messages + appended_view
         force_system_anchor = any(message.get("role") == "system" for message in previous_messages) and not any(
             message.get("role") == "user" for message in previous_messages
         )
