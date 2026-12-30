@@ -164,13 +164,10 @@ async def test_react_rejects_failed_completions_before_dispatch(monkeypatch, fin
     toolbox = _FakeToolbox()
     monkeypatch.setattr(react_module.Toolbox, "from_specs", lambda specs, *, sandbox: toolbox)
 
-    async def fake_completion(self, body):
-        message = {"role": "assistant", "content": "partial answer"}
-        if with_call:
-            message["tool_calls"] = [{"id": "c1", "function": {"name": "finish", "arguments": "{}"}}]
-        return {"choices": [{"message": message, "finish_reason": finish_reason}]}
+    calls = [{"id": "c1", "function": {"name": "finish", "arguments": "{}"}}] if with_call else []
+    model = _StepModel(finish_reason=finish_reason, tool_calls=calls)
+    monkeypatch.setattr(OpenAICompatibleChatModel, "query", model.query)
 
-    monkeypatch.setattr(OpenAICompatibleChatModel, "_post_chat_completion", fake_completion)
     messages = [{"role": "user", "content": "test"}]
     result = await _agent().run(sandbox=None, messages=messages)
 
