@@ -1,9 +1,40 @@
+import asyncio
 import sys
+from unittest.mock import AsyncMock
 
 import pytest
 
 from examples.inference import parallel_infer_api
 from examples.inference.parallel_infer_api import _allocate_worker_concurrency
+from uni_agent.logging import LogContext
+from uni_agent.tasks import TaskResult
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.parametrize(
+    ("reward", "accuracy", "extra_info", "expected"),
+    [
+        (-0.2, 0.0, {}, False),  # DeepEyes format penalty
+        (0.6, 0.5, {}, False),  # partial credit
+        (0.0, 1.0, {}, True),
+        (1.0, 1.0, {"resolved": False}, False),
+        (0.0, 0.0, {"resolved": True}, True),
+        (1.0, None, {}, True),
+        (0.0, None, {}, False),
+    ],
+)
+def test_api_inference_resolves_by_task_outcome(monkeypatch, reward, accuracy, extra_info, expected):
+    task = AsyncMock()
+    task.run.return_value = TaskResult(reward=reward, accuracy=accuracy, extra_info=extra_info)
+    monkeypatch.setattr(parallel_infer_api, "get_task", lambda config: task)
+
+    actor = parallel_infer_api.InferenceActor(max_concurrency=1)
+    result = asyncio.run(actor.run_single({"metadata": {"instance_id": "sample"}}, LogContext("sample")))
+
+    assert result["resolved"] is expected
+    assert result["reward"] == reward
+    assert result["eval_completed"] is True
 
 
 @pytest.mark.cpu

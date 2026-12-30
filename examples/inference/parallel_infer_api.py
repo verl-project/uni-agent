@@ -56,7 +56,13 @@ class InferenceActor:
                 try:
                     result = await get_task(task).run()
                     info = result.extra_info or {}
-                    resolved = bool(info.get("resolved", result.reward))
+                    # Shaped rewards can include penalties or partial credit for an incorrect answer.
+                    if "resolved" in info:
+                        resolved = bool(info["resolved"])
+                    elif result.accuracy is not None:
+                        resolved = result.accuracy == 1.0
+                    else:
+                        resolved = bool(result.reward)
                     return {
                         "instance_id": instance_id,
                         "log_id": log_context.log_id,
