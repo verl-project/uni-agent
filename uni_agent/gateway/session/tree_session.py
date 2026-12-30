@@ -85,6 +85,7 @@ class MessageNode:
     num_coalesced_requests: int = 0
     rollback_count: int = 0
     rollback_dropped_trainable_tokens_total: int = 0
+    reached_trajectory_capacity: bool = False
 
     @property
     def is_root(self) -> bool:
@@ -168,7 +169,7 @@ class TreeGatewaySession(GatewaySession):
         owner_request: InflightRequest | None = None
         request_fingerprint: str | None = None
         mounted: _MountedGeneration | None = None
-        result: tuple[dict[str, Any], str, int, int, int | None, int, bool] | None = None
+        result: tuple[dict[str, Any], str, int, int, int | None, int, bool, bool] | None = None
         try:
             request_fingerprint = (
                 self._compute_request_fingerprint(request) if self._coalesce_reserved_exact_requests else None
@@ -217,6 +218,7 @@ class TreeGatewaySession(GatewaySession):
                             0,
                             node.chain_id or None,
                             0,
+                            True,
                             True,
                         )
                         mounted = None
@@ -339,7 +341,13 @@ class TreeGatewaySession(GatewaySession):
                         self._routed_experts_by_chain[chain_id] = routed_experts
                     else:
                         self._routed_experts_by_chain.pop(chain_id, None)
-                    if finish_reason == "length" and remaining_capacity and len(response_ids) >= remaining_capacity:
+                    reached_trajectory_capacity = bool(
+                        finish_reason == "length"
+                        and remaining_capacity is not None
+                        and len(response_ids) >= remaining_capacity
+                    )
+                    node.reached_trajectory_capacity = reached_trajectory_capacity
+                    if reached_trajectory_capacity:
                         logger.warning(
                             "Generation reached trajectory capacity: session=%s context_tokens=%s "
                             "completion_tokens=%s. %s",
@@ -356,6 +364,7 @@ class TreeGatewaySession(GatewaySession):
                         chain_id,
                         node.message_turn_count + 1,
                         False,
+                        reached_trajectory_capacity,
                     )
                     mounted = None
                     if request_fingerprint is not None:
@@ -363,9 +372,18 @@ class TreeGatewaySession(GatewaySession):
                             request_fingerprint, owner_request, (True, result, result[4], result[5])
                         )
 
-            assistant_msg, finish_reason, prompt_tokens, completion_tokens, chain_id, turn, capacity_exhausted = result
+            (
+                assistant_msg,
+                finish_reason,
+                prompt_tokens,
+                completion_tokens,
+                chain_id,
+                turn,
+                skipped_for_capacity,
+                capacity_exhausted,
+            ) = result
             self._touch()
-            if capacity_exhausted:
+            if skipped_for_capacity:
                 generation_span.capacity_exhausted(prompt_tokens=prompt_tokens, chain_id=chain_id)
             else:
                 generation_span.success(
@@ -382,6 +400,7 @@ class TreeGatewaySession(GatewaySession):
                 finish_reason=finish_reason,
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
+                capacity_exhausted=capacity_exhausted,
             )
         except BaseException as error:
             exc = error
@@ -977,6 +996,8 @@ class TreeGatewaySession(GatewaySession):
         if leaf.rollback_count:
             extra_fields["rollback_count"] = leaf.rollback_count
             extra_fields["rollback_dropped_trainable_tokens_total"] = leaf.rollback_dropped_trainable_tokens_total
+        if leaf.reached_trajectory_capacity:
+            extra_fields["materialization_reason"] = "max_trajectory_length"
         if self._pass_through_message_history:
             extra_fields["message_history"] = self._path_messages(path)
         return Trajectory(

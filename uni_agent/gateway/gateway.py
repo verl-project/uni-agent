@@ -354,6 +354,18 @@ class _GatewayActor:
         if agent_context is not None:
             internal["agent_context"] = agent_context
         outcome = await session.run_generation(internal, self._policy_clients[policy_name])
+        if outcome.capacity_exhausted:
+            # Claude Code treats HTTP 200 stop_reason="max_tokens" as a per-turn
+            # output limit and auto-resumes into split trajectories. Surface
+            # trajectory-capacity exhaustion as an Anthropic prompt-too-long 400.
+            total_tokens = outcome.prompt_tokens + outcome.completion_tokens
+            capacity = session.trajectory_capacity
+            detail = (
+                f"prompt is too long: {total_tokens} tokens > {capacity} maximum"
+                if capacity is not None
+                else f"prompt is too long: {total_tokens} tokens exceeded trajectory capacity"
+            )
+            raise HTTPException(status_code=400, detail=detail)
         model = str(payload.get("model") or "unknown")
         if payload.get("stream") is True:
             return anthropic_stream_response(outcome, model=model)
