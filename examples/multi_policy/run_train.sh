@@ -45,6 +45,12 @@ MAX_CONCURRENT_SESSIONS="${MAX_CONCURRENT_SESSIONS:-128}"
 PROMPT_LENGTH="${PROMPT_LENGTH:-16384}"
 RESPONSE_LENGTH="${RESPONSE_LENGTH:-1024}"
 MAX_MODEL_LEN="${MAX_MODEL_LEN:-$((PROMPT_LENGTH + RESPONSE_LENGTH + 512))}"
+DYNAMIC_INFERENCE_SCHEDULING="${DYNAMIC_INFERENCE_SCHEDULING:-false}"
+if [[ "${DYNAMIC_INFERENCE_SCHEDULING}" == "true" ]]; then
+    WORKER_PROCESS_SETUP_HOOK="examples.multi_policy.dynamic_inference.patch.apply_worker_patch"
+else
+    WORKER_PROCESS_SETUP_HOOK="examples.multi_policy.verl_patch.apply_worker_patch"
+fi
 
 if (( MAX_CONCURRENT_SESSIONS <= 0 )); then
     echo "ERROR: MAX_CONCURRENT_SESSIONS must be positive" >&2
@@ -149,6 +155,7 @@ echo "Log file:         ${LOG_PATH}"
 echo "Agent log dir:    ${AGENT_LOG_DIR}"
 echo "Task config:      ${TASK_CONFIG}"
 echo "Experiment:       ${EXPERIMENT_NAME}"
+echo "Dynamic schedule: ${DYNAMIC_INFERENCE_SCHEDULING}"
 echo "Metrics file:     ${METRICS_PATH}"
 echo "============================================"
 
@@ -166,6 +173,11 @@ echo "============================================"
     "trainer.v1.trainer_mode=separate_async" \
     "trainer.v1.separate_async.parameter_sync_step=${PARAMETER_SYNC_STEP}" \
     "trainer.v1.separate_async.num_warmup_batches=${NUM_WARMUP_BATCHES}" \
+    "dynamic_inference_scheduling.enable=${DYNAMIC_INFERENCE_SCHEDULING}" \
+    "ray_kwargs.ray_init.runtime_env.worker_process_setup_hook=${WORKER_PROCESS_SETUP_HOOK}" \
+    "policies.policy_1.ppo_trainer_overrides.actor_rollout_ref.rollout.disable_log_stats=false" \
+    "policies.policy_2.ppo_trainer_overrides.actor_rollout_ref.rollout.disable_log_stats=false" \
+    "policies.policy_3.ppo_trainer_overrides.actor_rollout_ref.rollout.disable_log_stats=false" \
     "ray_kwargs.ray_init.runtime_env.env_vars.VERL_FILE_LOGGER_ROOT=${VERL_FILE_LOGGER_ROOT}" \
     "actor_rollout_ref.rollout.custom.agent_framework.log_dir=${AGENT_LOG_DIR}" \
     "actor_rollout_ref.rollout.custom.agent_framework.agent_runners.multi_agent.max_concurrent_sessions=${MAX_CONCURRENT_SESSIONS}" \

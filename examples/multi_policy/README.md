@@ -562,6 +562,47 @@ A positive `save_freq` always saves the final step. `CKPT_DIR` sets
 Logs go under `examples/multi_policy/logs`; checkpoints, when enabled, go under
 `checkpoints/multi_policy`. Set `LOG_PATH` or `CKPT_DIR` to change these.
 
+## Dynamic inference scheduling (optional)
+
+Under `separate_async`, an underloaded policy's standalone rollout replicas can
+be dynamically lent to a busy policy. The implementation lives in
+[`dynamic_inference/`](dynamic_inference/): a metrics-driven scheduler selects
+one safe replica unit at a time, sleeps the lender's replicas, wakes
+pre-created guest replicas on the same GPUs, clones the borrower's published
+vLLM weights, and adds the guests to the borrower's load balancer and checkpoint
+manager. The step boundary only retries returns and refreshes retained guests;
+the training actor is never used as a weight source.
+
+Enable it with the launcher:
+
+```bash
+DYNAMIC_INFERENCE_SCHEDULING=true bash examples/multi_policy/run_train.sh
+```
+
+`run_train.sh` sets `dynamic_inference_scheduling.enable=true` and switches
+`worker_process_setup_hook` to
+`examples.multi_policy.dynamic_inference.patch.apply_worker_patch`, which chains
+the regular multi-policy worker patch and adds standalone sleep/wake support.
+The default configuration keeps `dynamic_inference_scheduling.enable: false`, so
+normal runs are unaffected.
+
+Prerequisites (validated at startup when enabled):
+
+- `trainer.v1.trainer_mode: separate_async` and `rollout.name: vllm`.
+- `enable_sleep_mode: true`, `free_cache_engine: true`, and
+  `checkpoint_engine.backend: nccl` with `engine_kwargs.nccl.rebuild_group: true`
+  (enabled in the checked-in `multi_policy.yaml`).
+- Every lender (home) policy needs at least `N + 1` standalone replicas to lend
+  `N`; the default three-policy config has four standalone replicas per policy
+  (`1 node x 8 GPUs / TP=2` for the base recipe).
+- Matching card counts for heterogeneous N:M borrowing; see the comments in the
+  `dynamic_inference_scheduling.borrowing` section of `multi_policy.yaml` for
+  pair declarations.
+
+The optional `dynamic_inference_scheduling.trace_path` writes scheduling
+decisions and serving samples as JSONL for debugging. Weight cloning currently
+supports homogeneous, unquantized rollouts with DP=1 and no LoRA/MTP/EP.
+
 ## Monitoring
 
 - **Launcher log.** The path is printed at startup and written to

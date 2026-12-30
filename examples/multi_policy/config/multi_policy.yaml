@@ -121,6 +121,9 @@ ray_kwargs:
     num_cpus: null
     runtime_env:
       # Apply the patch in every worker; it gives each policy unique Ray names.
+      # When dynamic_inference_scheduling.enable=true, run_train.sh switches
+      # this to examples.multi_policy.dynamic_inference.patch.apply_worker_patch,
+      # which chains the example patch and adds standalone sleep/wake support.
       worker_process_setup_hook: examples.multi_policy.verl_patch.apply_worker_patch
       env_vars:
         # verl file-logger root. run_train.sh overrides this with an absolute
@@ -129,6 +132,81 @@ ray_kwargs:
         VERL_FILE_LOGGER_ROOT: examples/multi_policy/metrics
   # Optional Ray timeline output.
   timeline_json_file: null
+
+# ── 跨 policy 动态推理调度（replica 借用）────────────────────────────────
+# 机制（RFC《多智能体动态推理调度》）：separate-async 模式下，每次完整 metrics
+# 抓取后把低载 policy（home，借出方）的 standalone replica 借给瓶颈 policy
+# （donor，借入方）——home 引擎 level-2 睡眠、唤醒预创建好的 guest 副本
+# （donor 结构、dummy 权重）、定向推送一次 donor 最新权重、纳入 donor 的
+# 负载均衡器。普通借还由 metrics 即时驱动；step boundary 只更新权重并刷新续借 guest。
+#
+# 前置条件（违反则启动时报错）：
+#   - trainer.v1.trainer_mode 必须是 separate_async；
+#   - home policy 至少 N+1 个 standalone replica（借 N 个仍留 ≥1 个服务）；
+#   - 支持异构 N:M 折算，但须 N×home卡数=M×donor卡数；同节点卡优先归组，
+#     聚合后的物理节点布局须能放置 donor replica；
+#   - rollout: name=vllm、enable_sleep_mode=true、free_cache_engine=true、
+#     disable_log_stats=false（调度器读取 vLLM /metrics）、
+#     checkpoint_engine.backend=nccl 且 nccl.rebuild_group=true（本配置已满足，
+#     run_train.sh 在动态调度开启时会覆盖 disable_log_stats=false）；
+#   - borrowing.pairs 为空时，对任意数量 policy 自动生成 1:1 全有向图；
+#     异构拓扑需显式声明 N:M 边。支持多入边/多出边，home worker slot 数
+#     自动设置为 1 + out_degree(home)。
+#
+# enable: false 时零行为变化（外层 trainer 走原 on_step_end 路径）。
+dynamic_inference_scheduling:
+  enable: false
+  # 调度信号：policy KV 利用率，或持续的深排队（vLLM /metrics）。
+
+  # ── KV cache 与排队复合信号 ────────────────────────────────────
+  resource_usage:
+    queue_signal_enabled: true    # false 时只用 KV 调度；排队指标仍记录到 trace
+    kv_enter: 0.85                # 每次先取 policy 内 replica 均值，再取窗口 P90 和 EMA
+    kv_exit: 0.6                  # 瓶颈态退出阈值（非对称滞回）
+    kv_post_lend_max: 0.7         # 须满足 kv_exit < 此值 < kv_enter，避免借后立即早归还
+    waiting_enter_per_replica: 8  # 每 replica 窗口平均等待数达到此值
+    waiting_exit_per_replica: 1   # 归还前等待数须降至此值
+    queue_time_enter_s: 2.0       # 且近期排队 P90/持续积压时长达到此值，才由排队触发
+    queue_time_exit_s: 0.5        # 归还前排队时间须降至此值
+    kv_metric_names:              # /metrics 中 KV gauge 候选名（vLLM 版本相关，按序取首个命中）
+      - kv_cache_usage_perc
+      - gpu_cache_usage_perc
+      - kv_cache_usage_ratio
+    ema_alpha: 0.3                # KV 利用率 EMA 平滑；运行时滚动窗口约为 20 次抓取
+
+  # ── 层 1：瓶颈确认 ─────────────────────────────────────────────
+
+  # ── 防抖：目标分配确认和动作稳定期 ────────────────────────────
+  rebalance_confirm_polls: 2      # 同一借用 pair 连续 N 次安全可借后执行
+  rebalance_settle_polls: 3       # 物理借还后等待 N 次 poll，再参与普通再均衡
+  min_lend_polls: 2               # 普通路径至少经过 N 次完整 metrics；安全早归还不受限制
+  borrow_cooldown_s: 10.0         # 成功借出后 N 秒内禁止新增借卡；普通/安全归还仍可执行
+  return_confirm_polls: 10        # donor 的 KV 与排队均退出连续 N 次后尝试安全归还
+
+  # ── 提前归还（与借卡使用同一复合信号）──────────────────────────
+  early_return_confirm_polls: 10  # home 持续过载 N 次后立即归还一个单元
+
+  # ── 轮询与执行 ─────────────────────────────────────────────────
+  poll_interval_s: 1.0            # 兼容旧配置；解析后统一为下一项的值
+  metrics_scrape_interval_s: 1.0  # LB 与 vLLM metrics 的统一采样周期
+  borrow_drain_timeout_s: 60.0
+  # 全量权重需要经过 checkpoint NCCL 和 vLLM CUDA IPC，不能复用短 drain 超时。
+  weight_sync_timeout_s: 300.0
+  # patched = worker 侧 hook 打的 sleep/wake 补丁（默认）；
+  # collective_rpc = 免补丁降级路径（仅 DP=1 时可用）。
+  sleep_patch_mode: patched
+
+  borrowing:
+    # 空 = 对任意数量 policy 自动生成 1:1 全有序对（同构拓扑）。显式声明示例：
+    #   pairs:
+    #     # 2 个单节点 8 卡 home -> 1 个双节点 16 卡 donor guest
+    #     - {home: policy_1, donor: policy_2,
+    #        home_replicas_per_unit: 2, guest_replicas_per_unit: 1}
+    #     # 反向：1 个双节点 16 卡 home -> 2 个单节点 8 卡 donor guest
+    #     - {home: policy_2, donor: policy_1,
+    #        home_replicas_per_unit: 1, guest_replicas_per_unit: 2}
+    pairs: []
+    guest_replica_rank_offset: 10000  # 保证 guest 的 vLLM actor 名全局唯一
 
 # Shared actor/rollout settings are projected into each policy config.
 # agent/custom settings are consumed by the outer trainer.
@@ -248,6 +326,9 @@ policies:
             engine_kwargs:
               nccl:
                 group_name: checkpoint_policy_1
+                # Required by dynamic inference scheduling: each
+                # topology change rebuilds the NCCL group with a new rank set.
+                rebuild_group: true
           n: ${actor_rollout_ref.rollout.n}
           val_kwargs:
             n: ${actor_rollout_ref.rollout.val_kwargs.n}
@@ -315,6 +396,9 @@ policies:
             engine_kwargs:
               nccl:
                 group_name: checkpoint_policy_2
+                # Required by dynamic inference scheduling: each
+                # topology change rebuilds the NCCL group with a new rank set.
+                rebuild_group: true
           n: ${actor_rollout_ref.rollout.n}
           val_kwargs:
             n: ${actor_rollout_ref.rollout.val_kwargs.n}
@@ -381,6 +465,9 @@ policies:
             engine_kwargs:
               nccl:
                 group_name: checkpoint_policy_3
+                # Required by dynamic inference scheduling: each
+                # topology change rebuilds the NCCL group with a new rank set.
+                rebuild_group: true
           n: ${actor_rollout_ref.rollout.n}
           val_kwargs:
             n: ${actor_rollout_ref.rollout.val_kwargs.n}
