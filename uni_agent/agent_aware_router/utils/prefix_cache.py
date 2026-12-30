@@ -16,6 +16,10 @@
 
 from __future__ import annotations
 
+from array import array
+
+import xxhash
+
 from ..store.contracts import RoutingState
 from .hash import get_prefix_hashes_incremental
 
@@ -27,28 +31,41 @@ def resolve_prefix_hashes(
 ) -> list[str]:
     """Return ``str(h)`` for each full-block chained prefix hash of ``prompt_ids``.
 
-    With a ``request_id``, the ``(parent_hash, len(hash_strs))`` checkpoint is
-    memoized in the per-request store so only appended blocks are re-hashed on
-    later turns. Assumes multi-turn prompts are append-only; a shrunk prompt
-    triggers a full recompute. Returns ``[]`` when ``block_size`` is unknown.
+    Gateway branches can share a session ID without sharing a token prefix.
+    Only extend a checkpoint if its complete blocks still match the prompt.
+    Returns ``[]`` when ``block_size`` is unknown.
     """
     block_size = store.kv.get_block_size()
     if not block_size or block_size <= 0:
         return []
 
-    cached = store.requests.get_prefix_cache(request_id) if request_id is not None else None
-    if cached and len(prompt_ids) // block_size >= len(cached["hash_strs"]):
-        tail, new_parent = get_prefix_hashes_incremental(
-            prompt_ids, block_size, cached["parent_hash"], len(cached["hash_strs"])
-        )
-        cached["hash_strs"].extend([str(h) for h in tail])
-        cached["parent_hash"] = new_parent
-        store.requests.set_prefix_cache(request_id, cached)
-        return cached["hash_strs"]
+    if request_id is None:
+        hashes, _ = get_prefix_hashes_incremental(prompt_ids, block_size, 0, 0)
+        return [str(h) for h in hashes]
 
-    # full recompute (miss / shrink)
-    hashes, parent = get_prefix_hashes_incremental(prompt_ids, block_size, 0, 0)
-    hash_strs = [str(h) for h in hashes]
-    if request_id is not None:
-        store.requests.set_prefix_cache(request_id, {"hash_strs": hash_strs, "parent_hash": parent})
+    # Fingerprint complete blocks only. The last partial block was never hashed.
+    # This adds a linear scan but avoids retaining each session's token IDs.
+    end = len(prompt_ids) // block_size * block_size
+    tokens = memoryview(array("I", prompt_ids if end == len(prompt_ids) else prompt_ids[:end]))
+    cached = store.requests.get_prefix_cache(request_id)
+    prefix: list[str] = []
+    parent = 0
+    if cached and cached.get("block_size") == block_size:
+        previous = len(cached["hash_strs"]) * block_size
+        if previous <= end and cached.get("digest") == xxhash.xxh3_128_hexdigest(tokens[:previous]):
+            if previous == end:
+                return cached["hash_strs"]
+            prefix, parent = cached["hash_strs"], cached["parent_hash"]
+
+    tail, parent = get_prefix_hashes_incremental(prompt_ids, block_size, parent, len(prefix))
+    hash_strs = prefix + [str(h) for h in tail]
+    store.requests.set_prefix_cache(
+        request_id,
+        {
+            "hash_strs": hash_strs,
+            "parent_hash": parent,
+            "block_size": block_size,
+            "digest": xxhash.xxh3_128_hexdigest(tokens),
+        },
+    )
     return hash_strs

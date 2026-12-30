@@ -37,6 +37,27 @@ def _kv_metrics(per_replica: dict[str, dict]) -> dict[str, dict]:
     return out
 
 
+def test_rewritten_session_does_not_prefer_a_busy_replica_for_a_stale_hit():
+    balancer = _make_balancer()
+    balancer._store.set_block_size(16)
+    balancer._store.refresh_metrics({sid: {MetricKey.NUM_GPU_BLOCKS: 12} for sid in ("s0", "s1")})
+
+    # One session switches to a subagent. The two prompts share only 15 tokens,
+    # so none of the three full blocks from the first prompt can be reused.
+    prompt = list(range(52))
+    first, _ = balancer.acquire_server("session", prompt)
+    balancer.release_server(first, request_id="session")
+    busy, _ = balancer.acquire_server("other", prompt[:16])
+    assert busy == first
+
+    branch = list(range(63))
+    branch[15] = 99
+    second, _ = balancer.acquire_server("session", branch)
+    balancer.release_server(second, request_id="session")
+    balancer.release_server(busy, request_id="other")
+    assert second != busy
+
+
 class TestStickyEndToEnd:
     def _make_balancer(self, servers, metrics):
         balancer = _make_balancer(servers)

@@ -106,9 +106,8 @@ class InflightState:
         block_size = self._kv.get_block_size() or 0
         hash_strs = []
         if update.prompt_ids and block_size > 0:
-            # The routing memo assumes append-only prompts. Accounting accepts
-            # replacements that rewrite the prefix, so intentionally recompute
-            # all full blocks before touching a previous dispatch.
+            # Accounting must work independently of optional routing checkpoints.
+            # Recompute all full blocks before touching a previous dispatch.
             hashes, _ = get_prefix_hashes_incremental(list(update.prompt_ids), block_size, 0, 0)
             hash_strs = [str(h) for h in hashes]
 
