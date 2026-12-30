@@ -57,8 +57,8 @@ class _CountingLocalSandbox(LocalSandbox):
         env: dict[str, str] | None = None,
     ) -> ExecResult:
         self.exec_calls.append(list(argv))
-        if self.fail_python3_healthcheck and "--healthcheck" in argv:
-            return ExecResult(exit_code=127, stdout="", stderr="python3: command not found")
+        if self.fail_python3_healthcheck and any("--healthcheck" in arg for arg in argv):
+            return ExecResult(exit_code=0, stdout="__NO_PYTHON3__\n", stderr="")
         if self.scripted_exec_results:
             action = self.scripted_exec_results.pop(0)
             if action == "run_then_drop_timeout":
@@ -139,7 +139,7 @@ async def test_start_uploads_once_and_runs_in_single_rtt(tmp_path: Path) -> None
         assert len(sb.write_calls) == 1
         assert sb.write_calls[0].endswith("/edit_file_core.py")
         assert len(sb.exec_calls) == 1
-        assert "--healthcheck" in sb.exec_calls[0]
+        assert any("--healthcheck" in arg for arg in sb.exec_calls[0])
         script_path = Path(sb.write_calls[0])
         assert script_path.exists()
 
@@ -952,18 +952,22 @@ async def test_start_failure_and_failed_close_keep_cleanup_retryable(tmp_path: P
     runtime_dir = tmp_path / "rt_cleanup"
     tool = EditFileTool(sb, enable_remote_execution=True, remote_runtime_dir=str(runtime_dir))
 
-    # 1. Healthcheck hits transport error after upload: start() raises, rollback close() still removes helper.
-    sb.scripted_exec_results.append(ExecResult(exit_code=-1, stdout="", stderr="timeout", transport_error=True))
-    with pytest.raises(RuntimeError, match="remote start failed"):
-        await tool.start()
-    assert Path(tool._remote_script_path).exists()
-    await tool.close()
-    assert not Path(tool._remote_dir).exists()
+    # 1. Healthcheck hits timeout or transport drop after upload: start() raises, rollback close() still removes helper.
+    for fail_res in (
+        ExecResult(exit_code=-1, stdout="", stderr="timeout"),
+        ExecResult(exit_code=127, stdout="", stderr="websocket reset"),
+    ):
+        sb.scripted_exec_results.append(fail_res)
+        with pytest.raises(RuntimeError, match="remote start failed"):
+            await tool.start()
+        assert Path(tool._remote_script_path).exists()
+        await tool.close()
+        assert not Path(tool._remote_dir).exists()
 
     # 2. If rm -rf fails on first close(), a subsequent close() retries and removes the runtime dir.
     await tool.start()
     assert Path(tool._remote_script_path).exists()
-    sb.scripted_exec_results.append(ExecResult(exit_code=-1, stdout="", stderr="drop", transport_error=True))
+    sb.scripted_exec_results.append(ExecResult(exit_code=-1, stdout="", stderr="drop"))
     await tool.close()
     assert Path(tool._remote_dir).exists()
     await tool.close()
@@ -1031,18 +1035,26 @@ async def test_missing_helper_after_ambiguous_mutating_attempt_does_not_double_i
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.asyncio
-async def test_missing_python3_launch_filenotfound_falls_back_via_toolbox(tmp_path: Path) -> None:
-    """When launching python3 raises FileNotFoundError (as in LocalSandbox without python3 on PATH),
-    Sandbox.exec tags exit_code=127 with transport_error=True; Toolbox must still enter and fall back to host."""
+async def test_missing_python3_shell_probe_falls_back_via_toolbox(tmp_path: Path) -> None:
+    """When python3 is absent from PATH, the sh healthcheck emits __NO_PYTHON3__ with exit 0
+    so Toolbox enters cleanly and falls back to the host path."""
+    sh_path = shutil.which("sh")
+    assert sh_path is not None
+    sh_only_bin = tmp_path / "sh_only_bin"
+    sh_only_bin.mkdir()
+    (sh_only_bin / "sh").symlink_to(sh_path)
+
     sb = _CountingLocalSandbox()
     orig_exec = sb._exec
 
-    async def _launch_fail_python3(argv: list[str], **kwargs: Any) -> ExecResult:
-        if argv and argv[0] == "python3":
-            raise FileNotFoundError(2, "No such file or directory", "python3")
+    async def _no_python3_path(argv: list[str], **kwargs: Any) -> ExecResult:
+        if argv and argv[0] == "sh" and any("--healthcheck" in arg for arg in argv):
+            merged_env = dict(kwargs.get("env") or {})
+            merged_env["PATH"] = str(sh_only_bin)
+            kwargs["env"] = merged_env
         return await orig_exec(argv, **kwargs)
 
-    sb._exec = _launch_fail_python3  # type: ignore[method-assign]
+    sb._exec = _no_python3_path  # type: ignore[method-assign]
     target = tmp_path / "host_fallback.txt"
     target.write_text("before\n")
 
@@ -1051,7 +1063,7 @@ async def test_missing_python3_launch_filenotfound_falls_back_via_toolbox(tmp_pa
             {
                 "name": "str_replace_editor",
                 "enable_remote_execution": True,
-                "remote_runtime_dir": str(tmp_path / "rt_launch_fail"),
+                "remote_runtime_dir": str(tmp_path / "rt_no_python3"),
             }
         ],
         sandbox=sb,
@@ -1291,5 +1303,4 @@ async def test_local_sandbox_timeout_kills_descendant_holding_pipes() -> None:
     res = await sb.exec(["bash", "-c", "sleep 5 & wait"], timeout=0.05)
     elapsed = time.monotonic() - start
     assert res.exit_code == -1
-    assert res.transport_error is True
     assert elapsed < 2.0

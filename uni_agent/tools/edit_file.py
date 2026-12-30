@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from uni_agent.sandbox.base import ExecResult, Sandbox
+from uni_agent.sandbox.base import ExecResult
 
 from . import _edit_file_core as core
 from ._edit_file_core import (
@@ -47,6 +47,10 @@ logger = logging.getLogger(__name__)
 _MAX_INLINE_PAYLOAD_BYTES = 48 * 1024
 _CORE_SCRIPT_PATH = Path(__file__).with_name("_edit_file_core.py")
 _CORE_SCRIPT_BYTES = _CORE_SCRIPT_PATH.read_bytes()
+_NO_PYTHON3_MARKER = "__NO_PYTHON3__"
+_HEALTHCHECK_SHELL_CMD = (
+    'command -v python3 >/dev/null 2>&1 || { printf "__NO_PYTHON3__\\n"; exit 0; }; exec python3 "$1" --healthcheck'
+)
 
 DESCRIPTION = """
 Custom editing tool for viewing, creating and editing files
@@ -154,21 +158,11 @@ def _parse_remote_response(res: ExecResult) -> dict[str, Any] | None:
 
 def _is_missing_script_error(res: ExecResult, script_path: str) -> bool:
     """Whether python3 exited with code 2 before running because ``script_path`` was deleted."""
-    if res.transport_error or res.exit_code != 2:
+    if res.exit_code != 2:
         return False
     err = res.stderr or ""
     err_lower = err.lower()
     return script_path in err and ("can't open file" in err_lower or "no such file or directory" in err_lower)
-
-
-def _is_missing_python3_error(res: ExecResult) -> bool:
-    """Whether a startup healthcheck failure means ``python3`` is unavailable rather than a transport drop."""
-    if res.exit_code != 127:
-        return False
-    err = (res.stderr or "").lower()
-    return "python3" in err and (
-        "no such file or directory" in err or "executable file not found" in err or "not found" in err
-    )
 
 
 @register_tool("str_replace_editor")
@@ -200,30 +194,30 @@ class EditFileTool(Tool):
             return
         self._remote_dir_created = True
         await self.sandbox.write_file(self._remote_script_path, _CORE_SCRIPT_BYTES)
-        probe = await self.sandbox.exec(["python3", self._remote_script_path, "--healthcheck"])
-        self._remote_started = True
-        if probe.exit_code == 0 and not probe.transport_error:
+        probe = await self.sandbox.exec(["sh", "-c", _HEALTHCHECK_SHELL_CMD, "_", self._remote_script_path])
+        if probe.exit_code == 0:
+            out = probe.stdout.strip()
+            if out == _NO_PYTHON3_MARKER:
+                logger.warning(
+                    "str_replace_editor remote execution disabled for this sandbox: python3 not found; "
+                    "using host-side file operations."
+                )
+                self._remote_started = True
+                self._remote_available = False
+                return
             try:
-                ok = isinstance(json.loads(probe.stdout), dict) and json.loads(probe.stdout).get("ok") is True
+                parsed = json.loads(out)
+                ok = isinstance(parsed, dict) and parsed.get("ok") is True
             except ValueError:
                 ok = False
             if ok:
+                self._remote_started = True
                 self._remote_available = True
                 return
-        if probe.transport_error and not _is_missing_python3_error(probe):
-            # Let Toolbox.__aenter__ retry transient startup failures cleanly;
-            # keep _remote_dir_created=True so rollback close() cleans up the uploaded script.
-            self._remote_started = False
-            raise RuntimeError(
-                f"str_replace_editor remote start failed (exit={probe.exit_code}): {probe.stderr.strip()}"
-            )
-        logger.warning(
-            "str_replace_editor remote execution disabled for this sandbox: python3 healthcheck failed "
-            "(exit=%s, stderr=%r); using host-side file operations.",
-            probe.exit_code,
-            probe.stderr.strip()[:160],
-        )
-        self._remote_available = False
+        # Let Toolbox.__aenter__ retry transient startup failures cleanly;
+        # keep _remote_dir_created=True so rollback close() cleans up the uploaded script.
+        detail = (probe.stderr or probe.stdout).strip()
+        raise RuntimeError(f"str_replace_editor remote start failed (exit={probe.exit_code}): {detail}")
 
     async def close(self) -> None:
         needs_cleanup = self._remote_started or self._remote_dir_created
@@ -237,14 +231,13 @@ class EditFileTool(Tool):
         except Exception:
             logger.debug("str_replace_editor failed to clean remote dir %r", self._remote_dir, exc_info=True)
             return
-        if not res.transport_error and res.exit_code == 0:
+        if res.exit_code == 0:
             self._remote_dir_created = False
         else:
             logger.debug(
-                "str_replace_editor failed to clean remote dir %r (exit=%s, transport_error=%s)",
+                "str_replace_editor failed to clean remote dir %r (exit=%s)",
                 self._remote_dir,
                 res.exit_code,
-                res.transport_error,
             )
 
     # ----- host data-plane helpers -----
@@ -302,23 +295,11 @@ class EditFileTool(Tool):
     # ----- remote 1-RTT path -----
     async def _exec_remote_once(self, sandbox: SandboxBackend, argv: list[str], *, retries: int) -> ExecResult:
         backoff_s = self.config.retry_backoff_s
-        if isinstance(sandbox, Sandbox):
-            return await sandbox.exec_idempotent(
-                argv,
-                retries=retries,
-                backoff_s=backoff_s,
-                is_valid=lambda res: (
-                    _parse_remote_response(res) is not None or _is_missing_script_error(res, self._remote_script_path)
-                ),
-            )
-        # Structural SandboxBackend mocks that do not subclass Sandbox.
         attempts = max(0, int(retries)) + 1
         last: ExecResult | None = None
         for attempt in range(attempts):
             last = await sandbox.exec(argv)
-            if not last.transport_error and (
-                _parse_remote_response(last) is not None or _is_missing_script_error(last, self._remote_script_path)
-            ):
+            if _parse_remote_response(last) is not None or _is_missing_script_error(last, self._remote_script_path):
                 return last
             if attempt < attempts - 1 and backoff_s > 0:
                 await asyncio.sleep(backoff_s * (attempt + 1))
@@ -331,7 +312,7 @@ class EditFileTool(Tool):
         # Execute attempt 1 directly so we know for certain whether the helper vanished BEFORE
         # any ambiguous transport failure could have committed a mutation.
         first = await sandbox.exec(argv)
-        if not first.transport_error and _parse_remote_response(first) is not None:
+        if _parse_remote_response(first) is not None:
             return first
         if _is_missing_script_error(first, self._remote_script_path):
             # Agent wiped the runtime directory in an earlier turn (e.g. ``rm -rf /tmp/*``);

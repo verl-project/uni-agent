@@ -813,7 +813,7 @@ class GKEAgentSandbox(Sandbox):
         return self._handle is not None and not self._expired
 
     def _is_fatal_exec_error(self, exc: BaseException) -> bool:
-        if isinstance(exc, TimeoutError):
+        if self._is_timeout_error(exc):
             return False
         if getattr(exc, "status", None) == 404:
             return True
