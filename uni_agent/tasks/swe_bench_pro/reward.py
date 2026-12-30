@@ -107,10 +107,16 @@ async def compute_reward(
         },
         "resolved": False,
     }
+    raw_output = None
     try:
-        output = json.loads((await sandbox.read_file(paths["output"])).decode("utf-8"))
+        raw_output = await sandbox.read_file(paths["output"])
+        output = json.loads(raw_output.decode("utf-8"))
         report = _grade(metadata, output)
     except Exception as exc:
+        # A successful parser followed by a failed sandbox read is an infrastructure
+        # failure. Let the framework isolate the session instead of scoring it zero.
+        if response.exit_code == 0 and raw_output is None:
+            raise
         details = [
             response.stderr.strip(),
             response.stdout.strip(),
