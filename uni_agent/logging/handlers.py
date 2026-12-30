@@ -46,6 +46,8 @@ _formatter = _AlignedFormatter(_LOG_FORMAT, datefmt=_DATE_FORMAT)
 
 _FLUSH_INTERVAL = 5.0  # seconds between writer flushes; higher = fewer HDFS round-trips, staler on-disk logs
 _QUEUE_MAX = 100_000  # slow sink backs up into dropped records rather than unbounded memory
+# Buffered file objects a fork child inherited; never closed or flushed (see _reinit_after_fork).
+_FORK_INHERITED_FILES: list[TextIO] = []
 _STOP = object()
 
 
@@ -82,16 +84,18 @@ class _LogFileDispatch(logging.Handler):
     def _reinit_after_fork(self) -> None:
         # The child inherited copies of the parent's buffered file objects. Closing them
         # normally would flush the copied buffers and duplicate pre-fork log lines, so
-        # close the raw descriptors first and then discard the wrappers.
+        # close only the raw descriptors. Never call close() on the wrappers: if the writer
+        # thread held a wrapper's buffer lock at fork time (mid-write or mid-flush), the
+        # child inherits that lock in the held state and close() waits on it forever.
+        # Event loops that fork to spawn subprocesses (uvloop, the default for Ray async
+        # actors) run this hook before exec. Keep a reference so garbage collection never
+        # flushes a wrapper into a descriptor number the child has reused.
         for file_obj in list(self._files.values()):
             try:
                 os.close(file_obj.fileno())
             except (OSError, ValueError):
                 pass
-            try:
-                file_obj.close()
-            except (OSError, ValueError):
-                pass
+            _FORK_INHERITED_FILES.append(file_obj)
 
         # The child lost the writer thread; start with independent routing state.
         self._log_ids = set()
