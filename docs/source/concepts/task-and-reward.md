@@ -171,6 +171,18 @@ Custom Tasks may use any evaluation method, but the built-in Agent Runner curren
 expects `TaskResult.reward` to be a scalar outcome reward. `TaskResult.accuracy`
 becomes the validation metric `acc`; `extra_info` becomes the structured
 `runner_reward_info.reward_context` payload and is not aggregated as a metric.
+
+Set `TaskResult.reward_valid=False` if the runner provides only an evaluation
+fallback. When the runner would supply the training reward, the Framework
+drops that session before postprocessing and trajectory writes. Validation,
+workers that compute independent scores and colocated reward models retain their scoring paths.
+The built-in `uni_agent.framework.task_runner.score_from_runner_result` adapter
+(and its `compute_score` alias) normally uses the runner reward, so the same validity check applies.
+If `reward.custom_reward_function.reward_kwargs.extra_info` is configured, VERL
+replaces the entire input to the adapter. The worker then scores the configured
+`runner_reward_info` independently of the runner's result.
+The flag defaults to `True` and is independent of `finished`.
+
 A trajectory postprocessor receives a deep copy of `TaskResult` as the
 `task_result` keyword argument. It can inspect or modify this copy without
 affecting subsequent scoring. Returned trajectories must preserve their

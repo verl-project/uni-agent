@@ -667,8 +667,13 @@ Do not put Task logic inside Gateway routes or bypass the Gateway token buffers 
 ### Runner scoring context
 
 Framework preserves the runner's original scoring evidence in each trajectory's
-`extra_fields.runner_reward_info`: `reward` contains the runner reward, `metrics`
-contains `acc` when available, and `reward_context` contains `TaskResult.extra_info`.
+`extra_fields.runner_reward_info`: `reward` contains the runner reward,
+`reward_valid` distinguishes a usable score from a fallback, `metrics` contains
+`acc` when available, and `reward_context` contains `TaskResult.extra_info`.
+Streaming scorers that combine scores should check `reward_valid` before using
+the runner reward. When constructing `GatewayAgentFramework` directly with the
+built-in runner adapter, set both `custom_reward_function_configured=True` and
+`worker_forwards_runner_reward=True`. The config factory detects the adapter automatically.
 This context is independent of final reward-worker scores and training masks.
 For SWE-bench, the context includes `eval_exit_code`, per-test
 `eval_report.status_map`, and an `agent_error` when the agent reports one.

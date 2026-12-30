@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +25,13 @@ def _primary_reward(rewards: Any) -> tuple[float | None, str | None]:
 
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None, f"Harbor verifier reward {key!r} is not numeric"
-    return float(value), None
+    try:
+        score = float(value)
+    except OverflowError:
+        return None, f"Harbor verifier reward {key!r} is out of range"
+    if not math.isfinite(score):
+        return None, f"Harbor verifier reward {key!r} is not finite"
+    return score, None
 
 
 def _exception_summary(exception: Any) -> dict[str, Any] | None:
@@ -64,6 +71,7 @@ def task_result_from_harbor_trial(
     stdout: str,
     stderr: str,
     elapsed: float,
+    accept_scored_timeouts: bool = False,
 ) -> TaskResult:
     """Translate Harbor's persisted TrialResult into Uni-Agent's result shape."""
     verifier_result = payload.get("verifier_result")
@@ -71,11 +79,12 @@ def task_result_from_harbor_trial(
     score, reward_error = _primary_reward(rewards)
     exception = _exception_summary(payload.get("exception_info"))
 
+    agent_timed_out = exception is not None and exception.get("exception_type") == "AgentTimeoutError"
     error: str | None = None
     if cli_exit_code != 0:
         detail = (stderr or stdout).strip()[-2000:]
         error = f"Harbor CLI exited with code {cli_exit_code}" + (f": {detail}" if detail else "")
-    elif exception is not None:
+    elif exception is not None and not (accept_scored_timeouts and agent_timed_out):
         exception_type = exception.get("exception_type", "HarborTrialError")
         exception_message = exception.get("exception_message", "trial failed")
         error = f"{exception_type}: {exception_message}"
@@ -123,6 +132,7 @@ def task_result_from_harbor_trial(
     return TaskResult(
         reward=scalar_reward,
         accuracy=scalar_reward,
-        finished=None,
+        finished=False if agent_timed_out else None,
+        reward_valid=completed,
         extra_info=extra_info,
     )

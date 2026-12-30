@@ -457,3 +457,12 @@ def test_trajectory_dump_splits_kept_and_dropped_by_agent(tmp_path):
     assert not (kept_collision_dir / "dropped_trajectory.npz").exists()
     assert not (dropped_collision_dir / "trajectory.npz").exists()
     assert (dropped_collision_dir / "dropped_trajectory.npz").exists()
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_colocated_reward_model_matches_parent():
+    framework = _build_framework(
+        {"log_dir": None}, reward_config={"reward_model": {"enable": True, "enable_resource_pool": False}}
+    )
+    assert framework._colocated_reward_model

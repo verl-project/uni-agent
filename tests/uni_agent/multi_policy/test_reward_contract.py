@@ -65,6 +65,7 @@ async def test_reward_precedence_and_runner_context(runner_reward):
 
     runner_info = {
         "reward": runner_reward,
+        "reward_valid": True,
         "metrics": {"acc": 0.5},
         "reward_context": context,
     }
@@ -151,6 +152,7 @@ async def test_reward_context_survives_tq_without_entering_validation_metrics(
     )
     runner_info = {
         "reward": runner_reward,
+        "reward_valid": True,
         "metrics": {"acc": 0.5},
         "reward_context": context,
     }

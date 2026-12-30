@@ -97,7 +97,12 @@ class TaskResult:
     finished: bool | None = None
     extra_info: dict[str, Any] = dataclasses.field(default_factory=dict)
 
+    # A fallback runner score can be reported in evaluation but cannot supervise training.
+    reward_valid: bool = True
+
     def __post_init__(self) -> None:
+        if type(self.reward_valid) is not bool:
+            raise ValueError("TaskResult.reward_valid must be a bool")
         for field_name in ("reward", "accuracy"):
             value = getattr(self, field_name)
             if value is None:
