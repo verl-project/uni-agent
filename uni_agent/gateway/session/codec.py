@@ -43,10 +43,12 @@ _VLLM_TOOL_PARSER_ALIASES = {
     "qwen3": "qwen3_xml",
 }
 
-# Trace-only marker for a template-opened think block that never closed. The
-# text stays visible (fail open), but observers such as the rl-insight adapter
-# need to know it is unfinished reasoning rather than a plain answer. It is
-# excluded from prefix hashing, stored history, and wire serialization.
+# Trace-only marker for codec-decoded thinking state. True marks a
+# template-opened think block that never closed (text stays visible fail-open);
+# False marks a closed completion whose visible content still contains literal
+# think-like text, so observers such as the rl-insight adapter trust the codec's
+# split instead of re-splitting visible content. It is excluded from prefix
+# hashing, stored history, and wire serialization.
 
 
 def _normalize_url_value(value: Any, *, field: str) -> str:
@@ -626,8 +628,8 @@ class MessageCodec:
                 # Reasoning parsers (DeepSeek-V4, GLM, vLLM) strip the think
                 # block before returning ``content``. Recover it from the raw
                 # response so reasoning survives tool-call turns as well.
-                raw_reasoning, _ = self._split_raw_thinking(response_ids)
-                reasoning, visible_content, unclosed_thinking = _split_generation_thinking_parts(
+                raw_reasoning, _, raw_unclosed_thinking = self._split_raw_thinking(response_ids)
+                reasoning, visible_content, _ = _split_generation_thinking_parts(
                     self._strip_trailing_stop_token(content or ""),
                     prompt_opens_thinking=self._generation_prompt_opens_thinking,
                 )
@@ -641,8 +643,10 @@ class MessageCodec:
                 }
                 if reasoning:
                     message["reasoning_content"] = reasoning
-                elif unclosed_thinking:
+                elif raw_unclosed_thinking:
                     message["_reasoning_unclosed"] = True
+                elif "<think>" in visible_content or "</think>" in visible_content:
+                    message["_reasoning_unclosed"] = False
                 return message, "tool_calls"
         raw_text = self._tokenizer.decode(response_ids, skip_special_tokens=False)
         if "<think>" not in raw_text and "</think>" not in raw_text:
@@ -674,17 +678,20 @@ class MessageCodec:
             message["reasoning_content"] = reasoning
         elif unclosed_thinking:
             message["_reasoning_unclosed"] = True
+        elif "<think>" in visible_content or "</think>" in visible_content:
+            message["_reasoning_unclosed"] = False
         return message, finish_reason
 
-    def _split_raw_thinking(self, response_ids: list[int]) -> tuple[str | None, str]:
+    def _split_raw_thinking(self, response_ids: list[int]) -> tuple[str | None, str, bool]:
         raw_text = self._tokenizer.decode(response_ids, skip_special_tokens=False)
-        reasoning, content = _split_generation_thinking(
+        reasoning, content, unclosed = _split_generation_thinking_parts(
             self._strip_trailing_stop_token(raw_text),
             prompt_opens_thinking=self._generation_prompt_opens_thinking,
         )
         return (
             self._strip_tokenizer_special_tokens(reasoning) if reasoning else None,
             self._strip_tokenizer_special_tokens(content),
+            unclosed,
         )
 
     def _special_token_texts(self) -> list[str]:
@@ -746,9 +753,11 @@ class MessageCodec:
         Strip every trailing EOS spelling, recovering the spelling from EOS
         token ids when the tokenizer exposes no ``eos_token`` string (for
         example standalone DeepSeek-V4 tokenizers).
-        When an EOS spelling is removed, whitespace immediately before it is
-        removed as well; callers without a trailing EOS spelling keep their
-        original text unchanged.
+        Trailing whitespace after the final EOS is dropped with the suffix, while
+        whitespace before the final EOS is preserved. Whitespace between
+        consecutive EOS spellings is removed so repeated EOS suffixes are still
+        stripped; callers without a trailing EOS spelling keep their original
+        text unchanged.
         """
         eos_texts = sorted(self._eos_texts(), key=len, reverse=True)
         if not eos_texts:
@@ -759,7 +768,14 @@ class MessageCodec:
             matched = next((eos for eos in eos_texts if stripped.endswith(eos)), None)
             if matched is None:
                 break
-            stripped = stripped[: -len(matched)].rstrip()
+            candidate = stripped[: -len(matched)]
+            candidate_rstripped = candidate.rstrip()
+            if any(candidate_rstripped.endswith(eos) for eos in eos_texts):
+                # Another EOS follows: drop only the separator whitespace between EOS tokens.
+                stripped = candidate_rstripped
+            else:
+                # Preserve whitespace that preceded the final EOS.
+                stripped = candidate
             changed = True
         return stripped if changed else content
 

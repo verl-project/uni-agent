@@ -285,7 +285,17 @@ class GenerationSpan:
         if isinstance(reasoning_content, str) and reasoning_content:
             self.reasoning = reasoning_content[:_SPAN_TEXT_LIMIT]
             self.content = content[:_SPAN_TEXT_LIMIT]
-        elif assistant_msg.get("_reasoning_unclosed") is True or _THINK_OPEN in content or _THINK_CLOSE in content:
+        elif "_reasoning_unclosed" in assistant_msg:
+            if assistant_msg["_reasoning_unclosed"] is True:
+                # Codec-decoded unfinished thinking: keep the fail-open text
+                # classified as reasoning, as before.
+                self.reasoning, self.content = _split_reasoning(content)
+            else:
+                # Codec-decoded closed thinking whose visible content merely
+                # mentions think-like text: trust the codec split.
+                self.reasoning = ""
+                self.content = content[:_SPAN_TEXT_LIMIT]
+        elif _THINK_OPEN in content or _THINK_CLOSE in content:
             # Prompt-opened completions normally carry no think markers, so the
             # codec marks an unclosed block explicitly; raw completions from
             # older/direct callers may still contain the tags. A completion

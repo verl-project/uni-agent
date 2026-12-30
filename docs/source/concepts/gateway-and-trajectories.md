@@ -179,7 +179,9 @@ whitespace. Tagged completions keep the think markers long enough to split, then
 drop the tokenizer's other special-token spellings from both visible content and
 reasoning while preserving surrounding whitespace. Tool-call decoding strips
 trailing tokenizer EOS text from the parser-reported `content`; when an EOS
-suffix is removed, whitespace immediately before it is removed as well.
+suffix is removed, whitespace immediately before the final EOS is preserved,
+while trailing whitespace after the final EOS and separator whitespace between
+repeated EOS spellings are dropped.
 Adapters that expose reasoning (OpenAI `reasoning_content` and Anthropic
 `thinking` blocks) serialize this field; Anthropic clients can replay
 `thinking` blocks in history and the adapter maps them back to
@@ -193,9 +195,12 @@ in place. Explicit reasoning conflicts reject exact chain reuse and also
 reject a last-assistant rollback whose retained prefix conflicts; a conflict
 on the replaced last turn alone does not block rollback. If a template-opened
 think block never closes, its text stays visible (fail open) and decode
-attaches internal trace-only metadata so observers can still report it as
-reasoning; that metadata is excluded from prefix hashing and wire
-serialization.
+attaches internal trace-only metadata (`_reasoning_unclosed=True`) so observers
+can still report it as reasoning. When a closed completion's visible content
+still contains literal `<think>`/`</think>` text, decode records
+`_reasoning_unclosed=False` so observers trust the codec's split instead of
+re-splitting visible content. Both marker values are excluded from prefix
+hashing, stored history, and wire serialization.
 
 A finalized trajectory contains:
 
