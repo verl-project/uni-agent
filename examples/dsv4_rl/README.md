@@ -6,7 +6,7 @@ End-to-end recipe for evaluating and training **DeepSeek-V4-Flash-0731** on
 (2,762 tasks) with **mini-swe-agent 2.4.6** and **Claude Code 2.1.148** via Harbor and self-hosted E2B.
 
 - **Inference (`run_infer.sh`)**: 1 × 8 GPUs (vLLM `TP=4`, 2 replicas, 512K context, `reasoning_effort=max`).
-- **GRPO RL training (`run_train.sh`)**: 8 × 8 GPUs (`colocate_async`, VeOmni FSDP2 + Ulysses `SP=4` + `EP=8` + TileLang DSA/mHC + per-family QAT, vLLM `TP=4, EP=4`, 160K context, 1,024 concurrent E2B sessions; set `NNODES=16` to scale to 128 GPUs).
+- **GRPO RL training (`run_train.sh`)**: 8 × 8 GPUs (`colocate_async`, VeOmni FSDP2 + Ulysses `SP=4` + `EP=8` + TileLang DSA/mHC + full per-family QAT, vLLM `TP=4, EP=4`, 160K context, 1,024 concurrent E2B sessions; set `NNODES=16` to scale to 128 GPUs).
 
 ## Files
 
@@ -17,7 +17,7 @@ End-to-end recipe for evaluating and training **DeepSeek-V4-Flash-0731** on
 
 ## 1. Clone & Start Containers
 
-Clone Uni-Agent with its `verl v0.10.0` submodule (once on shared `/workspace`):
+Clone Uni-Agent with its pinned `verl` (`release/v0.10.0`) submodule (once on shared `/workspace`):
 
 ```bash
 mkdir -p /workspace /data
@@ -41,14 +41,14 @@ docker run -d \
   "${IMAGE}" sleep infinity
 ```
 
-`verlai/verl:uv.cu130.dev5` is the CUDA 13.0 + `uv` base image (its baked wheel cache predates `verl v0.10.0` and does not include `vllm 0.34.0` / `torch 2.14.0+cu130`). Sync the shared `.venv` once on node 0 against Uni-Agent's pinned `verl v0.10.0` submodule and `uv.lock` (first sync requires network access; for offline clusters, build from `verl/docker/Dockerfile.uv.cu130`):
+`verlai/verl:uv.cu130.dev5` is the CUDA 13.0 + `uv` base image (its baked wheel cache predates `verl v0.10.0` and does not include `vllm 0.34.0` / `torch 2.14.0+cu130`). Sync the shared `.venv` once on node 0 against Uni-Agent's pinned `verl` submodule and `uv.lock` (first sync requires network access; for offline clusters, build from `verl/docker/Dockerfile.uv.cu130`):
 
 ```bash
 docker exec -it verl-dsv4 uv sync --locked --all-packages --python 3.12 \
   --extra vllm --extra veomni --extra e2b
 ```
 
-Locked stack: `verl v0.10.0`, Python 3.12, `torch 2.14.0+cu130`, `vllm 0.34.0`, `veomni 0.1.12`, `tilelang 0.1.15`, `TransferQueue 0.1.12` (runtime `--with` overlays: `harbor[e2b]`, `transformers 5.16.1`, `tile-kernels 1.0.0`).
+Locked stack: `verl` `release/v0.10.0` (`6ae5e9277fb4`, `v0.10.0` + [verl-project/verl#9597](https://github.com/verl-project/verl/pull/9597)), Python 3.12, `torch 2.14.0+cu130`, `vllm 0.34.0`, `veomni 0.1.12`, `tilelang 0.1.15`, `TransferQueue 0.1.12` (runtime `--with` overlays: `harbor[e2b]`, `transformers 5.16.1`, `tile-kernels 1.0.0`).
 
 ## 2. Prepare Model & Datasets
 
@@ -104,6 +104,15 @@ LIMIT=1 CONCURRENCY=1 N=1 bash examples/dsv4_rl/run_infer.sh
 ```
 
 ## 4. Multi-Node GRPO RL Training
+
+### VeOmni QAT Configuration
+
+With Uni-Agent's pinned `verl` `release/v0.10.0` submodule (`6ae5e9277fb4`, including [verl-project/verl#9597](https://github.com/verl-project/verl/pull/9597)) and `veomni==0.1.12` (`3336c403`), `run_train.sh` enables all four per-family QAT selectors by default to align actor training with DeepSeek-V4-Flash's native FP8/FP4 quantization:
+
+- `actor_rollout_ref.actor.veomni.moe_implementation=qat` — routed MoE experts (FP8 activation × FP4 weight fake-quant)
+- `actor_rollout_ref.actor.veomni.gated_mlp_implementation=qat` — dense / shared-expert gated MLPs (FP8 W8A8 fake-quant)
+- `actor_rollout_ref.actor.veomni.linear_implementation=qat` — attention & DSA indexer dense linear projections (`q_a_proj` / `q_b_proj` / `kv_proj` / `o_a_proj` / `o_b_proj` / indexer `q_b_proj`, FP8 W8A8 fake-quant)
+- `actor_rollout_ref.actor.veomni.kv_round_implementation=triton` — KV cache (`window_kv` / `hca_kv` / `csa_kv`) & indexer Q/K FP8 rounding
 
 ### Start the 8-node Ray cluster
 

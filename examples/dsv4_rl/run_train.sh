@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # GRPO training launcher for DeepSeek-V4-Flash-0731 with VeOmni + vLLM + Harbor (E2B).
 #
-# Uses Uni-Agent's locked uv workspace (verl v0.10.0 submodule):
+# Uses Uni-Agent's locked uv workspace (verl release/v0.10.0 submodule):
 #   - Base image: verlai/verl:uv.cu130.dev5 (CUDA 13.0 + uv)
 #   - Locked (uv.lock): Python 3.12, torch==2.14.0+cu130, vllm==0.34.0,
 #     veomni==0.1.12 (3336c403), tilelang==0.1.15, TransferQueue==0.1.12, e2b
@@ -134,8 +134,8 @@ gpu_memory_utilization=${GPU_MEMORY_UTILIZATION:-0.7}
 mkdir -p "${AGENT_LOG_DIR}" "${experiment_dir}/ckpts"
 
 # ---- no user adjustment needed below ----
-# VeOmni config (aligned with VeOmni @ 3336c403 pinned in verl v0.10.0, which
-# replaced qat_implementation with per-family `qat` op selectors).
+# VeOmni config (aligned with VeOmni @ 3336c403 and verl release/v0.10.0 with
+# verl-project/verl#9597, enabling all four per-family QAT selectors).
 ENGINE_CONFIG=(
     model_engine=veomni
     actor_rollout_ref.actor.veomni.enable_fsdp_offload=True
@@ -147,6 +147,8 @@ ENGINE_CONFIG=(
     actor_rollout_ref.actor.veomni.expert_parallel_size=$expert_size
     actor_rollout_ref.actor.veomni.moe_implementation=qat
     actor_rollout_ref.actor.veomni.gated_mlp_implementation=qat
+    actor_rollout_ref.actor.veomni.linear_implementation=qat
+    actor_rollout_ref.actor.veomni.kv_round_implementation=triton
     actor_rollout_ref.actor.veomni.attn_implementation=eager
     actor_rollout_ref.actor.veomni.dsa_indexer_implementation=tilelang
     actor_rollout_ref.actor.veomni.dsa_attention_implementation=tilelang
