@@ -33,12 +33,6 @@ jobs:
     env:
       # use GitHub proxy to download
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      # set pypi source
-      UV_INDEX_URL: http://cache-service.nginx-pypi-cache.svc.cluster.local/pypi/simple
-      UV_EXTRA_INDEX_URL: "https://repo.huaweicloud.com/ascend/repos/pypi https://pypi.tuna.tsinghua.edu.cn/simple"
-      UV_INDEX_STRATEGY: unsafe-best-match
-      UV_NO_CACHE: 1
-      UV_SYSTEM_PYTHON: 1
       VLLM_MODEL_BASE_DIR: "/root/.cache/huggingface/hub/"
 
     steps:
@@ -81,12 +75,6 @@ jobs:
     env:
       # use GitHub proxy to download
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      # set pypi source
-      UV_INDEX_URL: http://cache-service.nginx-pypi-cache.svc.cluster.local/pypi/simple
-      UV_EXTRA_INDEX_URL: "https://repo.huaweicloud.com/ascend/repos/pypi https://pypi.tuna.tsinghua.edu.cn/simple"
-      UV_INDEX_STRATEGY: unsafe-best-match
-      UV_NO_CACHE: 1
-      UV_SYSTEM_PYTHON: 1
       VLLM_MODEL_BASE_DIR: "/root/.cache/huggingface/hub/"
 
     steps:
@@ -129,11 +117,6 @@ jobs:
     env:
       # use GitHub proxy to download
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      # set pypi source
-      UV_EXTRA_INDEX_URL: "https://repo.huaweicloud.com/ascend/repos/pypi https://pypi.tuna.tsinghua.edu.cn/simple"
-      UV_INDEX_STRATEGY: unsafe-best-match
-      UV_NO_CACHE: 1
-      UV_SYSTEM_PYTHON: 1
       VLLM_MODEL_BASE_DIR: "/root/.cache/huggingface/hub/"
 
     steps:
@@ -176,11 +159,6 @@ jobs:
     env:
       # use GitHub proxy to download
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      # set pypi source
-      UV_EXTRA_INDEX_URL: "https://repo.huaweicloud.com/ascend/repos/pypi https://pypi.tuna.tsinghua.edu.cn/simple"
-      UV_INDEX_STRATEGY: unsafe-best-match
-      UV_NO_CACHE: 1
-      UV_SYSTEM_PYTHON: 1
       VLLM_MODEL_BASE_DIR: "/root/.cache/huggingface/hub/"
 
     steps:
