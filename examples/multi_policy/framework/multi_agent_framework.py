@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import copy
 import inspect
+import json
 import logging
 import re
+import tempfile
 from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
@@ -249,6 +251,8 @@ class MultiAgentGatewayFramework(GatewayAgentFramework):
         session_id: str,
         trajectories: list[Trajectory],
         dropped_trajectories: list[Trajectory] | None = None,
+        *,
+        stem: str = "trajectory",
     ) -> None:
         """Persist each role's JSON/NPZ trajectory dump under ``agents/<role>/``.
 
@@ -281,7 +285,38 @@ class MultiAgentGatewayFramework(GatewayAgentFramework):
                 session_id,
                 kept_by_role.get(role, []),
                 dropped_by_role.get(role, []),
+                stem=stem,
             )
+            role_dir = run_dir / "agents" / candidate
+            for artifact_stem, role_trajectories in (
+                (stem, kept_by_role.get(role, [])),
+                ("dropped_trajectory", dropped_by_role.get(role, [])),
+            ):
+                if not role_trajectories:
+                    continue
+                artifact_path = role_dir / f"{artifact_stem}.json"
+                temp_path: Path | None = None
+                try:
+                    artifact = json.loads(artifact_path.read_text(encoding="utf-8"))
+                    artifact["role"] = role
+                    with tempfile.NamedTemporaryFile(
+                        mode="w",
+                        encoding="utf-8",
+                        dir=role_dir,
+                        prefix=f".{artifact_stem}.",
+                        suffix=".tmp",
+                        delete=False,
+                    ) as temp_file:
+                        temp_path = Path(temp_file.name)
+                        json.dump(artifact, temp_file, ensure_ascii=False, separators=(",", ":"))
+                    temp_path.replace(artifact_path)
+                except Exception:
+                    logger.exception("Failed to add role metadata to trajectory dump %s", artifact_path)
+                    if temp_path is not None:
+                        try:
+                            temp_path.unlink(missing_ok=True)
+                        except Exception:
+                            logger.exception("Failed to remove temporary trajectory dump %s", temp_path)
 
     @staticmethod
     def _group_by_role(trajectories: list[Trajectory]) -> dict[str, list[Trajectory]]:

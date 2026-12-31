@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import threading
 import types
 from copy import deepcopy
 from dataclasses import replace
@@ -1959,10 +1960,11 @@ async def test_ray_task_termination_cancels_runner_and_aborts_session(monkeypatc
     monkeypatch.setattr(framework_module, "ray", types.SimpleNamespace(cancel=fake_cancel))
 
     class _GatewayManager(_FakeGatewayManager):
-        async def abort_session(self, session_id: str) -> None:
-            await super().abort_session(session_id)
+        async def abort_session(self, session_id: str) -> list[Trajectory]:
+            snapshot = await super().abort_session(session_id)
             if termination == "parent_cancel":
                 raise RuntimeError("gateway unavailable")
+            return snapshot
 
     runtime = _GatewayManager({})
     framework = await _build_framework_with_agent_runners(
@@ -2115,16 +2117,27 @@ async def test_session_hooks_pass_sampling_params_as_per_rollout_copies(fake_tq,
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.asyncio
-async def test_runner_failure_aborts_session_without_finalizing(fake_tq):
+async def test_runner_failure_dumps_abort_snapshot_without_finalizing(tmp_path, fake_tq):
     """A failing runner aborts its session and never closes it."""
 
     async def _failing_runner(**_):
         raise RuntimeError("boom")
 
-    runtime = _FakeGatewayManager({})
+    trajectory = _trajectory()
+    trajectory.reward_score = 0.5
+    trajectory.reward_metrics = {"partial": 1.0}
+    trajectory.extra_fields = {"gateway_field": 17}
+    runtime = _FakeGatewayManager({"session-sample-0-rollout-0": [trajectory]})
+
+    async def abort_session(session_id):
+        runtime.aborted_sessions.append(session_id)
+        return [trajectory]
+
+    runtime.abort_session = abort_session
     framework = await _build_framework_with_agent_runners(
         agent_runners={"runner": _inline_runner_config(_failing_runner)},
         gateway_manager=runtime,
+        log_dir=str(tmp_path),
     )
 
     with pytest.raises(RuntimeError, match="All rollouts failed"):
@@ -2132,6 +2145,253 @@ async def test_runner_failure_aborts_session_without_finalizing(fake_tq):
 
     assert runtime.created_sessions == runtime.aborted_sessions
     assert runtime.finalized_sessions == []
+    session_dir = next((tmp_path / "step_7").iterdir())
+    assert (session_dir / "aborted_trajectory.json").exists()
+    assert (session_dir / "aborted_trajectory.npz").exists()
+    [snapshot] = json.loads((session_dir / "aborted_trajectory.json").read_text())["trajectories"]
+    assert snapshot["reward_score"] == 0.5
+    assert snapshot["reward_metrics"] == {"partial": 1.0}
+    assert snapshot["snapshot_kind"] == "aborted_session"
+    assert snapshot["diagnostic_only"] is True
+    assert snapshot["gradable"] is False
+    assert snapshot["status"] == "failed"
+    assert snapshot["termination_kind"] == "framework_error"
+    assert snapshot["error_type"] == "RuntimeError"
+    assert fake_tq.batch_puts == []
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_runner_failure_does_not_wait_for_blocked_abort_snapshot_dump(tmp_path, fake_tq):
+    async def _failing_runner(**_):
+        raise RuntimeError("boom")
+
+    trajectory = _trajectory()
+    runtime = _FakeGatewayManager({"session-sample-0-rollout-0": [trajectory]})
+    started = threading.Event()
+    finished = threading.Event()
+    release = threading.Event()
+
+    async def abort_session(session_id):
+        runtime.aborted_sessions.append(session_id)
+        return [trajectory]
+
+    def blocked_dump(*_args, **_kwargs):
+        started.set()
+        release.wait(timeout=5)
+        finished.set()
+
+    runtime.abort_session = abort_session
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(_failing_runner)},
+        gateway_manager=runtime,
+        log_dir=str(tmp_path),
+    )
+    framework._ABORT_SNAPSHOT_DUMP_TIMEOUT_SECONDS = 0.01
+    framework._dump_trajectories = blocked_dump
+
+    try:
+        with pytest.raises(RuntimeError, match="All rollouts failed"):
+            await framework.generate_sequences(_build_prompts(count=1))
+        assert started.wait(timeout=1)
+        assert not finished.is_set()
+        assert runtime.created_sessions == runtime.aborted_sessions
+        assert fake_tq.batch_puts == []
+    finally:
+        release.set()
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_abort_snapshot_dump_skips_when_diagnostic_writer_is_busy(tmp_path, fake_tq):
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(_async_noop_runner)},
+        gateway_manager=_FakeGatewayManager({}),
+        log_dir=str(tmp_path),
+    )
+    framework._ABORT_SNAPSHOT_DUMP_TIMEOUT_SECONDS = 0.01
+    started = threading.Event()
+    release = threading.Event()
+    calls = 0
+
+    def blocked_dump(*_args, **_kwargs):
+        nonlocal calls
+        calls += 1
+        started.set()
+        release.wait(timeout=5)
+
+    framework._dump_trajectories = blocked_dump
+    trajectory = _trajectory()
+    try:
+        await framework._dump_abort_snapshots(tmp_path, "session-1", [trajectory], RuntimeError("first"))
+        assert started.wait(timeout=1)
+        await framework._dump_abort_snapshots(tmp_path, "session-2", [trajectory], RuntimeError("second"))
+        assert calls == 1
+    finally:
+        release.set()
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_runner_timeout_snapshot_does_not_claim_framework_deadline(tmp_path, fake_tq):
+    async def _timed_out_runner(**_):
+        raise asyncio.TimeoutError("tool timed out")
+
+    trajectory = _trajectory()
+    runtime = _FakeGatewayManager({"session-sample-0-rollout-0": [trajectory]})
+
+    async def abort_session(session_id):
+        runtime.aborted_sessions.append(session_id)
+        return [trajectory]
+
+    runtime.abort_session = abort_session
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(_timed_out_runner)},
+        gateway_manager=runtime,
+        log_dir=str(tmp_path),
+    )
+
+    with pytest.raises(RuntimeError, match="All rollouts failed"):
+        await framework.generate_sequences(_build_prompts(count=1))
+
+    session_dir = next((tmp_path / "step_7").iterdir())
+    [snapshot] = json.loads((session_dir / "aborted_trajectory.json").read_text())["trajectories"]
+    assert snapshot["status"] == "timeout"
+    assert snapshot["termination_kind"] == "runner_or_tool_timeout"
+    assert snapshot["error_type"] == "TimeoutError"
+    assert fake_tq.batch_puts == []
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_runner_builtin_timeout_snapshot_is_classified_as_timeout(tmp_path, fake_tq):
+    async def _timed_out_runner(**_):
+        raise TimeoutError("sandbox startup timed out")
+
+    trajectory = _trajectory()
+    runtime = _FakeGatewayManager({"session-sample-0-rollout-0": [trajectory]})
+
+    async def abort_session(session_id):
+        runtime.aborted_sessions.append(session_id)
+        return [trajectory]
+
+    runtime.abort_session = abort_session
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(_timed_out_runner)},
+        gateway_manager=runtime,
+        log_dir=str(tmp_path),
+    )
+
+    with pytest.raises(RuntimeError, match="All rollouts failed"):
+        await framework.generate_sequences(_build_prompts(count=1))
+
+    session_dir = next((tmp_path / "step_7").iterdir())
+    [snapshot] = json.loads((session_dir / "aborted_trajectory.json").read_text())["trajectories"]
+    assert snapshot["status"] == "timeout"
+    assert snapshot["termination_kind"] == "runner_or_tool_timeout"
+    assert snapshot["error_type"] == "TimeoutError"
+    assert fake_tq.batch_puts == []
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_ray_runner_timeout_snapshot_does_not_claim_framework_deadline(monkeypatch, tmp_path, fake_tq):
+    from uni_agent.framework import framework as framework_module
+
+    class _RayTaskTimeoutError(asyncio.TimeoutError):
+        pass
+
+    class _TimedOutRef:
+        def __await__(self):
+            async def raise_timeout():
+                raise _RayTaskTimeoutError("runner tool timed out")
+
+            return raise_timeout().__await__()
+
+    monkeypatch.setattr(framework_module._run_agent_runner_ray_task, "remote", lambda **_: _TimedOutRef())
+    monkeypatch.setattr(
+        framework_module,
+        "ray",
+        types.SimpleNamespace(
+            cancel=lambda *_args, **_kwargs: None,
+            exceptions=types.SimpleNamespace(RayTaskError=_RayTaskTimeoutError),
+        ),
+    )
+    trajectory = _trajectory()
+    runtime = _FakeGatewayManager({"session-sample-0-rollout-0": [trajectory]})
+
+    async def abort_session(session_id):
+        runtime.aborted_sessions.append(session_id)
+        return [trajectory]
+
+    runtime.abort_session = abort_session
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={
+            "runner": {
+                "runner_fqn": "tests.uni_agent.support.logging_runner",
+                "dispatch_mode": "ray_task",
+                "session_timeout_seconds": None,
+            }
+        },
+        gateway_manager=runtime,
+        log_dir=str(tmp_path),
+    )
+
+    with pytest.raises(RuntimeError, match="All rollouts failed"):
+        await framework.generate_sequences(_build_prompts(count=1))
+
+    session_dir = next((tmp_path / "step_7").iterdir())
+    [snapshot] = json.loads((session_dir / "aborted_trajectory.json").read_text())["trajectories"]
+    assert snapshot["status"] == "timeout"
+    assert snapshot["termination_kind"] == "runner_or_tool_timeout"
+    assert snapshot["error_type"] == "_RayTaskTimeoutError"
+    assert fake_tq.batch_puts == []
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_runner_cancellation_dumps_abort_snapshot_without_finalizing(tmp_path, fake_tq):
+    started = asyncio.Event()
+    never = asyncio.Event()
+
+    async def _blocked_runner(**_):
+        started.set()
+        await never.wait()
+
+    trajectory = _trajectory()
+    runtime = _FakeGatewayManager({"session-sample-0-rollout-0": [trajectory]})
+
+    async def abort_session(session_id):
+        runtime.aborted_sessions.append(session_id)
+        return [trajectory]
+
+    runtime.abort_session = abort_session
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(_blocked_runner)},
+        gateway_manager=runtime,
+        log_dir=str(tmp_path),
+    )
+    task = asyncio.create_task(framework.generate_sequences(_build_prompts(count=1)))
+    await started.wait()
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert runtime.created_sessions == runtime.aborted_sessions
+    assert runtime.finalized_sessions == []
+    session_dir = next((tmp_path / "step_7").iterdir())
+    [snapshot] = json.loads((session_dir / "aborted_trajectory.json").read_text())["trajectories"]
+    assert snapshot["status"] == "cancelled"
+    assert snapshot["termination_kind"] == "framework_cancelled"
+    assert snapshot["error_type"] == "CancelledError"
+    assert fake_tq.batch_puts == []
 
 
 @pytest.mark.cpu

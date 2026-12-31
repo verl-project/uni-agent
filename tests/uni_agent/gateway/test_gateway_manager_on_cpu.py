@@ -42,6 +42,32 @@ class _FakeGateway:
         return _FakeRemoteMethod(self._create)
 
 
+class _TerminalGateway:
+    def __init__(self):
+        self.finalize_started = asyncio.Event()
+        self.abort_started = asyncio.Event()
+        self.finalize_release = asyncio.Event()
+        self.abort_release = asyncio.Event()
+
+    async def _finalize(self, session_id):
+        self.finalize_started.set()
+        await self.finalize_release.wait()
+        return [session_id]
+
+    async def _abort(self, session_id):
+        self.abort_started.set()
+        await self.abort_release.wait()
+        return [session_id]
+
+    @property
+    def finalize_session(self):
+        return _FakeRemoteMethod(self._finalize)
+
+    @property
+    def abort_session(self):
+        return _FakeRemoteMethod(self._abort)
+
+
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.asyncio
@@ -68,6 +94,63 @@ async def test_gateway_manager_balances_concurrent_session_creation():
     assert sum(counts) == 40
     assert max(counts) - min(counts) <= 1, counts
     assert [len(g.created) for g in gateways] == counts
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize("first_terminal", ["abort", "finalize"])
+async def test_gateway_manager_releases_overlapping_terminal_route_once(first_terminal):
+    from uni_agent.gateway.manager import GatewayManager, _RouteReservation
+
+    gateway = _TerminalGateway()
+    manager = GatewayManager.__new__(GatewayManager)
+    manager.gateways = [gateway]
+    manager.gateway_count = 1
+    manager.active_sessions_per_gateway = [1]
+    manager._session_to_gateway_index = {"session-1": _RouteReservation(0, "initial")}
+
+    finalize_task = asyncio.create_task(manager.finalize_session("session-1"))
+    abort_task = asyncio.create_task(manager.abort_session("session-1"))
+    await asyncio.gather(gateway.finalize_started.wait(), gateway.abort_started.wait())
+    if first_terminal == "abort":
+        gateway.abort_release.set()
+        await abort_task
+        gateway.finalize_release.set()
+        await finalize_task
+    else:
+        gateway.finalize_release.set()
+        await finalize_task
+        gateway.abort_release.set()
+        await abort_task
+
+    assert manager._session_to_gateway_index == {}
+    assert manager.active_sessions_per_gateway == [0]
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_old_abort_failure_preserves_replacement_route_with_same_gateway():
+    from uni_agent.gateway.manager import GatewayManager, _RouteReservation
+
+    gateway = _TerminalGateway()
+    manager = GatewayManager.__new__(GatewayManager)
+    manager.gateways = [gateway]
+    manager.gateway_count = 1
+    manager.active_sessions_per_gateway = [2]
+    original = _RouteReservation(0, "original")
+    replacement = _RouteReservation(0, "replacement")
+    manager._session_to_gateway_index = {"session-1": original}
+
+    abort_task = asyncio.create_task(manager.abort_session("session-1"))
+    await gateway.abort_started.wait()
+    manager._session_to_gateway_index["session-1"] = replacement
+    gateway.abort_release.set()
+    await abort_task
+
+    assert manager._session_to_gateway_index == {"session-1": replacement}
+    assert manager.active_sessions_per_gateway == [2]
 
 
 @pytest.mark.cpu

@@ -267,8 +267,7 @@ async def test_missing_backend_logprobs_still_fail_for_empty_output():
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.asyncio
-@pytest.mark.parametrize("terminal_action,write_fails", [("finalize", False), ("abort", True)])
-async def test_cancelled_terminal_write_finishes_before_session_retry(tmp_path, terminal_action, write_fails):
+async def test_cancelled_finalize_write_finishes_before_session_retry(tmp_path):
     session = TreeGatewaySession(
         SessionHandle("cancelled-write"),
         FakeContinuousCodec(),
@@ -292,15 +291,13 @@ async def test_cancelled_terminal_write_finishes_before_session_retry(tmp_path, 
                 loop.call_soon_threadsafe(started.set)
                 if not release.wait(timeout=5):
                     raise TimeoutError("test did not release the writer")
-                if write_fails:
-                    raise OSError("disk failure after cancellation")
             write(path, state)
         finally:
             if first_write:
                 finished.set()
 
     session._write_storage_state = delayed_write
-    terminal = asyncio.create_task(getattr(session, terminal_action)())
+    terminal = asyncio.create_task(session.finalize())
     retry = None
     try:
         await asyncio.wait_for(started.wait(), timeout=2)
@@ -328,6 +325,47 @@ async def test_cancelled_terminal_write_finishes_before_session_retry(tmp_path, 
     root_children = next(children for node, children in state["node_children"] if node is state["root"])
     assert len(root_children) == len(state["chains"]) == 2
     assert all(leaf.parent is None and leaf in root_children for leaf in state["chains"].values())
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_cancelled_abort_write_still_clears_tree_and_marks_session_aborted(tmp_path):
+    session = TreeGatewaySession(
+        SessionHandle("cancelled-abort"),
+        FakeContinuousCodec(),
+        metadata={"_log_dir": str(tmp_path)},
+    )
+    request = {"messages": [{"role": "user", "content": "task"}], "tools": None, "sampling_params": {}}
+    await session.run_generation(request, Backend("A"))
+    write = session._write_storage_state
+    loop = asyncio.get_running_loop()
+    started = asyncio.Event()
+    release = threading.Event()
+
+    def delayed_write(path, state):
+        loop.call_soon_threadsafe(started.set)
+        if not release.wait(timeout=5):
+            raise TimeoutError("test did not release the writer")
+        write(path, state)
+
+    session._write_storage_state = delayed_write
+    abort_task = asyncio.create_task(session.abort())
+    try:
+        await asyncio.wait_for(started.wait(), timeout=2)
+        abort_task.cancel()
+        await asyncio.sleep(0)
+        assert not abort_task.done()
+    finally:
+        release.set()
+
+    with pytest.raises(asyncio.CancelledError):
+        await abort_task
+    assert session.phase.value == "ABORTED"
+    assert session.root is None
+    assert session.leaves == {}
+    with pytest.raises(HTTPException, match="aborted"):
+        await session.run_generation(request, Backend("B"))
 
 
 @pytest.mark.cpu
@@ -839,6 +877,8 @@ async def test_terminal_action_rejects_pending_owner_and_waiter(terminal_action,
         trajectories = await asyncio.wait_for(getattr(session, terminal_action)(), timeout=5)
         if terminal_action == "finalize":
             assert [trajectory.response_ids for trajectory in trajectories] == [[ord("A")]]
+        else:
+            assert [trajectory.response_ids for trajectory in trajectories] == [[ord("A")]]
     finally:
         gate.set()
         results = await asyncio.wait_for(
@@ -967,6 +1007,37 @@ async def test_tree_persistence_follows_session_log_directory(tmp_path, terminal
     assert list(state["chains"]) == [1]
     assert isinstance(state["chains"][1], Trajectory)
     assert all(node.parent is None and node.children == [] for node, _ in state["node_children"])
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_tree_abort_keeps_valid_snapshots_and_persists_when_one_leaf_fails(tmp_path):
+    log_dir = tmp_path / "abort-partial-snapshot"
+    session = TreeGatewaySession(
+        SessionHandle("abort-partial-snapshot"),
+        MessageCodec(FakeTokenizer()),
+        metadata={"_log_dir": str(log_dir)},
+    )
+    await generate(session, Backend("A"), [{"role": "user", "content": "task"}])
+    await generate(session, Backend("B"), [{"role": "user", "content": "other task"}])
+    assert set(session.leaves) == {1, 2}
+    original_linearize_path = session._linearize_path
+
+    def linearize_path(path):
+        if path[-1].chain_id == 1:
+            raise RuntimeError("bad leaf")
+        return original_linearize_path(path)
+
+    session._linearize_path = linearize_path
+
+    snapshots = await session.abort()
+
+    assert len(snapshots) == 1
+    assert snapshots[0].chain_id == 2
+    assert snapshots[0].response_ids == [ord("B")]
+    assert session.phase.value == "ABORTED"
+    assert (log_dir / "trajectory_tree_abort.pkl").exists()
 
 
 @pytest.mark.cpu

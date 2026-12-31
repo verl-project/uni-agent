@@ -240,12 +240,19 @@ async def test_abort_session_aborts_all_role_sessions(fake_gateway_pool):
         role_policy_mapping={"role_a": "policy_x", "role_b": "policy_y"},
     )
 
-    await manager.abort_session(session_id="group-3")
-
     gateway = fake_gateway_pool[0]
+    gateway.abort_session = _RemoteMethod(
+        lambda session_id: [Trajectory([1], [2], [1], extra_fields={"role_session_id": session_id})]
+    )
+
+    snapshots = await manager.abort_session(session_id="group-3")
+
     assert len(gateway.abort_session.calls) == 2
     aborted_ids = {call[1]["session_id"] for call in gateway.abort_session.calls}
     assert aborted_ids == {"group-3:role_a", "group-3:role_b"}
+    assert {snapshot.extra_fields["role"] for snapshot in snapshots} == {"role_a", "role_b"}
+    assert {snapshot.extra_fields["policy_name"] for snapshot in snapshots} == {"policy_x", "policy_y"}
+    assert {snapshot.extra_fields["session_group_id"] for snapshot in snapshots} == {"group-3"}
 
 
 @pytest.mark.cpu

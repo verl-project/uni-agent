@@ -138,8 +138,9 @@ class _FakeGatewayManager:
         self.finalized_sessions.append(session_id)
         return self._lookup(session_id)
 
-    async def abort_session(self, session_id: str) -> None:
+    async def abort_session(self, session_id: str) -> list[Trajectory]:
         self.aborted_sessions.append(session_id)
+        return []
 
 
 def _build_prompts(

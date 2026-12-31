@@ -9,11 +9,20 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
+from dataclasses import dataclass
+from uuid import uuid4
 
 import ray
 
 from uni_agent.gateway.config import GatewayActorConfig
+from uni_agent.gateway.session.types import Trajectory
 from verl.workers.rollout.llm_server import LLMServerClient
+
+
+@dataclass(frozen=True)
+class _RouteReservation:
+    gateway_index: int
+    lifecycle_token: str
 
 
 class GatewayManager:
@@ -60,7 +69,7 @@ class GatewayManager:
         ray.get([gateway.start.remote() for gateway in self.gateways])
         self.gateway_count = len(self.gateways)
         self.active_sessions_per_gateway = [0 for _ in self.gateways]
-        self._session_to_gateway_index: dict[str, int] = {}
+        self._session_to_gateway_index: dict[str, _RouteReservation] = {}
 
     def _select_gateway_index(self) -> int:
         if not self.gateways:
@@ -68,10 +77,10 @@ class GatewayManager:
         return min(range(len(self.gateways)), key=lambda index: self.active_sessions_per_gateway[index])
 
     def _get_gateway_index(self, session_id: str) -> int:
-        gateway_index = self._session_to_gateway_index.get(session_id)
-        if gateway_index is None:
+        reservation = self._session_to_gateway_index.get(session_id)
+        if reservation is None:
             raise KeyError(session_id)
-        return gateway_index
+        return reservation.gateway_index
 
     def _get_gateway(self, session_id: str):
         gateway_index = self._get_gateway_index(session_id)
@@ -87,29 +96,37 @@ class GatewayManager:
         # ``min`` would funnel them all onto the lowest-index gateway. Roll back
         # if the remote create fails so a failed session does not inflate the
         # load estimate.
-        self._session_to_gateway_index[session_id] = gateway_index
+        reservation = _RouteReservation(gateway_index=gateway_index, lifecycle_token=uuid4().hex)
+        self._session_to_gateway_index[session_id] = reservation
         self.active_sessions_per_gateway[gateway_index] += 1
         try:
             return await gateway.create_session.remote(session_id=session_id, **kwargs)
         except BaseException:
-            self.active_sessions_per_gateway[gateway_index] -= 1
-            self._session_to_gateway_index.pop(session_id, None)
+            self._release_session_route(session_id, reservation)
             raise
 
     async def finalize_session(self, session_id: str):
         """Finalize a session on its owning actor, release the route, and return its trajectories."""
-        gateway, gateway_index = self._get_gateway(session_id)
+        gateway, _ = self._get_gateway(session_id)
+        reservation = self._session_to_gateway_index[session_id]
         trajectories = await gateway.finalize_session.remote(session_id=session_id)
-        self._session_to_gateway_index.pop(session_id, None)
-        self.active_sessions_per_gateway[gateway_index] -= 1
+        self._release_session_route(session_id, reservation)
         return trajectories
 
-    async def abort_session(self, session_id: str) -> None:
-        """Abort a routed session on its owning actor and release the route."""
-        gateway, gateway_index = self._get_gateway(session_id)
-        await gateway.abort_session.remote(session_id=session_id)
-        self._session_to_gateway_index.pop(session_id, None)
-        self.active_sessions_per_gateway[gateway_index] -= 1
+    async def abort_session(self, session_id: str) -> list[Trajectory]:
+        """Abort a routed session, return its snapshot, and release the route."""
+        gateway, _ = self._get_gateway(session_id)
+        reservation = self._session_to_gateway_index[session_id]
+        try:
+            return await gateway.abort_session.remote(session_id=session_id)
+        finally:
+            self._release_session_route(session_id, reservation)
+
+    def _release_session_route(self, session_id: str, reservation: _RouteReservation) -> None:
+        """Release a route's load slot only for the caller that removes it."""
+        if self._session_to_gateway_index.get(session_id) == reservation:
+            self._session_to_gateway_index.pop(session_id)
+            self.active_sessions_per_gateway[reservation.gateway_index] -= 1
 
     async def shutdown(self) -> None:
         """Stop owned gateway actors and clear routing state."""

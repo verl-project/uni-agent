@@ -202,8 +202,8 @@ class MultiAgentGatewayManager(GatewayManager):
         self._drop_group_state(session_id)
         return trajectories
 
-    async def abort_session(self, session_id: str) -> None:
-        """Abort every role session in a group, on a best-effort basis.
+    async def abort_session(self, session_id: str) -> list[Trajectory]:
+        """Abort every role session in a group and return diagnostic snapshots.
 
         The ``session_id`` argument identifies the MAS group in this subclass.
         Missing groups are treated as already aborted for idempotent cleanup.
@@ -212,13 +212,35 @@ class MultiAgentGatewayManager(GatewayManager):
             session_id: MAS session-group ID whose role sessions are aborted.
         """
         if session_id not in self._group_sessions:
-            return
+            return []
         gateway_index = self._group_gateway_indices[session_id]
         gateway = self.gateways[gateway_index]
+        role_sessions = self._group_sessions[session_id]
+        trajectories: list[Trajectory] = []
         try:
-            await self._abort_group_sessions(gateway, self._group_sessions[session_id])
+            for role_name, role_session in role_sessions.items():
+                try:
+                    snapshots = await gateway.abort_session.remote(session_id=role_session.role_session_id)
+                except Exception:
+                    logger.exception("Failed to abort session %s", role_session.role_session_id)
+                    continue
+                if snapshots is None:
+                    continue
+                trajectories.extend(
+                    replace(
+                        trajectory,
+                        extra_fields={
+                            **trajectory.extra_fields,
+                            "session_group_id": session_id,
+                            "role": role_name,
+                            "policy_name": role_session.policy_name,
+                        },
+                    )
+                    for trajectory in snapshots
+                )
         finally:
             self._drop_group_state(session_id)
+        return trajectories
 
     async def shutdown(self) -> None:
         """Abort active groups, then stop gateway actors and reset group state.

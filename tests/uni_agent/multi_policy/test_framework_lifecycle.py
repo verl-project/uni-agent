@@ -10,6 +10,7 @@ from examples.multi_policy.framework import multi_agent_entry as entry_module
 from examples.multi_policy.framework import multi_agent_framework as mod
 from examples.multi_policy.framework.multi_agent_entry import MultiPolicyRolloutAdapter
 from uni_agent.framework.framework import GatewayAgentFramework, _RunnerConfig
+from uni_agent.gateway.session import Trajectory
 
 
 def _framework(*, policy_rollout_configs=None, **kwargs):
@@ -487,3 +488,61 @@ async def test_constructor_uses_parent_runner_selection(runner_names, agent_name
     )
     assert framework._run_agent_episode.await_args.kwargs["runner_name"] == expected_runner
     assert framework._run_agent_episode.await_args.kwargs["runner_config"] is runner_registry[expected_runner]
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_failed_episode_writes_role_scoped_abort_snapshot(tmp_path):
+    async def create_session(session_id, **_):
+        return SessionGroupHandle(session_group_id=session_id, role_base_urls={"planner": "http://fake/planner"})
+
+    async def abort_session(_):
+        return [
+            Trajectory(
+                prompt_ids=[1],
+                response_ids=[2],
+                response_mask=[1],
+                extra_fields={"role": "planner", "policy_name": "p1"},
+            )
+        ]
+
+    async def failing_runner(**_):
+        raise RuntimeError("runner failed")
+
+    runner_config = _RunnerConfig(
+        runner_fqn="unused",
+        runner_kwargs={},
+        dispatch_mode="ray_task",
+        max_concurrent_sessions=0,
+    )
+    framework = mod.MultiAgentGatewayFramework(
+        gateway_manager=SimpleNamespace(create_session=create_session, abort_session=abort_session),
+        runner_registry={"multi_agent": runner_config},
+        role_policy_mapping={"planner": "p1"},
+        policy_processors={"p1": None},
+        policy_rollout_configs={"p1": OmegaConf.create({})},
+        log_dir=str(tmp_path),
+    )
+    framework._inline_runners = {"multi_agent": failing_runner}
+    runner_config = _RunnerConfig(
+        runner_fqn="unused",
+        runner_kwargs={},
+        dispatch_mode="inline_async",
+        max_concurrent_sessions=0,
+    )
+
+    with pytest.raises(RuntimeError, match="runner failed"):
+        await framework._run_agent_episode(
+            sample_fields={"raw_prompt": "task"},
+            sample_index=0,
+            session_index=0,
+            global_steps=3,
+            runner_name="multi_agent",
+            runner_config=runner_config,
+            sampling_params={"p1": {}},
+        )
+
+    role_dir = next((tmp_path / "step_3").iterdir()) / "agents" / "planner"
+    assert (role_dir / "aborted_trajectory.json").exists()
+    assert (role_dir / "aborted_trajectory.npz").exists()

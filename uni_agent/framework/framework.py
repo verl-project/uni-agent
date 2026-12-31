@@ -9,7 +9,9 @@ import logging
 import math
 import os
 import random
+import threading
 from collections.abc import Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from functools import cache, partial
@@ -211,6 +213,27 @@ def _json_default(obj: object) -> object:
     return str(obj)
 
 
+def _abort_snapshot_extra_fields(error: BaseException, *, timeout_origin: str | None = None) -> dict[str, object]:
+    """Mark abort snapshots as diagnostic-only without overwriting runner metadata."""
+    if isinstance(error, asyncio.TimeoutError | TimeoutError):
+        status = "timeout"
+        termination_kind = "framework_timeout" if timeout_origin == "framework_deadline" else "runner_or_tool_timeout"
+    elif isinstance(error, asyncio.CancelledError):
+        status = "cancelled"
+        termination_kind = "framework_cancelled"
+    else:
+        status = "failed"
+        termination_kind = "framework_error"
+    return {
+        "snapshot_kind": "aborted_session",
+        "diagnostic_only": True,
+        "gradable": False,
+        "status": status,
+        "termination_kind": termination_kind,
+        "error_type": error.__class__.__name__,
+    }
+
+
 def _align_routed_experts(source: object, seq_len: int) -> torch.Tensor | None:
     """Return R3 routing as ``[seq_len, layers, topk]`` aligned to input_ids."""
     experts = torch.as_tensor(source, device="cpu")
@@ -395,6 +418,10 @@ class GatewayAgentFramework(AgentFramework):
     #: ray.cancel (letting its sandbox context manager tear down) before the
     #: framework escalates to a force-kill.
     _RUNNER_CANCEL_GRACE_SECONDS = 30.0
+    #: Maximum time to wait for best-effort abort diagnostic artifacts.
+    _ABORT_SNAPSHOT_DUMP_TIMEOUT_SECONDS = 5.0
+    #: Abort diagnostics must not consume the shared default executor used by inline sandboxes.
+    _ABORT_SNAPSHOT_DUMP_MAX_WORKERS = 1
 
     def __init__(
         self,
@@ -433,6 +460,11 @@ class GatewayAgentFramework(AgentFramework):
         self._trajectory_postprocessor = trajectory_postprocessor
         self._trajectory_postprocessor_kwargs = trajectory_postprocessor_kwargs or {}
         self._episode_tracer = episode_tracer or rl_insight_episode_tracer
+        self._abort_snapshot_dump_executor = ThreadPoolExecutor(
+            max_workers=self._ABORT_SNAPSHOT_DUMP_MAX_WORKERS,
+            thread_name_prefix="uni-agent-abort-dump",
+        )
+        self._abort_snapshot_dump_slots = threading.BoundedSemaphore(self._ABORT_SNAPSHOT_DUMP_MAX_WORKERS)
         # Preloaded so a bad reference fails at start-up, and kept per runner so a
         # multi-agent deployment can mix select functions.
         self._select_functions: dict[str, TrajectorySelectFunction] = {}
@@ -1000,6 +1032,7 @@ class GatewayAgentFramework(AgentFramework):
                 global_steps,
             )
             try:
+                timeout_origin: str | None = None
                 if runner_config.dispatch_mode == "ray_task":
                     # Ray workers run only the runner. Gateway token truth,
                     # finalization, reward scoring, and TQ writes stay in parent.
@@ -1026,7 +1059,13 @@ class GatewayAgentFramework(AgentFramework):
                             object_ref,
                             timeout=runner_config.session_timeout_seconds,
                         )
-                    except (asyncio.TimeoutError, asyncio.CancelledError):
+                    except asyncio.TimeoutError as exc:
+                        ray_task_error = getattr(getattr(ray, "exceptions", None), "RayTaskError", ())
+                        if not isinstance(exc, ray_task_error):
+                            timeout_origin = "framework_deadline"
+                        await self._cancel_runner_task(object_ref, session_id)
+                        raise
+                    except asyncio.CancelledError:
                         await self._cancel_runner_task(object_ref, session_id)
                         raise
                 else:
@@ -1061,17 +1100,36 @@ class GatewayAgentFramework(AgentFramework):
                     dropped_trajectories = [
                         trajectory for trajectory in audit_candidates if trajectory.chain_id not in kept_chain_ids
                     ]
-            except asyncio.CancelledError:
+            except asyncio.CancelledError as exc:
                 # Parent shutdown/cancellation must not leave the Gateway route
                 # and actor-owned session live after the runner task is gone.
+                partial_trajectories: list[Trajectory] = []
                 try:
-                    await asyncio.shield(self.gateway_manager.abort_session(session_id))
+                    partial_trajectories = await asyncio.shield(self.gateway_manager.abort_session(session_id))
                 except Exception:
                     logger.exception("session %s: Gateway abort failed during parent cancellation", session_id)
+                await self._dump_abort_snapshots(
+                    run_dir,
+                    session_id,
+                    partial_trajectories,
+                    exc,
+                    timeout_origin=timeout_origin,
+                )
                 raise
-            except Exception:
+            except Exception as exc:
                 logger.exception("session %s failed (runner=%s); aborting session", session_id, runner_name)
-                await self.gateway_manager.abort_session(session_id)
+                partial_trajectories: list[Trajectory] = []
+                try:
+                    partial_trajectories = await self.gateway_manager.abort_session(session_id)
+                except Exception:
+                    logger.exception("session %s: abort snapshot failed", session_id)
+                await self._dump_abort_snapshots(
+                    run_dir,
+                    session_id,
+                    partial_trajectories,
+                    exc,
+                    timeout_origin=timeout_origin,
+                )
                 raise
 
             # Make the Runner's canonical result visible to postprocessors before
@@ -1238,12 +1296,62 @@ class GatewayAgentFramework(AgentFramework):
                 )
         logger.info("\n".join(lines))
 
+    async def _dump_abort_snapshots(
+        self,
+        run_dir: Path | None,
+        session_id: str,
+        trajectories: list[Trajectory],
+        error: BaseException,
+        *,
+        timeout_origin: str | None = None,
+    ) -> None:
+        """Best-effort dump for incomplete trajectories returned by session abort."""
+        if run_dir is None or not trajectories:
+            return
+        diagnostic_trajectories = [
+            replace(
+                trajectory,
+                extra_fields={
+                    **trajectory.extra_fields,
+                    **_abort_snapshot_extra_fields(error, timeout_origin=timeout_origin),
+                },
+            )
+            for trajectory in trajectories
+        ]
+        if not self._abort_snapshot_dump_slots.acquire(blocking=False):
+            logger.warning("session %s: abort snapshot dump skipped; diagnostic writer is busy", session_id)
+            return
+        loop = asyncio.get_running_loop()
+        dump = loop.run_in_executor(
+            self._abort_snapshot_dump_executor,
+            partial(
+                self._dump_trajectories,
+                run_dir,
+                session_id,
+                diagnostic_trajectories,
+                stem="aborted_trajectory",
+            ),
+        )
+        dump.add_done_callback(lambda _: self._abort_snapshot_dump_slots.release())
+        try:
+            await asyncio.wait_for(asyncio.shield(dump), timeout=self._ABORT_SNAPSHOT_DUMP_TIMEOUT_SECONDS)
+        except asyncio.TimeoutError:
+            logger.warning(
+                "session %s: abort snapshot dump did not finish within %.1fs",
+                session_id,
+                self._ABORT_SNAPSHOT_DUMP_TIMEOUT_SECONDS,
+            )
+        except Exception:
+            logger.exception("session %s: failed to dump abort snapshot", session_id)
+
     def _dump_trajectories(
         self,
         run_dir: Path,
         session_id: str,
         trajectories: list[Trajectory],
         dropped_trajectories: list[Trajectory] | None = None,
+        *,
+        stem: str = "trajectory",
     ) -> None:
         """Persist finalized trajectories next to ``task.log``.
 
@@ -1262,7 +1370,7 @@ class GatewayAgentFramework(AgentFramework):
         try:
             run_dir.mkdir(parents=True, exist_ok=True)
             if trajectories:
-                self._write_trajectory_group(run_dir, session_id, "trajectory", trajectories)
+                self._write_trajectory_group(run_dir, session_id, stem, trajectories)
             if dropped_trajectories:
                 self._write_trajectory_group(run_dir, session_id, "dropped_trajectory", dropped_trajectories)
         except Exception:
@@ -1309,6 +1417,12 @@ class GatewayAgentFramework(AgentFramework):
             "rollback_count": extra.get("rollback_count"),
             "rollback_dropped_trainable_tokens_total": extra.get("rollback_dropped_trainable_tokens_total"),
             "materialization_reason": extra.get("materialization_reason"),
+            "snapshot_kind": extra.get("snapshot_kind"),
+            "diagnostic_only": extra.get("diagnostic_only"),
+            "gradable": extra.get("gradable"),
+            "status": extra.get("status"),
+            "termination_kind": extra.get("termination_kind"),
+            "error_type": extra.get("error_type"),
             "prompt_len": len(traj.prompt_ids),
             "response_len": len(traj.response_ids),
             "model_token_count": sum(traj.response_mask) if traj.response_mask else 0,

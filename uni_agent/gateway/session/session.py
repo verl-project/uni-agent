@@ -578,18 +578,23 @@ class GatewaySession:
             ]
             return ordered_trajectories
 
-    async def abort(self) -> None:
-        """Abort the session and prevent further generation."""
+    async def abort(self) -> list[Trajectory]:
+        """Abort the session and return a diagnostic snapshot of its trajectories."""
         async with self.request_lock:
             if self.phase == SessionPhase.ABORTED:
-                return
+                return []
             if self.phase == SessionPhase.FINALIZED:
                 raise RuntimeError(f"Session {self.handle.session_id} is finalized")
-            self.phase = SessionPhase.ABORTED
-            self.active_chains = []
-            self.materialized_chains = []
-            self.reserved_chain_ids.clear()
-            self._touch()
+            trajectories: list[Trajectory] = []
+            try:
+                trajectories = self._materialize_abort_snapshot()
+            finally:
+                self.phase = SessionPhase.ABORTED
+                self.active_chains = []
+                self.materialized_chains = []
+                self.reserved_chain_ids.clear()
+                self._touch()
+            return trajectories
 
     def snapshot_state(self) -> dict[str, Any]:
         """Return a JSON-serializable snapshot for actor state inspection."""
@@ -1113,6 +1118,31 @@ class GatewaySession:
                 )
             )
         self.active_chains = []
+
+    def _materialize_abort_snapshot(self) -> list[Trajectory]:
+        """Best-effort materialization for abort diagnostics without relaxing finalize."""
+        materialized_chains = list(self.materialized_chains)
+        materialized_chain_ids = {materialized.trajectory.chain_id for materialized in materialized_chains}
+        for chain in self.active_chains:
+            if chain.chain_id in materialized_chain_ids:
+                continue
+            try:
+                materialized_chains.append(
+                    MaterializedChain(
+                        trajectory=self._build_materialized_trajectory(chain=chain),
+                        order_seq=chain.updated_seq,
+                    )
+                )
+                materialized_chain_ids.add(chain.chain_id)
+            except Exception:
+                logger.exception(
+                    "Session %s: failed to materialize abort snapshot for chain %s",
+                    self.handle.session_id,
+                    chain.chain_id,
+                )
+        return [
+            materialized.trajectory for materialized in sorted(materialized_chains, key=lambda chain: chain.order_seq)
+        ]
 
     def _build_materialized_trajectory(
         self,
