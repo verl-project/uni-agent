@@ -12,57 +12,44 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""KVCacheStore — backend-agnostic data carrier for KV cache mapping tables."""
+"""Ordered cache events and a single group-aware prefix index per replica."""
 
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterable
-from typing import Any
+from collections.abc import Mapping
+from dataclasses import replace
+from typing import TYPE_CHECKING, Any
 
 from ..types import Layer
+from .cache_registry import CacheRegistry, CacheRegistryState, build_cache_registry
+from .group_cache import PrefixEstimate, ReplicaCacheIndex
+
+if TYPE_CHECKING:
+    from ..collectors.parse import KVCacheUpdate
+
+
+def _error_reason(error) -> str:
+    return str(error.get("reason", "metadata_unavailable") if isinstance(error, Mapping) else error)
 
 
 class KVCacheStore:
-    """Mutable data carrier for KV cache mapping tables.
-
-    Attributes:
-        block_size: Learned block size (None until first BlockStored event).
-        replicas_by_block: local prefix hash → set of replica_ids that cache
-            it on GPU.  CPU/SSD blocks are counted but not indexed here.
-    """
+    """Own the engine layouts, stream progress, and per-replica cache indexes."""
 
     _instance: KVCacheStore | None = None
 
     def __init__(self) -> None:
-        self.block_size: int | None = None
-        self.replicas_by_block: dict[str, set[str]] = {}
-        # Track GPU ownership in both directions so replica cleanup stays local.
-        self._resident_blocks_by_replica: dict[str, set[str]] = {}
-        # Gate prefix-hit queries and optimistic dispatch writes while KV events
-        # rebuild residency. Ungate after replay succeeds or the unavailable
-        # fallback discards old residency and enables fresh dispatch estimates.
+        self.registry_generation = 0
+        self._event_generations: dict[str, int] = {}
+        self.group_caches: dict[str, ReplicaCacheIndex] = {}
+        self._replica_registries: dict[str, CacheRegistryState] = {}
+        self._metadata_errors: dict[str, str] = {}
+        self._capacity_errors: dict[str, str] = {}
         self._gated_replicas: set[str] = set()
-        # Per-layer per-replica block counts, maintained alongside replicas_by_block.
-        self._replica_layer_counts: dict[Layer, dict[str, int]] = {
-            Layer.GPU: {},
-            Layer.CPU: {},
-            Layer.SSD: {},
-        }
-        # Per-replica block reference counts (multiset: block hash → ref count) —
-        # the router's own held-block occupancy book, written via
-        # ``incr_block_refs`` / ``decr_block_refs``. Unlike ``replicas_by_block``
-        # (resident, evictable) these are held by live requests, which only the
-        # router's own acquire/release can track — kv-events carry no request
-        # identity. Same lock as the reverse index.
+        self.block_size: int | None = None
         self._inflight_blocks: dict[str, dict[str, int]] = {}
-        # Per-request marker rows: request_id → arbitrary snapshot payload. Never
-        # evicted — bounded by the true in-flight count, removed only by
-        # ``pop_marker``/``clear_replica`` — because a dropped marker would leak
-        # the references it accounts for. Deliberately NOT in the LRU
-        # ``PerRequestStore`` for that reason.
-        self._inflight_pins: dict[str, dict[str, Any]] = {}
-        self._lock: threading.Lock = threading.Lock()
+        self._inflight_pins: dict[str, dict] = {}
+        self._lock = threading.Lock()
 
     @classmethod
     def singleton(cls) -> KVCacheStore:
@@ -71,144 +58,215 @@ class KVCacheStore:
             cls._instance = cls()
         return cls._instance
 
-    # ── Replica management ──────────────────────────────────────────────
+    def registry_state(self, node) -> CacheRegistryState:
+        with self._lock:
+            return self._node_layout_state_locked(node)
+
+    def hash_schema(self) -> tuple[int, int | None, int]:
+        with self._lock:
+            unit, lookahead = self._hash_parameters_locked()
+            return self.registry_generation, unit, lookahead
+
+    def _hash_parameters_locked(self):
+        return next(
+            (
+                (state.registry.local_hash_unit, state.registry.lookahead_tokens)
+                for state in self._replica_registries.values()
+                if state.registry is not None
+            ),
+            (None, 0),
+        )
+
+    def _node_layout_state_locked(self, node):
+        return self._replica_registries.get(node, CacheRegistryState(reason="replica_metadata_unavailable"))
+
+    def _metadata_status_locked(self, node):
+        state = self._node_layout_state_locked(node)
+        return {
+            "ready": state.status == "registered" and node not in self._metadata_errors,
+            "reason": self._metadata_errors.get(node) or state.reason,
+            "matching": state.status,
+            "capacity_error": self._capacity_errors.get(node),
+            "gated": node in self._gated_replicas,
+        }
+
+    def metadata_status(self, node):
+        with self._lock:
+            return self._metadata_status_locked(node)
+
+    def get_cache_status(self):
+        with self._lock:
+            nodes = self._replica_registries.keys() | self._metadata_errors.keys()
+            return {node: self._metadata_status_locked(node) for node in sorted(nodes)}
+
+    def refresh_replica_metadata(self, node, metadata):
+        """Apply one validated source snapshot without resetting unrelated caches or holds."""
+        with self._lock:
+            if not isinstance(metadata, Mapping):
+                self._metadata_errors[node] = "invalid_metadata"
+                return False
+            errors = metadata.get("metadata_errors")
+            if errors is not None and not isinstance(errors, Mapping):
+                self._metadata_errors[node] = "invalid_metadata_errors"
+                return False
+            errors = errors or {}
+            if "cache_reservation_profile" in errors:
+                self._capacity_errors[node] = _error_reason(errors["cache_reservation_profile"])
+            elif metadata.get("status") == "ok" or "cache_reservation_profile" in metadata:
+                self._capacity_errors.pop(node, None)
+            error_reason = next(
+                (_error_reason(errors[k]) for k in ("groups", "native_hash_config") if k in errors), None
+            )
+            if metadata.get("status") != "ok":
+                self._metadata_errors[node] = str(metadata.get("reason") or error_reason or "metadata_unavailable")
+                return False
+            old = self._node_layout_state_locked(node)
+            state = build_cache_registry(metadata)
+            if not state.has_layout and state.status != "disabled":
+                reason = error_reason or state.reason or "invalid_metadata"
+                self._metadata_errors[node] = reason
+                return False
+            registry = state.registry
+            if registry is not None:
+                for other, peer in self._replica_registries.items():
+                    if other == node or peer.registry is None:
+                        continue
+                    candidate = peer.registry
+                    if (
+                        registry.local_hash_unit != candidate.local_hash_unit
+                        or registry.lookahead_tokens != candidate.lookahead_tokens
+                        or (
+                            registry.model is not None
+                            and candidate.model is not None
+                            and registry.model != candidate.model
+                        )
+                    ):
+                        state = replace(
+                            state, status="unsupported", registry=None, reason="incompatible_replica_layout"
+                        )
+                        break
+            old_key = old.registry.refresh_key if old.registry else None
+            new_key = state.registry.refresh_key if state.registry else None
+            changed = old_key != new_key
+            old_hash_parameters = self._hash_parameters_locked()
+            self._replica_registries[node] = state
+            if old_hash_parameters != self._hash_parameters_locked():
+                self.registry_generation += 1
+            if error_reason is not None:
+                self._metadata_errors[node] = error_reason
+            else:
+                self._metadata_errors.pop(node, None)
+            if changed:
+                self._drop_cache_locked(node)
+                if state.status != "disabled":
+                    self._gated_replicas.add(node)
+            return bool(changed and state.registry is not None)
+
+    def event_context(self, node: str) -> tuple[CacheRegistry | None, int]:
+        """Return a single snapshot of the replica layout and event-stream generation."""
+        with self._lock:
+            return self._node_layout_state_locked(node).registry, self._event_generations.get(node, 0)
+
+    def apply_update(self, update: KVCacheUpdate) -> bool:
+        """Commit translated changes only if the stream and layout are still current."""
+        with self._lock:
+            node = update.replica_id
+            if update.generation != self._event_generations.get(node, 0):
+                return False
+            if self.block_size is None:
+                self.block_size = update.block_size
+            if self._node_layout_state_locked(node).registry is not None:
+                self._replica_index_locked(node).apply(update)
+            return True
+
+    def get_layer_prefix_hit_rate(
+        self, node_id: str, hash_strs: list[str], layer: Layer = Layer.GPU, *, query_tokens: int | None = None
+    ) -> float:
+        if layer != Layer.GPU or not hash_strs:
+            return 0.0
+        if query_tokens is None:
+            _, unit, lookahead = self.hash_schema()
+            if not unit:
+                return 0.0
+            extent = len(hash_strs) * unit
+            # Legacy hash-only callers supplied complete blocks and expected
+            # their matched fraction. Supply the tail required by the engine.
+            estimate = self.estimate_prefixes([node_id], hash_strs, extent + max(1, lookahead))[node_id]
+            return estimate.estimated_saved_tokens / extent
+        return self.estimate_prefixes([node_id], hash_strs, query_tokens)[node_id].saved_token_rate
+
+    def estimate_prefixes(self, replica_ids, hashes, query_tokens) -> dict[str, PrefixEstimate]:
+        with self._lock:
+            result = {}
+            for node in replica_ids:
+                state = self._node_layout_state_locked(node)
+                index = self.group_caches.get(node)
+                unit = state.registry.local_hash_unit if state.registry else None
+                if node in self._gated_replicas and state.status != "disabled":
+                    result[node] = PrefixEstimate("warming", 0, query_tokens, 0, unit, "stream_rebuilding")
+                elif state.registry is None:
+                    result[node] = PrefixEstimate(state.status, 0, query_tokens, 0, None, state.reason)
+                elif index is None:
+                    result[node] = PrefixEstimate(
+                        "warming", 0, query_tokens, state.registry.lookup_limit(query_tokens), unit, "no_events"
+                    )
+                else:
+                    result[node] = index.estimate(hashes, query_tokens)
+            return result
 
     def invalidate_replica(self, replica_id: str) -> None:
-        """Discard untrusted resident state and gate hits and dispatch estimates.
-
-        In-flight references and request markers belong to router requests and
-        survive transport interruptions, independently of the resident index.
-        """
+        """Discard residency and gate estimates while preserving request holds."""
         with self._lock:
             self._gated_replicas.add(replica_id)
-            self._clear_resident_blocks_locked(replica_id)
+            self._drop_cache_locked(replica_id)
 
     def mark_replica_ready(self, replica_id: str) -> None:
-        """Allow prefix hits and dispatch estimates after residency is rebuilt."""
+        """Expose the known resident subset after transport rebuilding."""
         with self._lock:
             self._gated_replicas.discard(replica_id)
 
     def enable_dispatch_estimates(self, replica_id: str) -> None:
-        """Discard untrusted residency and allow fresh dispatch estimates and hits.
-
-        Preserve live request references and markers while replacing any old
-        or partial replay view with an empty resident index.
-        """
+        """Discard the partial view and allow fresh dispatch predictions."""
         with self._lock:
-            self._clear_resident_blocks_locked(replica_id)
+            self._drop_cache_locked(replica_id)
             self._gated_replicas.discard(replica_id)
 
     def clear_resident_blocks(self, replica_id: str) -> None:
-        """Clear residency while preserving request accounting and gating state."""
+        """Clear residency without changing request holds or gating state."""
         with self._lock:
-            self._clear_resident_blocks_locked(replica_id)
+            self._drop_cache_locked(replica_id)
 
     def clear_replica(self, replica_id: str) -> None:
-        """Forget everything this replica accounts for: resident blocks, block refs, markers.
-
-        Resident cleanup visits this replica's blocks; marker cleanup visits
-        the in-flight request rows.
-        """
+        """Discard residency and request reservations without changing stream progress."""
         with self._lock:
-            self._clear_resident_blocks_locked(replica_id)
+            self._drop_cache_locked(replica_id)
             self._inflight_blocks.pop(replica_id, None)
-            stale_pins = [rid for rid, marker in self._inflight_pins.items() if marker["replica"] == replica_id]
-            for rid in stale_pins:
+            for rid in [rid for rid, marker in self._inflight_pins.items() if marker["replica"] == replica_id]:
                 del self._inflight_pins[rid]
 
-    def _clear_resident_blocks_locked(self, replica_id: str) -> None:
-        """Remove one replica's reverse-index entries and counts; caller holds the lock."""
-        for bh in self._resident_blocks_by_replica.pop(replica_id, ()):
-            replicas = self.replicas_by_block[bh]
-            replicas.discard(replica_id)
-            if not replicas:
-                del self.replicas_by_block[bh]
-        for layer_counts in self._replica_layer_counts.values():
-            layer_counts.pop(replica_id, None)
-
-    # ── Block management ────────────────────────────────────────────────
-
-    def add_blocks(self, replica_id: str, block_hashes: Iterable[str], layer: Layer = Layer.GPU) -> None:
-        """Add blocks to a replica at a layer, updating the reverse index.
-
-        Only GPU blocks are indexed in ``replicas_by_block`` (CPU/SSD counted
-        only); GPU adds are idempotent — a block already resident is a no-op.
-        """
+    def per_replica_block_counts(self) -> dict[str, int]:
+        """Count reported group/hash identities, including unresolved Stored events."""
         with self._lock:
-            self._add_blocks_locked(replica_id, block_hashes, layer)
+            return {node: index.retained_blocks for node, index in self.group_caches.items()}
 
-    def record_dispatch_blocks(self, replica_id: str, hash_strs: list[str]) -> int:
-        """Mark a dispatched request's prefix blocks *resident* on ``replica_id`` (GPU).
+    def _drop_cache_locked(self, node):
+        self.group_caches.pop(node, None)
+        self._event_generations[node] = self._event_generations.get(node, 0) + 1
 
-        Called by the acquire path so ``gpu_hit`` sees the prefix immediately
-        instead of trailing the kv-event stream; idempotent against the engine's
-        later ``BlockStored`` for the same hashes, and the blocks stay indexed
-        after release until the engine evicts them (``BlockRemoved``).
+    def _replica_index_locked(self, node):
+        index = self.group_caches.get(node)
+        if index is None:
+            registry = self._node_layout_state_locked(node).registry
+            index = self.group_caches[node] = ReplicaCacheIndex(registry, node)
+        return index
 
-        Args:
-            replica_id: The replica the request was dispatched to.
-            hash_strs: The request's full-block chained prefix hashes (empty is
-                a no-op).
-
-        Returns:
-            Number of blocks this call newly made resident (0 for a full hit).
-        """
-        if not hash_strs:
-            return 0
+    def record_dispatch_blocks(self, replica_id: str, hashes: list[str]) -> int:
+        """Record group-aligned prefix predictions for this replica."""
         with self._lock:
-            if replica_id in self._gated_replicas:
+            registry = self._node_layout_state_locked(replica_id).registry
+            if not hashes or registry is None or replica_id in self._gated_replicas:
                 return 0
-            return self._add_blocks_locked(replica_id, hash_strs, Layer.GPU)
-
-    def remove_blocks(self, replica_id: str, block_hashes: Iterable[str], layer: Layer = Layer.GPU) -> None:
-        """Remove blocks from a replica at a layer, updating the reverse index.
-
-        Symmetric to :meth:`add_blocks`: a GPU block not resident on the replica
-        is a no-op, so a removal for a block it never had cannot under-count.
-        """
-        with self._lock:
-            self._remove_blocks_locked(replica_id, block_hashes, layer)
-
-    def _add_blocks_locked(self, replica_id: str, block_hashes: Iterable[str], layer: Layer) -> int:
-        """Index + count blocks; caller holds ``_lock``. Returns the blocks added.
-
-        GPU counting is transition-based (idempotent); CPU/SSD have no reverse
-        index to test against and count unconditionally.
-        """
-        layer_counts = self._replica_layer_counts.setdefault(layer, {})
-        added = 0
-        for bh in block_hashes:
-            if layer == Layer.GPU:
-                replicas = self.replicas_by_block.get(bh)
-                if replicas is not None and replica_id in replicas:
-                    continue  # already resident — idempotent, never double-count
-                if replicas is None:
-                    self.replicas_by_block[bh] = {replica_id}
-                else:
-                    replicas.add(replica_id)
-                self._resident_blocks_by_replica.setdefault(replica_id, set()).add(bh)
-            layer_counts[replica_id] = layer_counts.get(replica_id, 0) + 1
-            added += 1
-        return added
-
-    def _remove_blocks_locked(self, replica_id: str, block_hashes: Iterable[str], layer: Layer) -> None:
-        """Un-index + uncount blocks. Caller holds ``_lock`` (see :meth:`remove_blocks`)."""
-        layer_counts = self._replica_layer_counts.setdefault(layer, {})
-        for bh in block_hashes:
-            if layer == Layer.GPU:
-                replicas = self.replicas_by_block.get(bh)
-                if replicas is None or replica_id not in replicas:
-                    continue  # not resident — never decrement into the negative
-                replicas.discard(replica_id)
-                if not replicas:
-                    del self.replicas_by_block[bh]
-                owned = self._resident_blocks_by_replica[replica_id]
-                owned.discard(bh)
-                if not owned:
-                    del self._resident_blocks_by_replica[replica_id]
-            layer_counts[replica_id] = layer_counts.get(replica_id, 0) - 1
-
-    # ── Block reference counts and per-request markers ───────────────────
+            return self._replica_index_locked(replica_id).record_dispatch(hashes)
 
     def incr_block_refs(self, replica_id: str, hash_strs: list[str]) -> None:
         """Add one reference to every hash on ``replica_id`` (multiset insert).
@@ -268,58 +326,3 @@ class KVCacheStore:
         """
         with self._lock:
             return self._inflight_pins.pop(request_id, None)
-
-    def _is_cached_locked(self, replica_id: str, hash_str: str) -> bool:
-        """Whether ``replica_id`` already caches ``hash_str``. Caller holds ``_lock``."""
-        cached = self.replicas_by_block.get(hash_str)
-        return cached is not None and replica_id in cached
-
-    # ── Retained-cache size ─────────────────────────────────────────────
-
-    def per_replica_block_counts(self) -> dict[str, int]:
-        """Return ``{replica_id: number of distinct GPU prefix blocks it retains}``.
-
-        GPU-only count — feeds the retained-load formula. Maintained incrementally,
-        O(replicas). Divide by the per-replica block pool size for occupancy.
-        """
-        with self._lock:
-            return dict(self._replica_layer_counts.get(Layer.GPU, {}))
-
-    # ── Prefix hit rate queries ─────────────────────────────────────────
-
-    def get_layer_prefix_hit_rate(
-        self,
-        replica_id: str,
-        hash_strs: list[str],
-        layer: Layer = Layer.GPU,
-    ) -> float:
-        """Prefix-cache hit rate for a node at a layer, ∈ [0.0, 1.0].
-
-        GPU: walk the local reverse index (``replicas_by_block``) along the
-        supplied ``hash_strs`` chain until a hash isn't cached on this node.
-
-        CPU/SSD return 0.0 today: ``add_blocks`` only indexes GPU blocks into
-        ``replicas_by_block``. Generic CPU/SSD writes only change counts;
-        the vLLM parser excludes CPU, SSD and unknown-medium events.
-        Supporting CPU/SSD hit queries would require extending the reverse
-        index to be layer-keyed (``dict[Layer, dict[str, set[str]]]``) and
-        indexing those blocks in ``add_blocks``; until then ``layer`` here is a
-        placeholder that short-circuits to 0.0.
-        """
-        if layer != Layer.GPU or self.block_size is None:
-            return 0.0
-        with self._lock:
-            if replica_id in self._gated_replicas:
-                return 0.0
-            return self._gpu_hit_rate_locked(replica_id, hash_strs)
-
-    def _gpu_hit_rate_locked(self, replica_id: str, hash_strs: list[str]) -> float:
-        """Walk the reverse index along the hash chain. Caller holds ``_lock``."""
-        if not hash_strs:
-            return 0.0
-        matched = 0
-        for i, hs in enumerate(hash_strs):
-            if not self._is_cached_locked(replica_id, hs):
-                break  # chain break — this node doesn't cache this hash
-            matched = i + 1
-        return matched / len(hash_strs)

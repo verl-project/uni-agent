@@ -59,18 +59,8 @@ class StoreUpdater:
             logger.exception("failed to observe inflight %s", update.action)
 
     def apply_kv(self, update: KVCacheUpdate) -> None:
-        if update.block_size is not None:
-            self._kv.set_block_size(update.block_size)
-        if update.clear_all:
-            self._kv.clear_kv_resident_blocks(update.replica_id)
-        for layer, hashes in update.remove_blocks.items():
-            if hashes:
-                self._kv.remove_kv_blocks(update.replica_id, hashes, layer=layer)
-        for layer, hashes in update.add_blocks.items():
-            if hashes:
-                self._kv.add_kv_blocks(update.replica_id, hashes, layer=layer)
-
-        self._observer.on_kv_applied(update)
+        if self._kv.apply_kv_update(update):
+            self._observer.on_kv_applied(update)
 
     def apply_metrics(self, update: MetricsUpdate) -> None:
         if update.is_delta:
