@@ -137,8 +137,6 @@ class ReActAgent(Agent):
         finish_reason = gen_info.get("finish_reason")
         if finish_reason == "error":
             raise RuntimeError("Model returned finish_reason='error'")
-        if finish_reason == "tool_calls" and not tool_calls:
-            raise ValueError("Model returned finish_reason='tool_calls' without tool calls")
 
         logger.info(
             f"Prompt Tokens: {gen_info['prompt_tokens']}, Completion Tokens: {gen_info['completion_tokens']} "

@@ -158,21 +158,21 @@ async def test_react_reports_completion(monkeypatch, termination_reason: str, ex
 
 @pytest.mark.cpu
 @pytest.mark.level0
-@pytest.mark.parametrize(("finish_reason", "with_call"), [("error", False), ("error", True), ("tool_calls", False)])
+@pytest.mark.parametrize("with_call", [False, True])
 @pytest.mark.asyncio
-async def test_react_rejects_failed_completions_before_dispatch(monkeypatch, finish_reason, with_call):
+async def test_react_rejects_error_finish_reason_before_dispatch(monkeypatch, with_call):
     toolbox = _FakeToolbox()
     monkeypatch.setattr(react_module.Toolbox, "from_specs", lambda specs, *, sandbox: toolbox)
 
     calls = [{"id": "c1", "function": {"name": "finish", "arguments": "{}"}}] if with_call else []
-    model = _StepModel(finish_reason=finish_reason, tool_calls=calls)
+    model = _StepModel(finish_reason="error", tool_calls=calls)
     monkeypatch.setattr(OpenAICompatibleChatModel, "query", model.query)
 
     messages = [{"role": "user", "content": "test"}]
     result = await _agent().run(sandbox=None, messages=messages)
 
     assert result.finished is False
-    assert finish_reason in result.info["error"]
+    assert "finish_reason='error'" in result.info["error"]
     assert result.transcript == messages
     assert toolbox.calls == []
 
