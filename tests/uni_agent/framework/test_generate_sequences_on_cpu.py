@@ -50,6 +50,10 @@ def _mutating_task_result_postprocessor(trajectories, *, task_result):
     return list(trajectories)
 
 
+def _edit_last_trajectory(trajectories, *, task_result, **changes):
+    return [*trajectories[:-1], replace(trajectories[-1], **changes)]
+
+
 def _empty_trajectory_postprocessor(_trajectories, *, task_result):
     return []
 
@@ -1495,7 +1499,7 @@ async def test_async_trajectory_postprocessor_is_awaited(fake_tq):
         {
             "session-sample-0-rollout-0": [
                 _trajectory(response_ids=[20]),
-                _trajectory(response_ids=[30]),
+                _trajectory(response_ids=[30, 31, 32], response_mask=[1, 0, 1]),
             ]
         }
     )
@@ -1508,7 +1512,9 @@ async def test_async_trajectory_postprocessor_is_awaited(fake_tq):
     await framework.generate_sequences(_build_prompts(count=1, global_steps=8))
 
     assert fake_tq.batch_puts[0]["keys"] == ["uid-0_0_0"]
-    assert fake_tq.batch_puts[0]["fields"]["responses"][0].tolist() == [30]
+    fields = fake_tq.batch_puts[0]["fields"]
+    assert fields["responses"][0].tolist() == [30, 31, 32]
+    assert fields["loss_mask"][0].tolist() == [1, 0, 1]
 
 
 @pytest.mark.cpu
@@ -1534,6 +1540,31 @@ async def test_trajectory_postprocessor_reports_invalid_extensions(
 
     with pytest.raises(error_type, match=error_message):
         await framework._apply_trajectory_postprocessor([_trajectory()], TaskResult())
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("changes", "error"),
+    [
+        ({"response_ids": [20]}, "response_mask length"),
+        ({"response_ids": [20], "response_mask": [1]}, "response_logprobs length"),
+        ({"response_mask": [1, -100]}, "response_mask must contain only 0 or 1"),
+        ({"response_mask": [1, 0.5]}, "response_mask must contain only 0 or 1"),
+    ],
+)
+async def test_trajectory_postprocessor_rejects_invalid_response_fields(changes, error):
+    framework = await _build_framework_with_agent_runners(
+        agent_runners={"runner": _inline_runner_config(_async_noop_runner)},
+        gateway_manager=_FakeGatewayManager({}),
+        trajectory_postprocessor_fqn=f"{__name__}._edit_last_trajectory",
+        trajectory_postprocessor_kwargs=changes,
+    )
+    trajectories = [_trajectory(), _trajectory(response_logprobs=[-0.1, -0.2])]
+
+    with pytest.raises(ValueError, match=f"trajectory 1: {error}"):
+        await framework._apply_trajectory_postprocessor(trajectories, TaskResult())
 
 
 @pytest.mark.cpu
