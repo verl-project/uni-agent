@@ -1942,3 +1942,177 @@ async def test_media_extractor_value_error_remains_http_500(endpoint, stream):
         assert backend.calls == []
     finally:
         await actor.shutdown()
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.parametrize("use_tree_trajectory_manager", [False, True])
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.asyncio
+async def test_gateway_actor_anthropic_continuation_capacity_exhausted_returns_http_400(
+    use_tree_trajectory_manager,
+    stream,
+):
+    """Anthropic /v1/messages returns a non-retryable prompt-too-long 400 when
+    continuation context exceeds trajectory capacity."""
+    from uni_agent.gateway.config import GatewayActorConfig
+    from uni_agent.gateway.gateway import _GatewayActor
+
+    first_messages = [{"role": "user", "content": "search"}]
+    prompt_length = len(FakeTokenizer().apply_chat_template(first_messages))
+    backend = SequencedBackend(["A" * 45, "SHOULD_NOT_RUN"])
+    actor = _GatewayActor(
+        GatewayActorConfig(
+            tokenizer=FakeTokenizer(),
+            prompt_length=prompt_length,
+            response_length=50,
+            use_tree_trajectory_manager=use_tree_trajectory_manager,
+        ),
+        backend,
+    )
+    await actor.start()
+    try:
+        sid = f"anthropic-cap-b-{use_tree_trajectory_manager}-{stream}"
+        await actor.create_session(sid)
+        transport = httpx.ASGITransport(app=actor._app, raise_app_exceptions=False)
+        path = f"/sessions/{sid}/v1/messages"
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+            first = await client.post(
+                path,
+                json={"model": "m", "max_tokens": 64, "messages": first_messages},
+            )
+            assert first.status_code == 200
+            backend.calls.clear()
+
+            second = await client.post(
+                path,
+                json={
+                    "model": "m",
+                    "max_tokens": 64,
+                    "stream": stream,
+                    "messages": [
+                        *first_messages,
+                        {"role": "assistant", "content": "A" * 45},
+                        {"role": "user", "content": "continue"},
+                    ],
+                },
+            )
+        assert second.status_code == 400
+        body = second.json()
+        assert body["type"] == "error"
+        assert body["error"]["type"] == "invalid_request_error"
+        assert body["error"]["message"].startswith("prompt is too long:")
+        assert f"> {prompt_length + 50} maximum" in body["error"]["message"]
+        assert backend.calls == []
+
+        trajectories = await actor.finalize_session(sid)
+        assert len(trajectories) == 1
+        assert trajectories[0].extra_fields["materialization_reason"] == "max_trajectory_length"
+    finally:
+        await actor.shutdown()
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.parametrize("use_tree_trajectory_manager", [False, True])
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.asyncio
+async def test_gateway_actor_anthropic_generation_hitting_capacity_returns_http_400_and_keeps_tokens(
+    use_tree_trajectory_manager,
+    stream,
+):
+    """When generation stops with length right at trajectory capacity, Anthropic
+    /v1/messages returns HTTP 400 while preserving the committed trajectory."""
+    from unittest.mock import AsyncMock
+
+    from uni_agent.gateway.config import GatewayActorConfig
+    from uni_agent.gateway.gateway import _GatewayActor
+    from verl.workers.rollout.replica import TokenOutput
+
+    messages = [{"role": "user", "content": "hello"}]
+    prompt_length = len(FakeTokenizer().apply_chat_template(messages))
+    backend = SimpleNamespace(
+        generate=AsyncMock(return_value=TokenOutput(token_ids=[ord(c) for c in "FULL"], stop_reason="length"))
+    )
+    actor = _GatewayActor(
+        GatewayActorConfig(
+            tokenizer=FakeTokenizer(),
+            prompt_length=prompt_length,
+            response_length=4,
+            use_tree_trajectory_manager=use_tree_trajectory_manager,
+        ),
+        backend,
+    )
+    await actor.start()
+    try:
+        sid = f"anthropic-cap-a-{use_tree_trajectory_manager}-{stream}"
+        await actor.create_session(sid)
+        transport = httpx.ASGITransport(app=actor._app, raise_app_exceptions=False)
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+            response = await client.post(
+                f"/sessions/{sid}/v1/messages",
+                json={"model": "m", "max_tokens": 32, "stream": stream, "messages": messages},
+            )
+        assert response.status_code == 400
+        body = response.json()
+        assert body["type"] == "error"
+        assert body["error"]["type"] == "invalid_request_error"
+        expected_message = f"prompt is too long: {prompt_length + 4} tokens > {prompt_length + 4} maximum"
+        assert body["error"]["message"] == expected_message
+
+        trajectories = await actor.finalize_session(sid)
+        assert len(trajectories) == 1
+        assert "".join(chr(t) for t in trajectories[0].response_ids) == "FULL"
+        assert trajectories[0].response_mask == [1, 1, 1, 1]
+        assert trajectories[0].extra_fields["materialization_reason"] == "max_trajectory_length"
+    finally:
+        await actor.shutdown()
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.parametrize("use_tree_trajectory_manager", [False, True])
+@pytest.mark.asyncio
+async def test_gateway_actor_anthropic_per_turn_max_tokens_below_capacity_stays_http_200(
+    use_tree_trajectory_manager,
+):
+    """A normal per-turn max_tokens stop below trajectory capacity must still
+    return HTTP 200 with stop_reason='max_tokens'."""
+    from unittest.mock import AsyncMock
+
+    from uni_agent.gateway.config import GatewayActorConfig
+    from uni_agent.gateway.gateway import _GatewayActor
+    from verl.workers.rollout.replica import TokenOutput
+
+    messages = [{"role": "user", "content": "hello"}]
+    prompt_length = len(FakeTokenizer().apply_chat_template(messages))
+    backend = SimpleNamespace(
+        generate=AsyncMock(return_value=TokenOutput(token_ids=[ord(c) for c in "PART"], stop_reason="length"))
+    )
+    actor = _GatewayActor(
+        GatewayActorConfig(
+            tokenizer=FakeTokenizer(),
+            prompt_length=prompt_length,
+            response_length=32,
+            use_tree_trajectory_manager=use_tree_trajectory_manager,
+        ),
+        backend,
+    )
+    await actor.start()
+    try:
+        sid = f"anthropic-turn-cap-{use_tree_trajectory_manager}"
+        await actor.create_session(sid)
+        transport = httpx.ASGITransport(app=actor._app, raise_app_exceptions=False)
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+            response = await client.post(
+                f"/sessions/{sid}/v1/messages",
+                json={"model": "m", "max_tokens": 4, "messages": messages},
+            )
+        assert response.status_code == 200
+        assert response.json()["stop_reason"] == "max_tokens"
+
+        trajectories = await actor.finalize_session(sid)
+        assert len(trajectories) == 1
+        assert "materialization_reason" not in trajectories[0].extra_fields
+    finally:
+        await actor.shutdown()

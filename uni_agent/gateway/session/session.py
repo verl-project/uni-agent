@@ -116,6 +116,7 @@ class ChainState:
     num_coalesced_requests: int = 0
     rollback_count: int = 0
     rollback_dropped_trainable_tokens_total: int = 0
+    reached_trajectory_capacity: bool = False
 
 
 @dataclass
@@ -197,12 +198,16 @@ class GenerationOutcome:
         finish_reason: Finish reason returned to the actor for serialization.
         prompt_tokens: Number of context tokens sent to the backend.
         completion_tokens: Number of generated response tokens.
+        capacity_exhausted: Whether this call hit the session's total trajectory
+            capacity (either before generation or by truncating generation at
+            the remaining capacity).
     """
 
     assistant_msg: dict[str, Any]
     finish_reason: str
     prompt_tokens: int
     completion_tokens: int
+    capacity_exhausted: bool = False
 
 
 def _merge_routed_experts(previous: Any | None, latest: Any) -> Any:
@@ -282,6 +287,11 @@ class GatewaySession:
         """Return a copy of the trusted per-session sampling defaults."""
         return dict(self._sampling_params)
 
+    @property
+    def trajectory_capacity(self) -> int | None:
+        """Return the configured total trajectory token capacity, if bounded."""
+        return self._trajectory_capacity
+
     async def run_generation(self, request: InternalGenerationRequest, backend) -> GenerationOutcome:
         """Run one provider-normalized generation request and return its business outcome.
 
@@ -344,6 +354,7 @@ class GatewaySession:
                             finish_reason="length",
                             prompt_tokens=len(encoded.context_ids),
                             completion_tokens=0,
+                            capacity_exhausted=True,
                         )
                     if encoded.chain_id is not None:
                         self.reserved_chain_ids.add(encoded.chain_id)
@@ -483,16 +494,21 @@ class GatewaySession:
                     tools=encoded.tools,
                     stop_reason=output.stop_reason,
                 )
-                chain_id = self._commit_generation_to_chain(encoded, assistant_msg)
+                reached_trajectory_capacity = (
+                    finish_reason == "length"
+                    and self._trajectory_capacity is not None
+                    and len(encoded.context_ids) + len(response_ids) >= self._trajectory_capacity
+                )
+                chain_id = self._commit_generation_to_chain(
+                    encoded,
+                    assistant_msg,
+                    reached_trajectory_capacity=reached_trajectory_capacity,
+                )
                 if owner_request is not None and owner_request.waiter_count:
                     # Attribute at commit, even if waiters cancel or resume after finalize.
                     _, chain = self._find_active_chain(chain_id)
                     chain.num_coalesced_requests += owner_request.waiter_count
-                if (
-                    finish_reason == "length"
-                    and self._trajectory_capacity is not None
-                    and len(encoded.context_ids) + len(response_ids) >= self._trajectory_capacity
-                ):
+                if reached_trajectory_capacity:
                     logger.warning(
                         "Generation reached trajectory capacity (max_trajectory_length): "
                         "session=%s chain_id=%s trajectory_capacity=%s context_tokens=%s "
@@ -515,6 +531,7 @@ class GatewaySession:
                     finish_reason=finish_reason,
                     prompt_tokens=len(encoded.context_ids),
                     completion_tokens=len(response_ids),
+                    capacity_exhausted=reached_trajectory_capacity,
                 )
                 if owner_request is not None and request_fingerprint is not None:
                     self._resolve_inflight_exact_request(
@@ -1008,7 +1025,13 @@ class GatewaySession:
         self._rollback_count += 1
         self._rollback_dropped_trainable_tokens_total += encoded.rollback_dropped_trainable_tokens
 
-    def _commit_generation_to_chain(self, encoded: EncodedData, assistant_msg: dict[str, Any]) -> int:
+    def _commit_generation_to_chain(
+        self,
+        encoded: EncodedData,
+        assistant_msg: dict[str, Any],
+        *,
+        reached_trajectory_capacity: bool = False,
+    ) -> int:
         message_history = list(encoded.messages) + [assistant_msg]
         message_prefix_hashes = self._extend_message_prefix_hashes(
             encoded.incoming_message_prefix_hashes,
@@ -1032,6 +1055,7 @@ class GatewaySession:
                     last_assistant_start=encoded.last_assistant_start,
                     updated_seq=order_seq,
                     agent_context=encoded.agent_context,
+                    reached_trajectory_capacity=reached_trajectory_capacity,
                 )
             )
             return chain_id
@@ -1049,6 +1073,7 @@ class GatewaySession:
             video_data=self._copy_media_list(encoded.video_data),
             last_assistant_start=encoded.last_assistant_start,
             updated_seq=order_seq,
+            reached_trajectory_capacity=reached_trajectory_capacity,
         )
         return previous_chain.chain_id
 
@@ -1144,6 +1169,8 @@ class GatewaySession:
             trajectory_extra_fields["max_global_steps"] = max(mark[1] for mark in marks)
         if extra_fields:
             trajectory_extra_fields.update(extra_fields)
+        if chain.reached_trajectory_capacity and "materialization_reason" not in trajectory_extra_fields:
+            trajectory_extra_fields["materialization_reason"] = "max_trajectory_length"
         if chain.num_coalesced_requests:
             trajectory_extra_fields["num_coalesced_requests"] = chain.num_coalesced_requests
         if chain.rollback_count:
