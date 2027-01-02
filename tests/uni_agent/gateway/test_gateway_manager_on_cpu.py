@@ -61,6 +61,7 @@ async def test_gateway_manager_balances_concurrent_session_creation():
     manager.gateway_count = len(gateways)
     manager.active_sessions_per_gateway = [0] * len(gateways)
     manager._session_to_gateway_index = {}
+    manager._dead_gateways = set()
 
     await asyncio.gather(*(manager.create_session(f"session-{i}") for i in range(40)))
 
@@ -325,3 +326,91 @@ async def test_gateway_manager_allows_independent_http_requests_when_coalescing_
         ]
     finally:
         await manager.shutdown()
+
+
+async def _kill_gateway(gateway):
+    async def wait_until_dead():
+        while True:
+            try:
+                await gateway.__ray_ready__.remote()
+            except ray.exceptions.ActorDiedError:
+                return
+            except ray.exceptions.ActorUnavailableError:
+                pass
+            await asyncio.sleep(0.05)
+
+    ray.kill(gateway)  # returns before the actor is gone
+    await asyncio.wait_for(wait_until_dead(), timeout=30)
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_gateway_manager_routes_new_sessions_around_a_dead_gateway(ray_runtime, caplog):
+    """A dead gateway fails every call at once. It must not keep attracting new sessions because
+    its session count is low, and its lost sessions must not stay counted."""
+    from uni_agent.gateway.config import GatewayActorConfig
+    from uni_agent.gateway.manager import GatewayManager
+
+    manager = GatewayManager(
+        llm_client=RecordingLLMClient(["ok"]),
+        gateway_count=2,
+        gateway_actor_config=GatewayActorConfig(tokenizer=FakeTokenizer()),
+    )
+    try:
+        await asyncio.gather(*(manager.create_session(f"before-{i}") for i in range(4)))
+        lost = [sid for sid, index in manager._session_to_gateway_index.items() if index == 0]
+        assert len(lost) == 2
+        await _kill_gateway(manager.gateways[0])
+        for session_id in lost:
+            with pytest.raises(ray.exceptions.ActorDiedError):
+                await manager.abort_session(session_id)
+        assert manager.active_sessions_per_gateway == [0, 2]
+
+        await asyncio.gather(*(manager.create_session(f"after-{i}") for i in range(8)))
+        assert manager.active_sessions_per_gateway == [0, 10]
+
+        caplog.clear()
+        await manager.create_session("dead-gateway-is-remembered")
+        assert "unreachable" not in caplog.text
+        assert manager.active_sessions_per_gateway == [0, 11]
+
+        await _kill_gateway(manager.gateways[1])
+        for session_id in ("nowhere-to-go", "still-nowhere-to-go"):
+            with pytest.raises(ray.exceptions.RayActorError):
+                await manager.create_session(session_id)
+        assert manager.active_sessions_per_gateway == [0, 11]
+    finally:
+        for gateway in manager.gateways:
+            ray.kill(gateway)
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
+async def test_gateway_manager_keeps_the_route_when_a_gateway_is_temporarily_unavailable():
+    """The actor may come back with the session still in it, so a later abort must be able to reach it."""
+    from uni_agent.gateway.manager import GatewayManager
+
+    replies = [ray.exceptions.ActorUnavailableError("connection lost", None), None]
+
+    async def abort(session_id):
+        reply = replies.pop(0)
+        if reply is not None:
+            raise reply
+
+    gateway = _FakeGateway()
+    gateway.abort_session = _FakeRemoteMethod(abort)
+    manager = GatewayManager.__new__(GatewayManager)
+    manager.gateways = [gateway]
+    manager.active_sessions_per_gateway = [0]
+    manager._session_to_gateway_index = {}
+    manager._dead_gateways = set()
+
+    await manager.create_session("session")
+    with pytest.raises(ray.exceptions.ActorUnavailableError):
+        await manager.abort_session("session")
+    assert manager.active_sessions_per_gateway == [1]
+
+    await manager.abort_session("session")
+    assert manager.active_sessions_per_gateway == [0]
