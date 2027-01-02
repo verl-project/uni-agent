@@ -9,6 +9,14 @@
       - name: str_replace_editor
       - name: stateful_shell
         command_timeout: 120
+        # Re-pin the task conda env once the shell opens: the tmux-backed
+        # shell sources ~/.bashrc, which runs after env_vars is applied and
+        # overrides it. swebench/* images activate testbed there already, but
+        # a wrong activation line (swerebench/* training images activate base)
+        # silently drops the agent into a bare base env. /testbed/src covers
+        # src-layout repos whose editable install records a build-time path;
+        # it is silently ignored where absent.
+        init_command: "source /opt/miniconda3/bin/activate && conda activate testbed && export PYTHONPATH=/testbed/src:$PYTHONPATH"
         env_vars:
           PAGER: "cat"
           GIT_PAGER: "cat"
@@ -110,6 +118,12 @@
       - name: str_replace_editor
       - name: stateful_shell
         command_timeout: 120
+        # Required here: swerebench/* training images end /root/.bashrc with
+        # `conda activate base`, and the tmux-backed shell sources it, landing
+        # the agent in a bare base env without the task deps. Re-pin testbed
+        # once the shell opens. /testbed/src covers src-layout repos whose
+        # editable install records a build-time path; ignored where absent.
+        init_command: "source /opt/miniconda3/bin/activate && conda activate testbed && export PYTHONPATH=/testbed/src:$PYTHONPATH"
         env_vars:
           PAGER: "cat"
           GIT_PAGER: "cat"
