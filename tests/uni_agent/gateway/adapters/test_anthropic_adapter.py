@@ -458,25 +458,60 @@ def test_tool_input_schema_anyof_preserves_heterogeneous_branches_without_inferr
 
 @pytest.mark.cpu
 @pytest.mark.level0
-def test_thinking_block_dropped_with_warning(caplog):
-    """Inbound Anthropic thinking blocks are dropped with a warning while
-    neighboring assistant text remains in the prompt history."""
-    with caplog.at_level("WARNING", logger="gateway"):
-        req = anthropic_to_internal(
+def test_thinking_blocks_round_trip_and_are_validated():
+    """Inbound thinking becomes reasoning_content; empty/missing reasoning is
+    omitted and malformed thinking is rejected."""
+    req = anthropic_to_internal(
+        {
+            "messages": [
+                {"role": "user", "content": "go"},
+                {
+                    "role": "assistant",
+                    "content": [
+                        {"type": "thinking", "thinking": "reasoning...", "signature": ""},
+                        {"type": "text", "text": "done"},
+                        {"type": "tool_use", "id": "toolu_1", "name": "f", "input": {"a": 1}},
+                    ],
+                },
+            ],
+            "max_tokens": 8,
+        },
+        **BASE,
+    )
+    assistant = req["messages"][-1]
+    assert assistant["content"] == "done"
+    assert assistant["reasoning_content"] == "reasoning..."
+    assert assistant["tool_calls"][0]["function"] == {"name": "f", "arguments": {"a": 1}}
+
+    empty = anthropic_to_internal(
+        {
+            "messages": [
+                {"role": "user", "content": "go"},
+                {
+                    "role": "assistant",
+                    "content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": "done"}],
+                },
+                {"role": "user", "content": "more"},
+                {"role": "assistant", "content": [{"type": "text", "text": "ok"}]},
+            ],
+            "max_tokens": 8,
+        },
+        **BASE,
+    )
+    assert "reasoning_content" not in empty["messages"][1]
+    assert "reasoning_content" not in empty["messages"][3]
+
+    with pytest.raises(MalformedRequestError):
+        anthropic_to_internal(
             {
                 "messages": [
                     {"role": "user", "content": "go"},
-                    {
-                        "role": "assistant",
-                        "content": [{"type": "thinking", "thinking": "reasoning..."}, {"type": "text", "text": "done"}],
-                    },
+                    {"role": "assistant", "content": [{"type": "thinking", "thinking": {"bad": 1}}]},
                 ],
                 "max_tokens": 8,
             },
             **BASE,
         )
-    assert req["messages"][-1]["content"] == "done"
-    assert any("thinking" in r.message for r in caplog.records)
 
 
 @pytest.mark.cpu

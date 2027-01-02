@@ -22,6 +22,7 @@ from uni_agent.gateway.session.session import (
     InflightRequest,
     SessionPhase,
     _merge_routed_experts,
+    _without_internal_message_metadata,
 )
 from uni_agent.gateway.session.topk import (
     extract_assistant_topk,
@@ -292,7 +293,8 @@ class TreeGatewaySession(GatewaySession):
                     if merge_result.removed_prefix_token_count:
                         del node.prompt_ids[-merge_result.removed_prefix_token_count :]
                     node.prompt_ids.extend(merge_result.inserted_token_ids)
-                    node.messages.append(dict(assistant_message))
+                    # Trace-only decode metadata is not part of stored history.
+                    node.messages.append(_without_internal_message_metadata(assistant_message))
                     node.response_ids = response_ids
                     node.response_logprobs = response_logprobs
                     node.response_topk_ids = response_topk_ids
@@ -898,6 +900,7 @@ class TreeGatewaySession(GatewaySession):
         return len(left) == len(right) and all(
             self._codec.canonicalize_message_for_prefix_comparison(left_message)
             == self._codec.canonicalize_message_for_prefix_comparison(right_message)
+            and self._reasoning_compatible(left_message, right_message)
             for left_message, right_message in zip(left, right, strict=True)
         )
 

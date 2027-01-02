@@ -168,6 +168,40 @@ the full OpenAI API.
 
 ## Token-Level Trajectories
 
+Reasoning models that emit `<think>...</think>` are split at decode time when
+the template leaves the tags to the model or owns only the opening tag in its
+generation prompt. The text before the closing tag becomes
+`assistant_msg.reasoning_content`; the remainder becomes the visible
+`content`, so it does not leak into the client-visible reply or the next
+assistant history turn. Completions without thinking markup keep the historical
+decode path for visible content, including special-token removal and trailing
+whitespace. Tagged completions keep the think markers long enough to split, then
+drop the tokenizer's other special-token spellings from both visible content and
+reasoning while preserving surrounding whitespace. Tool-call decoding strips
+trailing tokenizer EOS text from the parser-reported `content`; when an EOS
+suffix is removed, whitespace immediately before the final EOS is preserved,
+while trailing whitespace after the final EOS and separator whitespace between
+repeated EOS spellings are dropped.
+Adapters that expose reasoning (OpenAI `reasoning_content` and Anthropic
+`thinking` blocks) serialize this field; Anthropic clients can replay
+`thinking` blocks in history and the adapter maps them back to
+`reasoning_content`. Prefix comparison ignores `reasoning_content`, so OpenAI
+Chat clients that replay only `content` and `tool_calls` continue the existing
+chain instead of triggering a last-assistant rollback. When a replay omits
+reasoning for retained assistant turns, the linear session backfills their
+stored `reasoning_content` into the committed history without overriding
+explicit incoming values; the tree session keeps each node's decoded evidence
+in place. Explicit reasoning conflicts reject exact chain reuse and also
+reject a last-assistant rollback whose retained prefix conflicts; a conflict
+on the replaced last turn alone does not block rollback. If a template-opened
+think block never closes, its text stays visible (fail open) and decode
+attaches internal trace-only metadata (`_reasoning_unclosed=True`) so observers
+can still report it as reasoning. When a closed completion's visible content
+still contains literal `<think>`/`</think>` text, decode records
+`_reasoning_unclosed=False` so observers trust the codec's split instead of
+re-splitting visible content. Both marker values are excluded from prefix
+hashing, stored history, and wire serialization.
+
 A finalized trajectory contains:
 
 - `prompt_ids`: encoded initial prompt.

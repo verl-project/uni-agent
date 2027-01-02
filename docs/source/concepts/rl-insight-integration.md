@@ -94,6 +94,14 @@ Mutable state for one gateway generation. `success()` records normal output,
 records an exception. `report()` derives the zero-based trajectory from the
 one-based chain ID and emits `gateway_generation`.
 
+`success()` reports reasoning from explicit `assistant_msg.reasoning_content`.
+Otherwise a codec-decoded message with `_reasoning_unclosed=True` (unfinished
+think block) is split as reasoning, while `_reasoning_unclosed=False`
+(codec-decoded closed thinking whose visible content mentions think-like text)
+is kept as visible `content`. Raw legacy messages without codec metadata that
+contain think tags still use the fallback split; plain content with neither is
+reported as visible `content`, not as reasoning.
+
 ### `start_generation_span(identity)`
 
 Creates a `GenerationSpan` with the session identity and current timestamp.

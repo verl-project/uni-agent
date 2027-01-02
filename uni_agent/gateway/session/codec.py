@@ -43,6 +43,13 @@ _VLLM_TOOL_PARSER_ALIASES = {
     "qwen3": "qwen3_xml",
 }
 
+# Trace-only marker for codec-decoded thinking state. True marks a
+# template-opened think block that never closed (text stays visible fail-open);
+# False marks a closed completion whose visible content still contains literal
+# think-like text, so observers such as the rl-insight adapter trust the codec's
+# split instead of re-splitting visible content. It is excluded from prefix
+# hashing, stored history, and wire serialization.
+
 
 def _normalize_url_value(value: Any, *, field: str) -> str:
     """Normalize a URL field to a non-empty string."""
@@ -103,6 +110,53 @@ def initialize_generation_prompt(processing_class, **apply_chat_template_kwargs)
     if with_generation_prompt[: len(without_generation_prompt)] != without_generation_prompt:
         raise ValueError("Generation prompt is not a stable token suffix")
     return with_generation_prompt[len(without_generation_prompt) :]
+
+
+def _split_generation_thinking_parts(text: str, *, prompt_opens_thinking: bool) -> tuple[str | None, str, bool]:
+    """Return ``(reasoning_content, visible_content, unclosed_thinking)``.
+
+    Some reasoning templates (for example Qwen3.5) append ``<think>`` to the
+    generation prompt, so the completion starts with reasoning and normally
+    contains only ``</think>``. Other templates leave both tags to the model.
+    Keep this helper model-agnostic and fail open on malformed output so no
+    generated text is silently discarded: an unclosed thinking block stays in
+    ``visible_content``. ``unclosed_thinking`` tells observers that this
+    content is an unfinished think block rather than a plain answer.
+    """
+    if not isinstance(text, str) or not text:
+        return None, text or "", False
+
+    if prompt_opens_thinking:
+        opening = "<think>"
+        if text.startswith(opening):
+            text = text[len(opening) :]
+        close = text.find("</think>")
+        if close < 0:
+            return None, text, True
+        reasoning = text[:close].rstrip("\n")
+        content = text[close + len("</think>") :].lstrip("\n")
+        return reasoning or None, content, False
+
+    if text.startswith("<think>"):
+        close = text.find("</think>", len("<think>"))
+        if close < 0:
+            return None, text, False
+        reasoning = text[len("<think>") : close].strip("\n")
+        content = text[close + len("</think>") :].lstrip("\n")
+        return reasoning or None, content, False
+    return None, text, False
+
+
+def _split_generation_thinking(text: str, *, prompt_opens_thinking: bool) -> tuple[str | None, str]:
+    """Normalize model text when a chat template owns the think opening tag.
+
+    See :func:`_split_generation_thinking_parts` for the decoding rules.
+    """
+    reasoning, content, _ = _split_generation_thinking_parts(
+        text,
+        prompt_opens_thinking=prompt_opens_thinking,
+    )
+    return reasoning, content
 
 
 def _normalize_messages_for_continuous_tokens(
@@ -209,6 +263,13 @@ class MessageCodec:
                 processing_class,
                 **self._apply_chat_template_kwargs,
             )
+        generation_prompt_text = tokenizer.decode(
+            self._generation_prompt,
+            skip_special_tokens=False,
+        )
+        self._generation_prompt_opens_thinking = (
+            "<think>" in generation_prompt_text and "</think>" not in generation_prompt_text
+        )
         self._tool_parser_name = tool_parser_name
         self._rollout_backend = rollout_backend
         self._enable_tool_parser_cache = enable_tool_parser_cache
@@ -564,20 +625,172 @@ class MessageCodec:
                     }
                     for fc in function_calls
                 ]
+                # Reasoning parsers (DeepSeek-V4, GLM, vLLM) strip the think
+                # block before returning ``content``. Recover it from the raw
+                # response so reasoning survives tool-call turns as well.
+                raw_reasoning, _, raw_unclosed_thinking = self._split_raw_thinking(response_ids)
+                reasoning, visible_content, _ = _split_generation_thinking_parts(
+                    self._strip_trailing_stop_token(content or ""),
+                    prompt_opens_thinking=self._generation_prompt_opens_thinking,
+                )
+                reasoning = reasoning or raw_reasoning
+                reasoning = self._strip_tokenizer_special_tokens(reasoning) if reasoning else None
+                visible_content = self._strip_tokenizer_special_tokens(visible_content)
                 message = {
                     "role": "assistant",
-                    "content": content or "",
+                    "content": visible_content,
                     "tool_calls": tool_calls,
                 }
+                if reasoning:
+                    message["reasoning_content"] = reasoning
+                elif raw_unclosed_thinking:
+                    message["_reasoning_unclosed"] = True
+                elif "<think>" in visible_content or "</think>" in visible_content:
+                    message["_reasoning_unclosed"] = False
                 return message, "tool_calls"
-        response_text = self._tokenizer.decode(response_ids, skip_special_tokens=True)
+        raw_text = self._tokenizer.decode(response_ids, skip_special_tokens=False)
+        if "<think>" not in raw_text and "</think>" not in raw_text:
+            # No thinking markup: keep the historical decode path so special
+            # tokens and trailing whitespace behave exactly as before. A
+            # template-opened block that never closes is still reported to
+            # observers through the trace-only marker.
+            finish_reason = _FINISH_REASON_MAP.get(stop_reason, stop_reason) if stop_reason else "stop"
+            message: dict[str, Any] = {
+                "role": "assistant",
+                "content": self._tokenizer.decode(response_ids, skip_special_tokens=True),
+            }
+            if self._generation_prompt_opens_thinking:
+                message["_reasoning_unclosed"] = True
+            return message, finish_reason
+        # Keep think/EOS markers visible for splitting even when the
+        # tokenizer registers them as special tokens (for example
+        # DeepSeek-V4), then strip the closing EOS from the result.
+        response_text = self._strip_trailing_stop_token(raw_text)
+        reasoning, visible_content, unclosed_thinking = _split_generation_thinking_parts(
+            response_text,
+            prompt_opens_thinking=self._generation_prompt_opens_thinking,
+        )
+        reasoning = self._strip_tokenizer_special_tokens(reasoning) if reasoning else None
+        visible_content = self._strip_tokenizer_special_tokens(visible_content)
         finish_reason = _FINISH_REASON_MAP.get(stop_reason, stop_reason) if stop_reason else "stop"
-        return {"role": "assistant", "content": response_text}, finish_reason
+        message: dict[str, Any] = {"role": "assistant", "content": visible_content}
+        if reasoning:
+            message["reasoning_content"] = reasoning
+        elif unclosed_thinking:
+            message["_reasoning_unclosed"] = True
+        elif "<think>" in visible_content or "</think>" in visible_content:
+            message["_reasoning_unclosed"] = False
+        return message, finish_reason
+
+    def _split_raw_thinking(self, response_ids: list[int]) -> tuple[str | None, str, bool]:
+        raw_text = self._tokenizer.decode(response_ids, skip_special_tokens=False)
+        reasoning, content, unclosed = _split_generation_thinking_parts(
+            self._strip_trailing_stop_token(raw_text),
+            prompt_opens_thinking=self._generation_prompt_opens_thinking,
+        )
+        return (
+            self._strip_tokenizer_special_tokens(reasoning) if reasoning else None,
+            self._strip_tokenizer_special_tokens(content),
+            unclosed,
+        )
+
+    def _special_token_texts(self) -> list[str]:
+        """Return tokenizer special-token spellings, longest first."""
+        special_tokens = getattr(self._tokenizer, "all_special_tokens", None)
+        if special_tokens is None:
+            special_tokens = []
+            special_map = getattr(self._tokenizer, "special_tokens_map", None) or {}
+            for value in special_map.values():
+                special_tokens.extend(value if isinstance(value, list | tuple | set) else [value])
+            special_tokens.extend(getattr(self._tokenizer, "additional_special_tokens", None) or ())
+        texts: list[str] = []
+        for token in special_tokens:
+            text = getattr(token, "content", token)
+            if isinstance(text, str) and text and text not in texts:
+                texts.append(text)
+        return sorted(texts, key=len, reverse=True)
+
+    def _strip_tokenizer_special_tokens(self, text: str) -> str:
+        """Drop tokenizer special-token text from an already-split completion part.
+
+        Tagged completions decode with ``skip_special_tokens=False`` so the
+        think markers stay available for :func:`_split_generation_thinking_parts`.
+        Once reasoning and visible content are separated, remaining special
+        tokens must be removed to match the historical
+        ``skip_special_tokens=True`` visible output. Whitespace around a
+        removed token is preserved.
+        """
+        for token in self._special_token_texts():
+            text = text.replace(token, "")
+        return text
+
+    def _eos_texts(self) -> list[str]:
+        texts: list[str] = []
+        eos = getattr(self._tokenizer, "eos_token", None)
+        if isinstance(eos, str) and eos.strip():
+            texts.append(eos)
+        eos_ids = getattr(self._tokenizer, "eos_token_id", None)
+        if isinstance(eos_ids, list | tuple | set):
+            ids = list(eos_ids)
+        elif eos_ids is not None:
+            ids = [eos_ids]
+        else:
+            ids = []
+        for token_id in ids:
+            try:
+                decoded = self._tokenizer.decode([int(token_id)], skip_special_tokens=False)
+            except Exception:
+                continue
+            if isinstance(decoded, str) and decoded and decoded not in texts:
+                texts.append(decoded)
+        return texts
+
+    def _strip_trailing_stop_token(self, content: str) -> str:
+        """Drop the EOS/stop-token text that closes a generation.
+
+        Raw decoding keeps template-owned think tags for
+        ``_split_generation_thinking``, but also keeps the closing EOS text.
+        Strip every trailing EOS spelling, recovering the spelling from EOS
+        token ids when the tokenizer exposes no ``eos_token`` string (for
+        example standalone DeepSeek-V4 tokenizers).
+        Trailing whitespace after the final EOS is dropped with the suffix, while
+        whitespace before the final EOS is preserved. Whitespace between
+        consecutive EOS spellings is removed so repeated EOS suffixes are still
+        stripped; callers without a trailing EOS spelling keep their original
+        text unchanged.
+        """
+        eos_texts = sorted(self._eos_texts(), key=len, reverse=True)
+        if not eos_texts:
+            return content
+        stripped = content.rstrip()
+        changed = False
+        while True:
+            matched = next((eos for eos in eos_texts if stripped.endswith(eos)), None)
+            if matched is None:
+                break
+            candidate = stripped[: -len(matched)]
+            candidate_rstripped = candidate.rstrip()
+            if any(candidate_rstripped.endswith(eos) for eos in eos_texts):
+                # Another EOS follows: drop only the separator whitespace between EOS tokens.
+                stripped = candidate_rstripped
+            else:
+                # Preserve whitespace that preceded the final EOS.
+                stripped = candidate
+            changed = True
+        return stripped if changed else content
 
     def canonicalize_message_for_prefix_comparison(self, message: dict[str, Any]) -> dict[str, Any]:
         """Canonicalize one message before session prefix comparison."""
         normalized = dict(message)
         normalized.pop("tool_call_id", None)
+        # Reasoning is a Gateway-side decode detail, not part of the visible
+        # assistant turn. OpenAI Chat clients (and external harnesses) replay
+        # only content/tool_calls, so hashing reasoning_content would turn a
+        # normal continuation into a last-assistant rollback and zero the
+        # previous generation's training mask.
+        normalized.pop("reasoning_content", None)
+        # Trace-only decode metadata is likewise not part of the visible turn.
+        normalized.pop("_reasoning_unclosed", None)
         tool_calls = normalized.get("tool_calls")
         if not isinstance(tool_calls, list):
             return normalized
