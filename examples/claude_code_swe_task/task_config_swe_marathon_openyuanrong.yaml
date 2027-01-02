@@ -1,0 +1,49 @@
+# SWE-Marathon tasks running in an OpenYuanrong sandbox.
+#
+# The per-sample Task Config embedded in the parquet row
+# (extra_info.tools_kwargs.task) carries `name`, `sandbox.image` and the full
+# sample `metadata` (including the verifier script). This file supplies the
+# runtime defaults shared by every marathon task: the sandbox provider, the
+# prebuilt Claude Code sidecar mount, and the agent launch params.
+#
+# `prompt_template` wraps the raw dataset instruction with the container-agent
+# preamble used by the original marathon runner. It is rendered from per-sample
+# metadata ({workdir}, {instruction}) and replaces the dataset prompt.
+- name: swe_marathon
+  prompt_template:
+    - role: user
+      content: |-
+        You are an expert software engineer working inside a container.
+
+        The project for this task is located at {workdir}. Complete the task described below.
+        Rules:
+        - Only edit source files needed to complete the task. Do not modify tests, verifier scripts, hidden files, or any build metadata unless the task explicitly asks you to.
+        - The environment is preinstalled; do not install packages unless a test command proves it is necessary.
+        - There is no submit tool in this environment. Do not try to submit.
+        - Keep working until the task requirements are satisfied and the relevant tests pass, then print a one-line summary and exit immediately.
+
+        Task:
+        {instruction}
+  sandbox:
+    provider: openyuanrong
+    runtime_timeout: 216000
+    image_mounts:
+      - image: swr.cn-east-3.myhuaweicloud.com/openyuanrong/claude-code-tool:20260910
+        mount_path: /opt/claude-code
+    executable_paths:
+      claude: /opt/claude-code/bin/claude
+    sandbox_kwargs:
+      add_to_path:
+        - /opt/claude-code/bin
+      proxy_port: 38197
+      env:
+        YR_TUNNEL_HTTP_TIMEOUT: "216000"
+  agent:
+    name: claude_code
+    max_turns: 10000
+    run_timeout: 216000
+    extra_env:
+      DISABLE_COMPACT: "1"
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: "1048576"
+      CLAUDE_CODE_MAX_CONTEXT_TOKENS: "1048576"
+      CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT: "1"

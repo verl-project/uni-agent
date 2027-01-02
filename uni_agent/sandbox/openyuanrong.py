@@ -326,7 +326,14 @@ class OpenyuanrongSandbox(Sandbox):
             command = f"{path_setup}; {command}"
         # commands.run is a blocking SDK poll; run it off the event loop.
         result = await asyncio.to_thread(sb.commands.run, command, envs=env, cwd=workdir, timeout=timeout_i)
-        exit_code = int(result.exit_code)
+        # openyuanrong-sandbox 0.10.2+ can return exit_code=None (terminal snapshots
+        # missing the field, or the poll timeout path); never crash int() on it.
+        raw_ec = getattr(result, "exit_code", None)
+        if raw_ec is not None:
+            exit_code = int(raw_ec)
+        else:
+            status = str(getattr(result, "status", ""))
+            exit_code = 0 if "SUCCEEDED" in status.upper() else -1
         stdout = _to_str(getattr(result, "stdout", ""))
         stderr = _to_str(getattr(result, "stderr", ""))
         # openyuanrong_sandbox surfaces command timeouts as a result (exit_code=-1), not

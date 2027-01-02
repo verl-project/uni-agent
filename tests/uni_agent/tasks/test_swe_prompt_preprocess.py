@@ -144,3 +144,35 @@ def test_swe_recipe_renders_complete_metadata_prompt(recipe_path, task_name, exp
     assert "SECRET TEST PATCH" not in rendered_text
     assert ("submit" in rendered_text.lower()) is expects_submit
     assert (language in rendered_text) is expects_language
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+def test_swe_marathon_recipe_renders_container_wrapper():
+    """SWE-Marathon renders the container-agent preamble instead of a bare instruction."""
+    metadata = {
+        "task_id": "marathon-1",
+        "instance_id": "marathon-1",
+        "instruction": "Implement the k-th smallest number function.",
+        "workdir": "/app",
+    }
+    resolved = TaskConfigResolver.from_file(
+        "examples/claude_code_swe_task/task_config_swe_marathon_openyuanrong.yaml"
+    ).resolve(
+        {
+            "name": "swe_marathon",
+            "sandbox": {"image": "openyuanrong/swe-marathon/test:latest"},
+            "prompt": [{"role": "user", "content": "Bare dataset instruction"}],
+            "metadata": metadata,
+        }
+    )
+
+    rendered_messages = TaskConfig(**resolved).prompt
+    assert len(rendered_messages) == 1
+    content = rendered_messages[0]["content"]
+
+    assert content.startswith("You are an expert software engineer working inside a container.")
+    assert "The project for this task is located at /app." in content
+    assert "Implement the k-th smallest number function." in content
+    assert "Bare dataset instruction" not in content
+    assert "There is no submit tool in this environment." in content

@@ -323,10 +323,11 @@ class GatewaySession:
                     if encoded.capacity_exhausted:
                         logger.warning(
                             "Trajectory capacity prevents generation (max_trajectory_length): "
-                            "session=%s chain_id=%s trajectory_capacity=%s requested_max_tokens=%s "
+                            "session=%s chain_id=%s prompt_tokens=%s trajectory_capacity=%s requested_max_tokens=%s "
                             "effective_max_tokens=0 completion_tokens=0 backend_called=false. %s",
                             self.handle.session_id,
                             encoded.chain_id,
+                            len(encoded.context_ids),
                             self._trajectory_capacity,
                             request["sampling_params"].get("max_tokens"),
                             _TRAJECTORY_CAPACITY_HINT,
