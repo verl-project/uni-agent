@@ -133,3 +133,8 @@ outputs
 
 # Commit the reproducible uv environment (other runtime locks remain ignored).
 !uv.lock
+
+# Local inputs and intermediates used to regenerate the published knowledge pages
+/.cache/uni-agent-knowledge/
+/skills/uni-agent-knowledge/references/history/pr-index.json
+/skills/uni-agent-knowledge/references/evidence/*.json
