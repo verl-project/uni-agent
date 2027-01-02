@@ -545,6 +545,38 @@ async def test_capacity_is_checked_after_context_merge(trim_boundary):
 @pytest.mark.cpu
 @pytest.mark.level0
 @pytest.mark.asyncio
+@pytest.mark.parametrize("first_response", ["A", "XA"])
+async def test_rollback_at_capacity_keeps_only_trainable_prefixes(first_response):
+    session = TreeGatewaySession(SessionHandle("test-session"), FakeContinuousCodec(trim_boundary=True))
+    first = [{"role": "user", "content": "task"}]
+    await generate(session, Backend(first_response), first, logprobs=True)
+    # The context merge trims the final A, leaving either no model tokens or just X.
+    history = [*first, {"role": "assistant", "content": first_response}, {"role": "user", "content": "next"}]
+    await generate(session, Backend("B"), history, logprobs=True)
+
+    backend = Backend("unused")
+    result = await generate(
+        session,
+        backend,
+        [*history, {"role": "assistant", "content": "edited"}, {"role": "user", "content": "retry"}],
+        trajectory_capacity=1,
+    )
+    assert result.finish_reason == "length"
+    assert backend.calls == []
+    assert session.snapshot_state()["rollback_count"] == 1
+    trajectories = await session.finalize()
+    if first_response == "A":
+        assert trajectories == []
+    else:
+        [trajectory] = trajectories
+        assert trajectory.response_ids == [ord("X"), 201]
+        assert trajectory.response_mask == [1, 0]
+        assert trajectory.response_logprobs == [-0.1, 0.0]
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
+@pytest.mark.asyncio
 @pytest.mark.parametrize("coalesce", [False, True])
 @pytest.mark.parametrize("fails", [False, True])
 async def test_pending_siblings_are_not_matched_and_failed_request_is_removed(coalesce, fails):
