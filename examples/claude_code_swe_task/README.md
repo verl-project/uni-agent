@@ -22,6 +22,11 @@ bash examples/claude_code_swe_task/build_tool.sh \
 
 Keep the pushed image tag synchronized with
 `sandbox.image_mounts[].image` in the task configuration.
+After mounting the image, run `/opt/claude-code/bin/claude --version` inside
+the sandbox. The Dockerfile runs this check in the builder, where different
+runtime libraries may be available. See the
+[sidecar build guide](../../docs/source/quickstart/launch-sandbox.md#build-a-tool-image-sidecar)
+for the runtime compatibility checks.
 
 ## Launch training
 

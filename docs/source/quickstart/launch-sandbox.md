@@ -579,8 +579,12 @@ Copy a Dockerfile and `build_tool.sh` into `examples/my_tool_swe_task/` from one
 Rename the Dockerfile to `Dockerfile.my-tool` and update its `-f` path in `build_tool.sh`.
 Pin the tool and runtime versions and install them under `/opt/my-tool`.
 You can also copy custom dependencies, configuration files, or agent startup scripts into this directory during the build.
-Note any dependencies provided by the task image in Dockerfile comments.
 Copy any local files referenced by `COPY` (such as `run_agent.py`) into the new recipe directory. Remove the launcher `COPY` line if you do not need it.
+
+Build the sidecar independently of the dataset so you can reuse it across compatible sandboxes.
+Document the supported CPU architecture and any runtime requirements, such as a minimum glibc version, in the Dockerfile.
+Check which loader and shared libraries each native binary needs. Bundle its dependencies under `/opt/my-tool` or document what the sandbox must provide.
+Changing the builder's `FROM` does not change the requirements of a prebuilt binary.
 
 The final image should contain the tool directory's contents at its root:
 
@@ -592,9 +596,10 @@ COPY --from=builder /opt/my-tool/ /
 Replace `builder` with your installation stage's name. You can replace `scratch` with another base image, but keep a separate final stage. Preserve this root layout so `bin/...` mounts as `/opt/my-tool/bin/...`.
 Mounting does not apply the image's `ENV` settings or run its `ENTRYPOINT`.
 
-In `build_tool.sh`, keep the script directory as the build context and add `--platform linux/amd64` to `docker build`.
-If it uses `--target tool`, change `tool` to your final stage's name or remove the option.
-Build with Docker and Bash; on ARM machines, enable amd64 emulation first.
+In `build_tool.sh`, keep the script directory as the build context and set `docker build --platform` to the sidecar's target platform.
+The examples above use `linux/amd64`. For another architecture, also update the runtime archives, native packages and checksums.
+If the script uses `--target tool`, change `tool` to your final stage's name or remove the option.
+Build with Docker and Bash. If a build step executes a target binary on a host with a different architecture, use a target-native builder or enable emulation.
 If downloads are slow or fail, use an image or package mirror in China, or configure an HTTP/HTTPS proxy for Docker and the build tools.
 Run from the repository root:
 
@@ -611,6 +616,10 @@ TOOL_IMAGE=my-tool TOOL_TAG=v1 bash examples/my_tool_swe_task/build_tool.sh \
 
 In your [provider configuration](#choose-a-sandbox-backend), set `image_mounts[].image` to the published image and `mount_path` to `/opt/my-tool`.
 Use `executable_paths` to run a tool by name. This replaces any existing command with the same name. If your image includes Python, run it directly using its full path, such as `/opt/my-tool/bin/python`, to avoid replacing the task's Python.
+
+Test the mounted tool in a representative sandbox for each supported architecture and runtime.
+Run the executable from its mount path, then try an operation that loads native dependencies or starts a helper process.
+Record the sidecar and sandbox image digests with the results.
 
 Edits inside a sandbox do not update the published sidecar image.
 To publish changes, update the recipe files, rebuild the image, and push a new tag.
