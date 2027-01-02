@@ -1,5 +1,7 @@
 # Agent Aware Router Examples
 
+> **verl compatibility:** `uni_agent/agent_aware_router/` and `examples/agent_aware_router/` currently target **`verl <= release/v0.10.0`** (submodule commit `6ae5e92`), prior to the `verl` `main` refactors (`verl#8978` package reorganization and `verl#8855` actor-based `LLMServerManager` with empty-pool deferred registration). The router test suite lives in [`examples/agent_aware_router/tests/`](tests/) and is excluded from the repository's default CI.
+
 Experiment matrix drivers for the KV-cache-aware router: sweep the router over
 (concurrency × context × load-threshold) against SWE-bench Verified, retrying each
 run until it completes.

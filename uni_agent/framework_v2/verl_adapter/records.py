@@ -9,9 +9,13 @@ import torch
 from tensordict import TensorDict
 
 from uni_agent.gateway.session import Trajectory
-from verl.utils import tensordict_utils as tu
-from verl.utils.model import compute_position_id_with_mask
-from verl.utils.tokenizer import build_multimodal_processor_inputs, get_processor_token_id
+from verl.utils.tensor import tensordict_utils as tu
+from verl.utils.tensor.model import compute_position_id_with_mask
+from verl.utils.tokenizer import (
+    build_multimodal_processor_inputs,
+    collapse_vision_tokens,
+    get_processor_token_id,
+)
 
 _NESTED_SEQUENCE_FIELDS = {
     "prompts",
@@ -149,18 +153,31 @@ class TQEncoder:
     ) -> dict[str, torch.Tensor]:
         if self.processor is None or not multi_modal_data:
             return {}
-        text = self.processor.tokenizer.decode(input_ids, skip_special_tokens=True)
+        images = multi_modal_data.get("images")
+        videos = multi_modal_data.get("videos")
+        audios = multi_modal_data.get("audios")
+        qwen3_video = bool(videos) and any(cls.__name__ == "Qwen3VLProcessor" for cls in type(self.processor).__mro__)
+        if qwen3_video:
+            current_text = self.processor.image_token * len(images or []) + self.processor.video_token * len(videos)
+            sequence_input: dict[str, Any] = {"text": [current_text]}
+        else:
+            sequence_input = {
+                "input_ids": collapse_vision_tokens(input_ids.reshape(-1).tolist(), self.processor),
+                "tokenizer": getattr(self.processor, "tokenizer", None),
+            }
         out = build_multimodal_processor_inputs(
             self.processor,
-            text=[text],
-            images=multi_modal_data.get("images"),
-            videos=multi_modal_data.get("videos"),
-            audio=multi_modal_data.get("audios"),
+            **sequence_input,
+            images=images,
+            videos=videos,
+            audio=audios,
             mm_processor_kwargs={"do_sample_frames": False, **(mm_processor_kwargs or {})},
         )
+        if qwen3_video and "mm_token_type_ids" in out:
+            out["mm_token_type_ids"] = self.processor.create_mm_token_type_ids(input_ids.reshape(1, -1).tolist())
+        out.pop("input_ids", None)
+        out.pop("attention_mask", None)
         mm_inputs = dict(out.convert_to_tensors("pt")) if hasattr(out, "convert_to_tensors") else dict(out)
-        mm_inputs.pop("input_ids", None)
-        mm_inputs.pop("attention_mask", None)
         if (grid := mm_inputs.get("image_grid_thw")) is not None:
             mm_inputs["images_seqlens"] = torch.repeat_interleave(grid[:, 1] * grid[:, 2], grid[:, 0])
         return mm_inputs

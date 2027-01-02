@@ -1,5 +1,8 @@
 # Run the Agent Aware Router
 
+!!! note "verl version scope"
+    `uni_agent/agent_aware_router/` and `examples/agent_aware_router/` currently target **`verl <= release/v0.10.0`** (`6ae5e92`), before `verl#8978` (package reorganization) and `verl#8855` (actor-based `LLMServerManager`). Their tests live in `examples/agent_aware_router/tests/` and are not run by default repository CI.
+
 The **Agent Aware Router** routes requests across multiple inference replicas to maximize KV-cache hit rates while keeping replicas evenly loaded.
 
 For the routing algorithm, strategy internals, and design rationale, see [Agent Aware Router](../concepts/agent-aware-router.md).

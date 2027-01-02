@@ -7,6 +7,7 @@ import logging
 import os
 from contextlib import nullcontext
 from dataclasses import dataclass
+from functools import cache
 from typing import Any
 from uuid import uuid4
 
@@ -21,9 +22,9 @@ from uni_agent.rl_insight.adapter import (
     agent_loop_session,
     init_rollout_trace_config,
 )
-from verl.utils import tensordict_utils as tu
-from verl.utils.config import omega_conf_to_dataclass
-from verl.utils.transferqueue_utils import tq
+from verl.utils.misc.config import omega_conf_to_dataclass
+from verl.utils.misc.transferqueue_utils import tq
+from verl.utils.tensor import tensordict_utils as tu
 
 from ..artifacts import dump_trajectories
 from ..base import EpisodeRequest
@@ -32,6 +33,16 @@ from .records import TQEncoder
 from .reward import RewardClient
 
 logger = logging.getLogger(__name__)
+
+
+@cache
+def _session_tq_schema():
+    """Return verl's TransferQueue key/tag protocol if it supports per-session status markers."""
+    try:
+        from verl.trainer.ppo.v1 import tq_schema
+    except ImportError:
+        return None
+    return tq_schema
 
 
 @dataclass(kw_only=True)
@@ -64,7 +75,7 @@ class VerlRolloutWorker:
             settings["log_dir"] = os.getenv("UNI_AGENT_LOG_DIR")
         tool_path = settings.pop("tool_config_path", None)
         if tool_path:
-            from verl.tools.tool_registry import initialize_tools_from_config
+            from verl.experimental.agent_loop.tools.tool_registry import initialize_tools_from_config
 
             tools = initialize_tools_from_config(str(tool_path))
             if not tools:
@@ -135,6 +146,7 @@ class VerlRolloutWorker:
         await tq.async_kv_put(key=uid, partition_id=partition, tag={"status": "running"})
         try:
             n = int(row.pop("__rollout_n__", self.rollout.val_kwargs.n if validation else self.rollout.n))
+            row.pop("__dispatch_index__", None)
             params = self._build_sampling_params(validation, bool(row.pop("__do_sample__", True)))
             tasks = [
                 self._run_session(
@@ -175,41 +187,68 @@ class VerlRolloutWorker:
         session_id = f"{source.uid}_{source.session_index}_{uuid4().hex[:8]}"
         request = self._build_request(source)
         runner_name = self.episode_runner.runner_name
-        sem = self._session_semaphore()
-        async with sem if sem is not None else nullcontext():
-            trace = agent_loop_session(
-                sample=source.uid,
-                session=source.session_index,
-                uid=source.uid,
-                global_steps=source.global_steps,
-                session_id=session_id,
+        schema = _session_tq_schema()
+        session_key = schema.session_key(source.uid, source.session_index) if schema is not None else None
+        if schema is not None:
+            await tq.async_kv_put(
+                key=session_key,
+                partition_id=source.partition_id,
+                tag=schema.session_tag(schema.SESSION_RUNNING, source.session_index),
             )
-            token = _set_trace_identity(trace.identity)
-            try:
-                episode = await self.episode_runner.run_episode(
-                    request,
+        sem = self._session_semaphore()
+        try:
+            async with sem if sem is not None else nullcontext():
+                trace = agent_loop_session(
+                    sample=source.uid,
+                    session=source.session_index,
+                    uid=source.uid,
+                    global_steps=source.global_steps,
                     session_id=session_id,
-                    log_subdir=f"step_{source.global_steps}" if source.global_steps is not None else None,
-                    session_metadata={"_trace_identity": trace.identity},
-                    dump_artifacts=False,
                 )
-                reward_source = await self.reward_client.score(source, request, episode)
-                record = await asyncio.to_thread(self.tq_encoder.encode, source, episode.trajectories)
-                await tq.async_kv_batch_put(**record)
-                if episode.log_dir is not None:
-                    await asyncio.to_thread(
-                        dump_trajectories, episode.log_dir, episode.session_id, episode.trajectories, episode.dropped
+                token = _set_trace_identity(trace.identity)
+                try:
+                    episode = await self.episode_runner.run_episode(
+                        request,
+                        session_id=session_id,
+                        log_subdir=f"step_{source.global_steps}" if source.global_steps is not None else None,
+                        session_metadata={"_trace_identity": trace.identity},
+                        dump_artifacts=False,
                     )
-            except BaseException:
-                trace.finish(runner_name=runner_name, status="failure", trajectories=[])
-                raise
-            finally:
-                _reset_trace_identity(token)
+                    reward_source = await self.reward_client.score(source, request, episode)
+                    record = await asyncio.to_thread(self.tq_encoder.encode, source, episode.trajectories)
+                    await tq.async_kv_batch_put(**record)
+                    if episode.log_dir is not None:
+                        await asyncio.to_thread(
+                            dump_trajectories,
+                            episode.log_dir,
+                            episode.session_id,
+                            episode.trajectories,
+                            episode.dropped,
+                        )
+                except BaseException:
+                    trace.finish(runner_name=runner_name, status="failure", trajectories=[])
+                    raise
+                finally:
+                    _reset_trace_identity(token)
 
-            trace.finish(
-                runner_name=runner_name,
-                status="success",
-                trajectories=episode.trajectories,
-                reward_source=reward_source,
-                finished=episode.task_result.finished,
+                trace.finish(
+                    runner_name=runner_name,
+                    status="success",
+                    trajectories=episode.trajectories,
+                    reward_source=reward_source,
+                    finished=episode.task_result.finished,
+                )
+        except Exception:
+            if schema is not None:
+                await tq.async_kv_put(
+                    key=session_key,
+                    partition_id=source.partition_id,
+                    tag=schema.session_tag(schema.SESSION_FAILURE, source.session_index),
+                )
+            raise
+        if schema is not None:
+            await tq.async_kv_put(
+                key=session_key,
+                partition_id=source.partition_id,
+                tag=schema.session_tag(schema.SESSION_FINISHED, source.session_index),
             )

@@ -21,19 +21,19 @@ import pytest
 import zmq
 import zmq.asyncio
 
-from tests.uni_agent.agent_aware_router.collectors.zmq_helpers import (
+from examples.agent_aware_router.tests.collectors.zmq_helpers import (
     END_SEQ,
 )
-from tests.uni_agent.agent_aware_router.collectors.zmq_helpers import (
+from examples.agent_aware_router.tests.collectors.zmq_helpers import (
     observe as _observe,
 )
-from tests.uni_agent.agent_aware_router.collectors.zmq_helpers import (
+from examples.agent_aware_router.tests.collectors.zmq_helpers import (
     publisher as _source,
 )
-from tests.uni_agent.agent_aware_router.collectors.zmq_helpers import (
+from examples.agent_aware_router.tests.collectors.zmq_helpers import (
     stop as _stop,
 )
-from tests.uni_agent.agent_aware_router.collectors.zmq_helpers import (
+from examples.agent_aware_router.tests.collectors.zmq_helpers import (
     subscription as _subscription,
 )
 from uni_agent.agent_aware_router.collectors.transport.zmq import ZMQTransport, _MalformedFrame

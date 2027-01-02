@@ -30,7 +30,7 @@ _PROJECT_ROOT = os.path.abspath(os.path.join(_SCRIPT_DIR, "..", "..", "..", ".."
 _RUN_INFER = os.path.join(_PROJECT_ROOT, "examples", "agent_aware_router", "run_infer.sh")
 # Simulated sandbox runner: drives the gateway session for real but answers
 # tool calls with canned observations (no container). See utils/simulated_sandbox.py.
-_SIMULATED_RUNNER_FQN = "tests.uni_agent.agent_aware_router.e2e.utils.simulated_sandbox.simulated_runner"
+_SIMULATED_RUNNER_FQN = "examples.agent_aware_router.tests.e2e.utils.simulated_sandbox.simulated_runner"
 _MODEL = os.environ.get("VLLM_MODEL", "/path/to/Qwen/Qwen3-4B-Instruct-2507")
 _DATASET = os.environ.get("SWEBENCH_DATASET", "/path/to/swe_bench_verified_modal.parquet")
 _TASK_CONFIG = os.path.join(_PROJECT_ROOT, "examples", "agent_aware_router", "task_config_mini_swe_agent.yaml")

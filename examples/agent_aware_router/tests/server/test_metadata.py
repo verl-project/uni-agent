@@ -12,7 +12,7 @@ pytest.importorskip("vllm")
 
 from vllm.v1.engine.core import EngineCore
 
-from tests.uni_agent.agent_aware_router.server._helpers import hybrid_cache_config
+from examples.agent_aware_router.tests.server._helpers import hybrid_cache_config
 from uni_agent.agent_aware_router.server.http_server import KVMetadataHttpServer
 
 

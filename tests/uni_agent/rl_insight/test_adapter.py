@@ -22,7 +22,7 @@ def _capture_trace_span(monkeypatch: pytest.MonkeyPatch):
     def trace_span(**kwargs):
         captured.append(kwargs)
 
-    monkeypatch.setattr("verl.utils.tracking.RLInsightLogger.trace_span", staticmethod(trace_span))
+    monkeypatch.setattr("verl.utils.logger.tracking.RLInsightLogger.trace_span", staticmethod(trace_span))
     return captured
 
 
@@ -123,10 +123,10 @@ def test_old_verl_missing_optional_apis_degrades_to_warnings(monkeypatch: pytest
     # verl's RLInsightLogger warns once per feature for the whole process (a
     # class-level set); earlier tests may have consumed the agent_loop_session
     # warning, so clear it to make the assertion independent of run history.
-    from verl.utils.tracking import RLInsightLogger
+    from verl.utils.logger.tracking import RLInsightLogger
 
     monkeypatch.setattr(RLInsightLogger, "_warned_unsupported_features", set())
-    monkeypatch.setattr("verl.utils.tracking.RLInsightLogger", OldVerlLogger)
+    monkeypatch.setattr("verl.utils.logger.tracking.RLInsightLogger", OldVerlLogger)
     monkeypatch.setattr(rlinsight_adapter, "agent_loop_lane_id", None)
     rlinsight_adapter.RolloutTraceConfig.init(
         project_name="project",

@@ -5,22 +5,15 @@ from typing import Any
 
 import torch
 
-from verl.utils.model import compute_position_id_with_mask
+from verl.utils.tensor.model import compute_position_id_with_mask
+from verl.utils.tokenizer import (
+    build_multimodal_processor_inputs,
+    collapse_vision_tokens,
+    get_processor_token_id,
+)
 
-# Behavior mirrors legacy `_compute_multi_modal_inputs` / `_compute_position_ids`
+# Behavior mirrors `_compute_multi_modal_inputs` / `_compute_position_ids`
 # in `verl/experimental/agent_loop/agent_loop.py`.
-
-
-def _split_videos_and_metadata(videos: list[Any] | None) -> tuple[list[Any] | None, list[Any] | None]:
-    if not videos:
-        return videos, None
-
-    first_video = videos[0]
-    if isinstance(first_video, tuple) and len(first_video) == 2:
-        split_videos, video_metadata = zip(*videos, strict=False)
-        return list(split_videos), list(video_metadata)
-
-    return list(videos), None
 
 
 def _to_plain_tensor_dict(processor_output) -> dict[str, torch.Tensor]:
@@ -40,23 +33,37 @@ def compute_multi_modal_inputs(
         return {}
 
     images = multi_modal_data.get("images")
-    videos, video_metadata = _split_videos_and_metadata(multi_modal_data.get("videos"))
-    current_text = processor.tokenizer.decode(input_ids.squeeze(0), skip_special_tokens=True)
+    videos = multi_modal_data.get("videos")
+    audios = multi_modal_data.get("audios")
+    qwen3_video = bool(videos) and any(cls.__name__ == "Qwen3VLProcessor" for cls in type(processor).__mro__)
+    if qwen3_video:
+        # Qwen3-VL expands each video into timestamped temporal blocks, which
+        # cannot be fed back as separate videos. Only rebuild media features:
+        # use one placeholder per media item and keep the trajectory IDs.
+        current_text = processor.image_token * len(images or []) + processor.video_token * len(videos)
+        sequence_input: dict[str, Any] = {"text": [current_text]}
+    else:
+        sequence_input = {
+            "input_ids": collapse_vision_tokens(input_ids.reshape(-1).tolist(), processor),
+            "tokenizer": getattr(processor, "tokenizer", None),
+        }
+
     processor_kwargs = dict(mm_processor_kwargs or {})
-    processor_kwargs.setdefault("return_tensors", "pt")
     processor_kwargs.setdefault("do_sample_frames", False)
-    if video_metadata is not None:
-        processor_kwargs.setdefault("video_metadata", video_metadata)
-    multi_modal_inputs = _to_plain_tensor_dict(
-        processor(
-            text=[current_text],
-            images=images,
-            videos=videos,
-            **processor_kwargs,
-        )
+    multi_modal_inputs = build_multimodal_processor_inputs(
+        processor,
+        **sequence_input,
+        images=images,
+        videos=videos,
+        audio=audios,
+        mm_processor_kwargs=processor_kwargs,
     )
+    if qwen3_video and "mm_token_type_ids" in multi_modal_inputs:
+        # The processor-only prompt differs from the training trajectory.
+        multi_modal_inputs["mm_token_type_ids"] = processor.create_mm_token_type_ids(input_ids.reshape(1, -1).tolist())
     multi_modal_inputs.pop("input_ids", None)
     multi_modal_inputs.pop("attention_mask", None)
+    multi_modal_inputs = _to_plain_tensor_dict(multi_modal_inputs)
 
     image_grid_thw = multi_modal_inputs.get("image_grid_thw")
     if image_grid_thw is not None:
@@ -85,8 +92,12 @@ def compute_position_ids(
     }
     if multi_modal_inputs.get("mm_token_type_ids") is not None:
         mm_token_type_ids = torch.zeros_like(input_ids)
-        mm_token_type_ids[0][input_ids[0] == processor.image_token_id] = 1
-        mm_token_type_ids[0][input_ids[0] == processor.video_token_id] = 2
+        image_token_id = get_processor_token_id(processor, "image")
+        video_token_id = get_processor_token_id(processor, "video")
+        if image_token_id is not None:
+            mm_token_type_ids[0][input_ids[0] == image_token_id] = 1
+        if video_token_id is not None:
+            mm_token_type_ids[0][input_ids[0] == video_token_id] = 2
         multi_modal_kwargs["mm_token_type_ids"] = mm_token_type_ids
     elif not multi_modal_inputs and "mm_token_type_ids" in inspect.signature(processor.get_rope_index).parameters:
         # Newer model implementations require modality IDs even for text-only

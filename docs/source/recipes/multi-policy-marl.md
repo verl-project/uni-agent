@@ -1,5 +1,8 @@
 # Multi-Policy Multi-Agent RL (MARL)
 
+!!! note "verl version scope"
+    This recipe (`examples/multi_policy/`) currently targets **`verl <= release/v0.10.0`** (`6ae5e92`), before `verl#8978` (package reorganization), `verl#8855` (actor-based `LLMServerManager`), and `verl#8203` (`StreamingDataloader`). Its test suite lives in `examples/multi_policy/tests/` and is not run by default repository CI.
+
 Complex agentic workflows often coordinate multiple specialized roles across orchestrator–worker hierarchies, directed acyclic graphs (DAGs), or agent teams. Uni-Agent extends its decoupled [Agent Infrastructure](../concepts/index.md) to **black-box multi-policy RL** so external multi-agent systems (MAS) can be trained without intrusive codebase modifications.
 
 The full runnable recipe lives at [`examples/multi_policy/`](https://github.com/verl-project/uni-agent/tree/main/examples/multi_policy).

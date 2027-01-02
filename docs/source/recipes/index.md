@@ -1,5 +1,8 @@
 # Recipes
 
+!!! note "verl version scope for example launch scripts"
+    Core `uni_agent` modules track the pinned `verl` `main` submodule (`be6529b`). Checked-in training shell scripts under `examples/`, as well as `examples/multi_policy/` and `uni_agent/agent_aware_router/`, currently target `verl <= release/v0.10.0` (`6ae5e92`). When launching those training scripts on `verl` `main`, replace `num_warmup_batches` with `watermark_batches` (`verl#8203`) and set `use_remove_padding=True` (`verl#9077`).
+
 Because Uni-Agent decouples **what problem is solved** (`Task`), **how it is solved** (`Agent` / Harness), **where it executes** (`Sandbox`), and **how the policy trains** (Engine / Hardware), recipes can recombine all four axes declaratively without modifying runner or training code.
 
 For example:

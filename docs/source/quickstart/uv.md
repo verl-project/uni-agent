@@ -66,23 +66,18 @@ uv sync --locked --all-packages --extra vllm --extra megatron \
 | `math` | Math verification utility (`math-verify`). |
 | `ci` | Upstream CI helpers, including `hf-transfer` and `sglang-router`. |
 | `verl-core` | Shared verl runtime dependencies; included by the main backend extras. |
-| `flash-attn-cu130torch213` | FlashAttention for the pinned CUDA/PyTorch stack; included by `fsdp`/`megatron`. |
-| `cupy-cu130` | CUDA 13 CuPy; included by `fsdp`/`megatron`. |
-| `veomni-sft` | Upstream VeOmni SFT integration. |
+| `flash-attn-cu130torch214` | FlashAttention for the pinned CUDA/PyTorch stack; included by `fsdp`/`megatron`/`veomni`. |
+| `cupy-cu130` | CUDA 13 CuPy; included by `fsdp`/`megatron`/`veomni`. |
+| `veomni` | Upstream VeOmni training engine integration. |
 | `torchtitan` | Upstream TorchTitan integration. |
 
 These names are available through the workspace; they are not all validated
 Uni-Agent training combinations. GPU CI covers `vllm` + `megatron` + `swebench`;
-`veomni-sft` and `torchtitan` do not have Uni-Agent GPU validation in this PR.
-CPU level0 tests remain in `tests-cpu`. GPU CI runs both the GPU level0 UV
-checks and the original Router E2E in
-`tests/uni_agent/agent_aware_router/e2e/test_router_e2e.py`. The latter retains
-its GPU level1 marker and original assertions; a dedicated CI step selects it
-explicitly. CI prepares its Qwen3-4B-Instruct-2507 model and four SWE-bench
-Verified rows using the existing dataset preprocessor. The original test uses
-real vLLM/router/gateway/TQ components with its simulated sandbox runner;
-it does not validate an external sandbox deployment or model training.
-Verbose logs show case names and outcomes, and both steps are required.
+`veomni` and `torchtitan` do not have Uni-Agent GPU validation in this PR.
+CPU level0 tests remain in `tests-cpu`. GPU CI runs the GPU level0 UV checks
+in `tests/uni_agent/` (`-m="gpu and level0"`). The legacy Agent-Aware Router
+E2E suite moved to `examples/agent_aware_router/tests/e2e/test_router_e2e.py`
+and is not run by default GPU CI (it targets `verl <= release/v0.10.0`).
 
 `dev` is a **dependency group**, not an extra. It contains Uni-Agent's test/lint
 tools and is installed by default; pass `--no-dev` for runtime-only environments.
