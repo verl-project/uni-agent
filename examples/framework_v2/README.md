@@ -75,6 +75,19 @@ reward.custom_reward_function.name=score_from_runner_result
 
 [`VerlRolloutAdapter`](../../uni_agent/framework_v2/verl_adapter/adapter.py) spawns one shared `GatewayManager` Ray Actor and `rollout.agent.num_workers` persistent [`VerlRolloutWorker`](../../uni_agent/framework_v2/verl_adapter/worker.py) actors, matching upstream `AgentLoopManagerTQ` / `AgentLoopWorkerTQ` semantics (non-blocking prompt sharding, per-prompt `__rollout_n__` / `__do_sample__`, `RewardClient` score broadcasting, `TQEncoder` ragged nested tensors with multimodal/M-RoPE, top-k score centering, and R3 routing). When `agent_framework.max_concurrent_sessions` is positive, `VerlRolloutAdapter` splits the concurrency budget across workers so total in-flight sessions stay within the cap (`0` or unset disables the limit).
 
+#### Prompts With Failed Sessions
+
+A prompt runs `n` sessions, and some of them can fail. `agent_framework.max_failed_session_ratio` (between `0` and `1`, default `0`) sets how many may fail before the whole group is dropped:
+
+| Failed sessions / `n` | Prompt status | `verl` in the async trainer modes |
+| --- | --- | --- |
+| At or below the ratio | `finished` | Trains on the sessions that succeeded |
+| Above the ratio, or all sessions failed | `failure` | Evicts the group and refills it with a new prompt |
+
+- With the default, one failed session drops the group, as in upstream `AgentLoopWorkerTQ`. `uni_agent/framework` (v1) keeps a group as long as one session succeeded, which corresponds to a ratio of `1`.
+- `trainer_mode=sync` and validation sample `failure` groups too, so there the ratio does not decide which groups are used. The exception is sync training with DAPO group filtering, which only looks at `finished` groups.
+- A kept group has fewer than `n` sessions, so group-relative advantages such as GRPO are computed over fewer samples.
+
 ### Parallel Inference
 
 [`parallel_infer_verl.py`](parallel_infer_verl.py) runs end-to-end parallel evaluation using `verl`'s `LLMServerManager`, `VerlRolloutAdapter`, and TransferQueue:

@@ -58,7 +58,15 @@ class VerlSession:
 class VerlRolloutWorker:
     """Run episodes via EpisodeExecutor and publish trajectories to TransferQueue."""
 
-    def __init__(self, *, config, gateway_manager, reward_loop_worker_handles=None, max_concurrent_sessions: int = 0):
+    def __init__(
+        self,
+        *,
+        config,
+        gateway_manager,
+        reward_loop_worker_handles=None,
+        max_concurrent_sessions: int = 0,
+        max_failed_session_ratio: float = 0.0,
+    ):
         tq.init()
         init_rollout_trace_config(config)
         self.rollout = config.actor_rollout_ref.rollout
@@ -69,6 +77,7 @@ class VerlRolloutWorker:
             else dict(raw_settings)
         )
         self._max_concurrent_sessions = int(max_concurrent_sessions or 0)
+        self._max_failed_session_ratio = max_failed_session_ratio
         self._semaphore: asyncio.Semaphore | None = None
         self._semaphore_loop: asyncio.AbstractEventLoop | None = None
         if "log_dir" not in settings and os.getenv("UNI_AGENT_LOG_DIR"):
@@ -165,7 +174,9 @@ class VerlRolloutWorker:
             errors = [r for r in await asyncio.gather(*tasks, return_exceptions=True) if isinstance(r, BaseException)]
             for err in errors:
                 logger.error("Rollout failed for uid=%s", uid, exc_info=err)
-            status = "failure" if errors else "finished"
+            # If every session failed there is nothing to train on, whatever the ratio allows.
+            drop = errors and (len(errors) == n or len(errors) / n > self._max_failed_session_ratio)
+            status = "failure" if drop else "finished"
         except Exception:
             logger.exception("Failed to run prompt %s", uid)
             status = "failure"
