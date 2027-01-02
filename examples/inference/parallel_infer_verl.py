@@ -282,6 +282,8 @@ def _read_rm_scores(uids: list, *, partition_id: str = PARTITION_ID) -> dict:
         "scores": scores,
         "per_uid": dict(per_uid),
         "uid_status": uid_status,
+        "prompt_uids": uids,
+        "final_sessions": final_sessions,
         "final_keys": final_keys,
         "traj_keys": traj_keys,
         "uid_keys": uid_keys,
@@ -321,6 +323,8 @@ def _report(
     if args.result_path:
         result_path = os.path.expanduser(args.result_path)
         os.makedirs(os.path.dirname(result_path) or ".", exist_ok=True)
+        # The compact score lists omit missing sessions and follow UID order, not input order.
+        session_scores = dict(zip(read["final_sessions"], scores, strict=True))
         payload = {
             "model_path": os.path.expanduser(args.model_path),
             "served_model_name": served_model_name,
@@ -333,6 +337,10 @@ def _report(
             "mean_rm_score_over_prompts": mean_over_prompts,
             "scores": scores,
             "scores_by_uid": per_uid,
+            "prompt_results": [
+                {"uid": uid, "scores": [session_scores.get((uid, str(i))) for i in range(n)]}
+                for uid in read["prompt_uids"]
+            ],
         }
         with open(result_path, "w") as f:
             json.dump(payload, f, indent=2)
