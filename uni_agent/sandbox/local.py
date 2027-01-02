@@ -58,6 +58,7 @@ class LocalSandbox(Sandbox):
         env: dict[str, str] | None = None,
     ) -> ExecResult:
         import os
+        import signal
 
         proc = await asyncio.create_subprocess_exec(
             *argv,
@@ -65,13 +66,27 @@ class LocalSandbox(Sandbox):
             stderr=asyncio.subprocess.PIPE,
             cwd=workdir,
             env={**os.environ, **env} if env else None,
+            start_new_session=True,
         )
         try:
             out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
         except asyncio.TimeoutError:
             try:
-                proc.kill()
+                os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-            return ExecResult(exit_code=-1, stdout="", stderr=f"local exec timed out after {timeout}s")
+            except PermissionError:
+                try:
+                    proc.kill()
+                except ProcessLookupError:
+                    pass
+            try:
+                await asyncio.wait_for(proc.wait(), timeout=2.0)
+            except asyncio.TimeoutError:
+                pass
+            return ExecResult(
+                exit_code=-1,
+                stdout="",
+                stderr=f"local exec timed out after {timeout}s",
+            )
         return ExecResult(exit_code=proc.returncode or 0, stdout=_to_str(out), stderr=_to_str(err))

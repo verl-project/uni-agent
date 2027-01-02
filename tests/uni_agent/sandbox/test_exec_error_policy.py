@@ -108,6 +108,35 @@ def test_timeout_wins_over_liveness_even_when_dead():
 
 @pytest.mark.cpu
 @pytest.mark.level0
+def test_gke_fatal_exec_error_classifies_dead_pod_errors():
+    from uni_agent.sandbox.gke import GKEAgentSandbox
+
+    sb = GKEAgentSandbox(image="python:3.12")
+    status_404 = type("ApiException", (Exception,), {"status": 404})("not found")
+    assert sb._is_fatal_exec_error(status_404) is True
+    assert (
+        sb._is_fatal_exec_error(RuntimeError('Handshake status 500 ... container not found ("agent-runtime")')) is True
+    )
+    assert sb._is_fatal_exec_error(RuntimeError("Handshake status 404 Not Found")) is True
+    assert sb._is_fatal_exec_error(RuntimeError("pod foo-123 not found")) is True
+    assert sb._is_fatal_exec_error(RuntimeError("container agent-runtime is not valid for pod foo-123")) is True
+    assert sb._is_fatal_exec_error(RuntimeError("502 Bad Gateway temporary disconnect")) is False
+    # Command timeouts that happen to capture dead-pod phrases in stdout/stderr must NOT be fatal.
+    assert sb._is_fatal_exec_error(TimeoutError('container not found ("agent-runtime")')) is False
+    assert sb._is_fatal_exec_error(asyncio.TimeoutError('container not found ("agent-runtime")')) is False
+    assert sb._is_fatal_exec_error(TimeoutError("pod foo-123 not found")) is False
+
+    async def _timeout_with_dead_pod_text(*_args, **_kwargs) -> ExecResult:
+        raise TimeoutError("kubectl: container not found in output")
+
+    sb._exec = _timeout_with_dead_pod_text  # type: ignore[method-assign]
+    res = asyncio.run(sb.exec(["kubectl", "logs"], timeout=5))
+    assert res.exit_code == -1
+    assert "exec timed out after 5" in res.stderr
+
+
+@pytest.mark.cpu
+@pytest.mark.level0
 def test_exec_shell_wraps_in_non_login_bash():
     sb = _FakeSandbox(result=ExecResult(exit_code=0, stdout="", stderr=""))
     asyncio.run(sb.exec_shell("echo hi", timeout=3, workdir="/tmp"))
